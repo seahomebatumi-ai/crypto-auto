@@ -1,0 +1,25 @@
+[Unit]
+Description=Crypto assistant: the liquidation collector, BTC's perpetual on Binance, Bybit and OKX
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+User=cryptoauto
+Group=cryptoauto
+ExecStart=/usr/bin/python3 /srv/crypto-auto/vps/liq.py
+Environment=PYTHONDONTWRITEBYTECODE=1
+Restart=always
+RestartSec=60
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/crypto-auto
+MemoryAccounting=yes
+MemoryMax=128M
+Nice=5
+
+[Install]
+WantedBy=multi-user.target
