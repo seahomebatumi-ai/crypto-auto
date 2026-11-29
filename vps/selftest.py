@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The VPS assistant's selftest (TZ-54 B10, TZ-55 B7, TZ-56 B5, TZ-57 B5, TZ-58 B3, TZ-60 B7,
-TZ-62 B2, TZ-64 B4, TZ-65 B1, TZ-69 B1, TZ-71 B2, TZ-72 B1, TZ-79 B1, TZ-84, TZ-86, TZ-87): the sections of TZ-54 §12.14 with TZ-55 §12.7's,
+TZ-62 B2, TZ-64 B4, TZ-65 B1, TZ-69 B1, TZ-71 B2, TZ-72 B1, TZ-79 B1, TZ-84, TZ-86, TZ-87, TZ-88): the sections of TZ-54 §12.14 with TZ-55 §12.7's,
 TZ-56 §12.6's, TZ-57 §12.8's, TZ-58 §12.7's, TZ-60 §12.11's, TZ-62 §12.4's, TZ-64's, TZ-65's, TZ-69's, TZ-71's and
 TZ-72's changed and new ones, each printing
 `section <X>: checks <n> failed <m>`, then the total.
@@ -44,6 +44,7 @@ import cleanup  # noqa: E402
 import common  # noqa: E402
 import etf  # noqa: E402
 import exchange  # noqa: E402
+import liq  # noqa: E402
 import paper  # noqa: E402
 import press  # noqa: E402
 import radar  # noqa: E402
@@ -5008,12 +5009,16 @@ def af_cycle(n, values, now_value):
 
 def af_pos_series(kind):
     """(oi, large, crowd) of 180 four-hour rows for a large-players class by construction (methodology section 16);
-    a kind ending in +crowdlong puts the crowd and its funding in the outer quarter of the coin's month."""
+    a kind ending in +crowdlong puts the crowd and its funding in the upper quarter of the coin's month, +crowdshort
+    in the lower one."""
     n = press.POS_LIMIT
     crowd = [1.0 + 0.05 * ((k % 42) - 21) / 21 for k in range(n)]
     crowd[-1] = crowd[-1 - 42]
     if kind.endswith("+crowdlong"):
         crowd[-1] = max(crowd) * 1.01
+        kind = kind.split("+")[0]
+    elif kind.endswith("+crowdshort"):
+        crowd[-1] = min(crowd) * 0.99
         kind = kind.split("+")[0]
     if kind == "flat":
         return [1000.0 + 10 * ((k % 42) - 21) for k in range(n)], [1.0] * n, crowd
@@ -5031,8 +5036,10 @@ class AfNet(press.Net):
         self.kinds, self.refuse, self.shape, self.deriv, self.okx_liq = kinds, set(refuse), set(shape), deriv, okx_liq
         self.urls = []
 
-    def serve(self, url):
+    def serve(self, url, body=None):
         self.urls.append(url)
+        if body is not None:
+            return self.answer_post(url, body)
         fms = press.ms_of(AF_FREEZE)
         if url == press.CG_URL:
             rows = [{"symbol": s} for s in ["eee", "fff", "btc", "hhh", "kkk"] + ["x%d" % k for k in range(95)]]
@@ -5075,7 +5082,8 @@ class AfNet(press.Net):
             if sym in self.refuse:
                 return 451, b""
             start = fms - 30 * AF_DAY
-            vals = af_cycle(90, [0.0001, 0.00005, 0.00015], 0.00016 if self.kinds[sym].endswith("+crowdlong") else 0.0001)
+            vals = af_cycle(90, [0.0001, 0.00005, 0.00015], 0.00016 if self.kinds[sym].endswith("+crowdlong")
+                            else 0.00004 if self.kinds[sym].endswith("+crowdshort") else 0.0001)
             return 200, json.dumps([{"fundingTime": start + k * 8 * 3_600_000, "fundingRate": str(v)}
                                     for k, v in enumerate(vals)]).encode()
         if not self.deriv:
@@ -5102,6 +5110,9 @@ class AfNet(press.Net):
             k = sum(1 for u in self.urls if u.startswith(press.OKX_LIQ)) - 1
             details = pages[k] if k < len(pages) else []
             return 200, json.dumps({"code": "0", "data": [{"details": details}]}).encode()
+        return 451, b""
+
+    def answer_post(self, url, body):
         return 451, b""
 
 
@@ -5269,7 +5280,8 @@ def section_af(s):
                 {"ts": str(press.ms_of(AF_FREEZE) - 7_200_000), "sz": "50", "bkPx": "50000", "posSide": "short"}],
                [{"ts": str(press.ms_of(AF_FREEZE) - 25 * 3_600_000), "sz": "999", "bkPx": "50000", "posSide": "long"}]]
         net = AfNet(kinds, refuse=(), shape=("DDDUSDT",), okx_liq=liq)
-        rec = press.press(tree, AF_FREEZE, net=net, day_of=af_day_of, score_paths=(score_json, held), etf_path=etf_path)
+        rec = press.press(tree, AF_FREEZE, net=net, day_of=af_day_of, score_paths=(score_json, held), etf_path=etf_path,
+                          deriv_path="/nonexistent")
         s.check("the record is the stem's", rec["stem"] == day + "-2" and rec["gate"] == 0)
         cards = {(cd["sym"], cd["side"], cd["kind"]): cd for cd in rec["cards"]}
         st = {sym: book.state_of(sym, *[(lambda b, t: (b, t[1]))(*af_day_of(sym, 0))][0])[0] for sym in AF_BARS}
@@ -5324,8 +5336,9 @@ def section_af(s):
         s.check("deriv: the funding is weighted by open interest",
                 abs(dv["funding"] - (100 * btc_mark * 0.0001 + 6e6 * 0.0002) / (100 * btc_mark + 6e6)) < 1e-12)
         s.check("deriv: the buy share is the venues' sums", abs(dv["buy"] - (24 * 40 + 24 * 20) / (24 * 100 + 24 * 50) * 100) < 1e-9)
-        s.check("deriv: liquidations of the 24 hours only, in USD at 0.01 BTC a contract",
-                dv["liq"]["long"] == 100 * 0.01 * 50000 and dv["liq"]["short"] == 50 * 0.01 * 50000 and dv["liq"]["complete"])
+        s.check("deriv: liquidations of the 24 hours only, in USD at 0.01 BTC a contract, OKX's pages where no record "
+                "covers OKX", dv["liq"]["long"] == 100 * 0.01 * 50000 and dv["liq"]["short"] == 50 * 0.01 * 50000
+                and dv["liq"]["counted"] == ["okx"] and dv["liq"]["venues"]["okx"]["source"] == "pages")
         blk = rec["blocks"]["deriv"]
         s.check("deriv block: the venues and the minute", blk[0].startswith("Binance · OKX · данные на "))
         s.check("deriv block: a fenced table of its rows", blk[1] == "```" and "```" in blk[2:])
@@ -5472,7 +5485,8 @@ def section_af(s):
         s.check("a refusal ends that endpoint's reads: one request, then none", len(calls) == 1
                 and n451.refused == {"https://fapi.binance.com/futures/data/openInterestHist": 451})
         rec3 = press.press(tree, AF_FREEZE, net=AfNet(dict(kinds, AAAUSDT="flat+crowdlong", EEEUSDT="long")),
-                           day_of=af_day_of, score_paths=("/nonexistent", "/nonexistent"), etf_path="/nonexistent")
+                           day_of=af_day_of, score_paths=("/nonexistent", "/nonexistent"), etf_path="/nonexistent",
+                           deriv_path="/nonexistent")
         c3 = {(cd["sym"], cd["side"], cd["kind"]): cd for cd in rec3["cards"]}
         s.check("the crowd on the card's side warns it: AAA", c3[("AAAUSDT", 1, "now")]["warn"] == ["Толпа уже в лонге"]
                 and c3[("AAAUSDT", 1, "now")]["refusal"] is None)
@@ -5481,13 +5495,13 @@ def section_af(s):
         s.check("a record that does not stand reaches the hunter's prompt",
                 rec3["hunter"].splitlines()[-2].startswith("ETF record: does not stand: record unread"))
         rec4 = press.press(tree, AF_FREEZE, net=AfNet(dict(kinds, AAAUSDT="short+crowdlong")), day_of=af_day_of,
-                           score_paths=("/nonexistent", "/nonexistent"), etf_path="/nonexistent")
+                           score_paths=("/nonexistent", "/nonexistent"), etf_path="/nonexistent", deriv_path="/nonexistent")
         c4 = {(cd["sym"], cd["side"], cd["kind"]): cd for cd in rec4["cards"]}
         s.check("a list entry with the large players against it and the crowd on it is refused: AAA",
                 c4[("AAAUSDT", 1, "now")]["refusal"] == "large")
         net2 = AfNet(kinds, refuse=("AAAUSDT",), deriv=False)
         rec2 = press.press(tree, AF_FREEZE, net=net2, day_of=af_day_of, score_paths=("/nonexistent", "/nonexistent"),
-                           etf_path="/nonexistent")
+                           etf_path="/nonexistent", deriv_path="/nonexistent")
         s.check("a refused positioning read leaves its coin unread", rec2["positioning"]["AAAUSDT"]["large"] == "unread")
         s.check("no venue answered: the derivatives' one line", rec2["blocks"]["deriv"] == ["⚠️ Деривативы: данные не получены"])
         s.check("no record: indicators 5-7 unread", rec2["market"]["ind"][4:7] == ["unread"] * 3)
@@ -5677,13 +5691,489 @@ def section_ag(s):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+# --- AH: the liquidation collector -- the three venues' streams, their buckets, spans and record (TZ-88) ------------
+class AhWs:
+    """One connection the collector holds: hands out its frames on a clock, a 't' or no frame a one-second timeout,
+    and records what it sends."""
+
+    def __init__(self, m, frames, clock):
+        self.m, self.frames, self.clock = m, list(frames), clock
+        self.sent, self.pings, self.closed = [], 0, False
+
+    def settimeout(self, value):
+        pass
+
+    def send(self, text):
+        self.sent.append(text)
+
+    def ping(self):
+        self.pings += 1
+
+    def recv_data_frame(self, control_frame=False):
+        if not self.frames or self.frames[0] == "t":
+            if self.frames:
+                self.frames.pop(0)
+            self.clock[0] += 1.0
+            raise self.m.WebSocketTimeoutException()
+        self.clock[0] += 0.5
+        opcode, data = self.frames.pop(0)
+        return opcode, types.SimpleNamespace(data=data.encode() if isinstance(data, str) else data)
+
+    def close(self):
+        self.closed = True
+
+
+def ah_module(conns):
+    """A websocket module whose create_connection hands out `conns` in turn: a connection, an int the handshake
+    answers as its status, or an exception it raises."""
+    m = types.ModuleType("websocket")
+    m.WebSocketTimeoutException = type("WebSocketTimeoutException", (Exception,), {})
+
+    class Bad(Exception):
+        def __init__(self, status):
+            super().__init__("Handshake status %d" % status)
+            self.status_code = status
+    m.WebSocketBadStatusException = Bad
+    m.ABNF = types.SimpleNamespace(OPCODE_TEXT=1, OPCODE_BINARY=2, OPCODE_CLOSE=8, OPCODE_PING=9, OPCODE_PONG=10)
+    m.asked = []
+
+    def create_connection(url, timeout=None):
+        m.asked.append(url)
+        c = conns.pop(0)
+        if isinstance(c, int):
+            raise Bad(c)
+        if isinstance(c, Exception):
+            raise c
+        return c
+    m.create_connection = create_connection
+    return m
+
+
+class AhStop:
+    """A stop event the test ends: set after `n` waits, every wait recorded."""
+
+    def __init__(self, n):
+        self.n, self.waits = n, []
+
+    def is_set(self):
+        return len(self.waits) >= self.n
+
+    def wait(self, d=None):
+        self.waits.append(d)
+        return self.is_set()
+
+
+def ah_venue(name, store, stop, m, clock):
+    v = liq.Venue(*next(row for row in liq.VENUES if row[0] == name), store, stop, ws_module=m)
+    v.mono = lambda: clock[0]
+    v.wall = lambda: int(clock[0] * 1000)
+    return v
+
+
+def section_ah(s):
+    t0 = 1_790_000_040.0
+    t = int(t0 * 1000)                      # a whole minute, in ms
+    url = {row[0]: row[1] for row in liq.VENUES}
+    # The venues' documented messages.
+    bo = {"e": "forceOrder", "E": 1, "o": {"s": "BTCUSDT", "S": "SELL", "o": "LIMIT", "f": "IOC", "q": "0.3", "p": "59000",
+                                           "ap": "60000", "X": "FILLED", "l": "0.2", "z": "0.2", "T": t + 123}}
+    s.check("binance: a SELL order liquidates a long, at the average price times the filled quantity",
+            liq.events("binance", bo) == [(t + 123, 1, 60000.0 * 0.2)])
+    b2 = copy.deepcopy(bo)
+    b2["o"].update(S="BUY", ap="0", z="0")
+    s.check("binance: a BUY order liquidates a short; with no fill read, the order's price and quantity",
+            liq.events("binance", b2) == [(t + 123, -1, 59000.0 * 0.3)])
+    b3 = copy.deepcopy(bo)
+    b3["o"]["s"] = "ETHUSDT"
+    s.check("binance: another symbol is no event", liq.events("binance", b3) == [])
+    by = {"topic": "allLiquidation.BTCUSDT", "type": "snapshot", "ts": 1, "data": [
+        {"T": t + 500, "s": "BTCUSDT", "S": "Buy", "v": "0.5", "p": "60000"},
+        {"T": t + 600, "s": "BTCUSDT", "S": "Sell", "v": "0.25", "p": "61000"}]}
+    s.check("bybit: a Buy position side is a long liquidated, a Sell a short, the size at the bankruptcy price",
+            liq.events("bybit", by) == [(t + 500, 1, 30000.0), (t + 600, -1, 15250.0)])
+    ok_msg = {"arg": {"channel": "liquidation-orders", "instType": "SWAP"}, "data": [
+        {"details": [{"bkLoss": "0", "bkPx": "60000", "ccy": "", "posSide": "short", "side": "buy", "sz": "2", "ts": str(t + 700)},
+                     {"bkLoss": "0", "bkPx": "60000", "ccy": "", "posSide": "net", "side": "sell", "sz": "1", "ts": str(t + 800)}],
+         "instFamily": "BTC-USDT", "instId": "BTC-USDT-SWAP", "instType": "SWAP", "uly": "BTC-USDT"},
+        {"details": [{"bkPx": "3000", "posSide": "long", "side": "sell", "sz": "9", "ts": str(t + 900)}], "instId": "ETH-USDT-SWAP"}]}
+    s.check("okx: contracts of 0.01 BTC at the bankruptcy price; the position side, else the order's; BTC-USDT-SWAP alone",
+            liq.events("okx", ok_msg) == [(t + 700, -1, 2 * 0.01 * 60000.0), (t + 800, 1, 1 * 0.01 * 60000.0)])
+    s.check("the subscriptions' answers", liq.answer("bybit", {"success": True, "op": "subscribe"}, "") == "ok"
+            and liq.answer("bybit", {"success": False, "op": "subscribe"}, "") == "refused"
+            and liq.answer("okx", {"event": "subscribe"}, "") == "ok" and liq.answer("okx", {"event": "error"}, "") == "refused"
+            and liq.answer("okx", None, "pong") is None and liq.answer("bybit", {"op": "ping", "success": True}, "") is None)
+    # The one sum of the record.
+    ven = {"buckets": [[t - 60000, 1.0, 2.0, 1], [t, 10.0, 20.0, 2], [t + 60000, 100.0, 200.0, 3]],
+           "spans": [[t - 30000, t + 30000], [t + 90000, t + 600000]]}
+    s.check("window: a minute counts only where it lies whole inside, its cover clipped to the same minutes",
+            liq.window(ven, t - 1, t + 119999) == (10.0, 20.0, 2, 30000))
+    s.check("window: a malformed bucket or span is skipped, never read as zero",
+            liq.window({"buckets": [["x"], [t, 1.0, 1.0, 1]], "spans": [[None, 1], [t, t + 60000]]}, t, t + 60000)
+            == (1.0, 1.0, 1, 60000))
+    # The store: buckets, spans, retention, the record and a restart.
+    st = liq.Store()
+    st.add("bybit", [(t + 1500, 1, 100.0), (t + 2500, -1, 40.0), (t + 61000, 1, 5.0)])
+    s.check("buckets by the minute: long, short and count", st.v["bybit"]["buckets"] == {t: [100.0, 40.0, 2],
+                                                                                         t + 60000: [5.0, 0.0, 1]})
+    st.live("bybit", t, t, connected=True)
+    st.live("bybit", t, t + 30000)
+    st.down("bybit", error="silent 60 s")
+    st.live("bybit", t + 40000, t + 50000, connected=True)
+    st.add("binance", [(t - 26 * 3_600_000, 1, 7.0)])
+    doc = st.doc(t + 60000)
+    yb = doc["venues"]["bybit"]
+    s.check("spans: the closed one and the open one as it stands, two connections",
+            yb["spans"] == [[t, t + 30000], [t + 40000, t + 50000]] and yb["connects"] == 2 and yb["state"] == "live")
+    s.check("the record's h24 is window()'s over the last 24 hours",
+            yb["h24"] == dict(long=100.0, short=40.0, n=2, covered_h=0.01, to=liq.iso(t + 60000)))
+    s.check("retention: a bucket older than 25 hours leaves the record", doc["venues"]["binance"]["buckets"] == [])
+    s.check("the record names its kind, symbol and every venue with its URL",
+            doc["k"] == "deriv" and doc["v"] == 1 and doc["symbol"] == "BTCUSDT"
+            and [doc["venues"][n]["url"] for n in liq.NAMES] == [url[n] for n in liq.NAMES])
+    tmp = tempfile.mkdtemp(prefix="vps-selftest-ah.")
+    saved_mod = sys.modules.get("websocket")
+    saved_sig = {sig: signal.getsignal(sig) for sig in (signal.SIGTERM, signal.SIGINT)}
+    try:
+        path = os.path.join(tmp, "deriv.json")
+        common.atomic_write(path, doc, mode=0o640)
+        st2 = liq.Store()
+        d2 = st2.doc(t + 60000) if st2.load(path, t + 60000) else {}
+        s.check("a restart carries the record over: its buckets and its spans",
+                d2 and d2["venues"]["bybit"]["buckets"] == yb["buckets"] and d2["venues"]["bybit"]["spans"] == yb["spans"]
+                and d2["venues"]["bybit"]["state"] == "down")
+        common.atomic_write(path + ".other", dict(doc, k="press"))
+        s.check("a record of another kind, or none, starts new", not liq.Store().load(path + ".other", t)
+                and not liq.Store().load(os.path.join(tmp, "none.json"), t))
+        # Bybit: live from the subscription's answer, a heartbeat every 20 s, dead after 60 s of silence.
+        clock, conns = [t0], []
+        m = ah_module(conns)
+        ev = json.dumps({"topic": "allLiquidation.BTCUSDT", "type": "snapshot", "ts": 1,
+                         "data": [{"T": t + 1000, "s": "BTCUSDT", "S": "Buy", "v": "0.5", "p": "60000"}]})
+        ws = AhWs(m, [(1, '{"success":true,"ret_msg":"","conn_id":"c","op":"subscribe"}'), (1, ev),
+                      (1, '{"success":true,"ret_msg":"pong","conn_id":"c","op":"ping"}')], clock)
+        conns.append(ws)
+        store = liq.Store()
+        with contextlib.redirect_stdout(io.StringIO()):
+            out = ah_venue("bybit", store, AhStop(99), m, clock).session(m)
+        yv = store.v["bybit"]
+        s.check("bybit: subscribed, the event bucketed, a session that went live is served",
+                out == "served" and ws.sent[0] == dict((r[0], r[2]) for r in liq.VENUES)["bybit"]
+                and yv["buckets"] == {t: [30000.0, 0.0, 1]} and yv["connects"] == 1 and ws.closed)
+        s.check("bybit: its heartbeat sent every 20 s", ws.sent.count('{"op":"ping"}') >= 2)
+        s.check("bybit: dead after 60 s of silence, the span ending at the last frame, never at the silence",
+                yv["spans"] == [[t + 500, t + 1500]] and yv["state"] == "down" and yv["error"] == "silent 60 s")
+        # Binance: live from the handshake, a ping frame, a close frame.
+        clock, conns = [t0], []
+        m = ah_module(conns)
+        fo = json.dumps({"e": "forceOrder", "E": 1, "o": {"s": "BTCUSDT", "S": "SELL", "ap": "60000", "z": "0.1",
+                                                          "p": "1", "q": "1", "T": t + 2000}})
+        ws = AhWs(m, [(10, b""), (1, fo)] + ["t"] * 25 + [(8, b"\x03\xe8")], clock)
+        conns.append(ws)
+        store = liq.Store()
+        with contextlib.redirect_stdout(io.StringIO()):
+            out = ah_venue("binance", store, AhStop(99), m, clock).session(m)
+        bv = store.v["binance"]
+        s.check("binance: no subscription, live from the handshake, its ping a frame, a close frame ends it",
+                out == "served" and ws.sent == [] and ws.pings >= 1 and bv["buckets"] == {t: [6000.0, 0.0, 1]}
+                and bv["spans"] == [[t, t + 1000]] and bv["error"] == "closed by the venue")
+        # Binance's planned refresh before its 24 hours, and a subscription never answered.
+        saved_refresh = liq.REFRESH_S
+        try:
+            liq.REFRESH_S = 10
+            clock, conns = [t0], []
+            m = ah_module(conns)
+            ws = AhWs(m, [(10, b"")] + ["t"] * 30, clock)
+            conns.append(ws)
+            store = liq.Store()
+            with contextlib.redirect_stdout(io.StringIO()):
+                out = ah_venue("binance", store, AhStop(99), m, clock).session(m)
+            s.check("binance: a planned refresh before the venue's own 24 hours", out == "served"
+                    and store.v["binance"]["error"] == "planned refresh")
+        finally:
+            liq.REFRESH_S = saved_refresh
+        clock, conns = [t0], []
+        m = ah_module(conns)
+        ws = AhWs(m, ["t"] * 30, clock)
+        conns.append(ws)
+        store = liq.Store()
+        with contextlib.redirect_stdout(io.StringIO()):
+            out = ah_venue("bybit", store, AhStop(99), m, clock).session(m)
+        s.check("a subscription never answered in 20 s fails, and no span is claimed",
+                out == "failed" and store.v["bybit"]["error"] == "no subscription answer" and store.v["bybit"]["spans"] == [])
+        # OKX: an error after the subscription refuses the venue.
+        clock, conns = [t0], []
+        m = ah_module(conns)
+        ws = AhWs(m, [(1, '{"event":"subscribe","arg":{"channel":"liquidation-orders","instType":"SWAP"},"connId":"x"}'),
+                      (1, json.dumps(ok_msg)), (1, "pong"), (1, '{"event":"error","code":"60012","msg":"Invalid request"}')],
+                  clock)
+        conns.append(ws)
+        store = liq.Store()
+        with contextlib.redirect_stdout(io.StringIO()):
+            out = ah_venue("okx", store, AhStop(99), m, clock).session(m)
+        ov = store.v["okx"]
+        s.check("okx: subscribed, its events bucketed, its heartbeat the text ping, an error answer refuses the venue",
+                out == "refused" and ov["state"] == "refused" and ov["buckets"] == {t: [600.0, 1200.0, 2]}
+                and ov["spans"] == [[t + 500, t + 2000]])
+        # A refusal ends the venue; any other failure reconnects at 5 s doubling; a served session restarts the delay.
+        conns = [451]
+        m = ah_module(conns)
+        store, stop = liq.Store(), AhStop(99)
+        with contextlib.redirect_stdout(io.StringIO()):
+            ah_venue("okx", store, stop, m, [t0]).run()
+        s.check("a handshake answered 451 ends the venue: one ask, no wait, its status recorded",
+                m.asked == [url["okx"]] and stop.waits == [] and store.v["okx"]["state"] == "refused"
+                and store.v["okx"]["status"] == 451)
+        conns = [503, OSError("unreachable"), 503, 503]
+        m = ah_module(conns)
+        stop = AhStop(4)
+        with contextlib.redirect_stdout(io.StringIO()):
+            ah_venue("bybit", liq.Store(), stop, m, [t0]).run()
+        s.check("a failure that is no refusal reconnects at 5 s, doubling", stop.waits == [5, 10, 20, 40])
+        clock, conns = [t0], []
+        m = ah_module(conns)
+        conns += [503, AhWs(m, [(8, b"")], clock), 503]
+        stop = AhStop(3)
+        with contextlib.redirect_stdout(io.StringIO()):
+            ah_venue("binance", liq.Store(), stop, m, clock).run()
+        s.check("a session that went live restarts the delay at 5 s", stop.waits == [5, 5, 5])
+        # The service for a minute's fraction: the record written, every venue in it.
+        sys.modules["websocket"] = ah_module([OSError("unreachable")] * 30)
+        os.makedirs(os.path.join(tmp, "main"))
+        out_path = os.path.join(tmp, "main", "deriv.json")
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = liq.main(["--out", out_path, "--minutes", "0.02"])
+        rec = json.load(open(out_path))
+        s.check("--minutes: exit 0, the record written with every venue and its failure",
+                code == 0 and rec["k"] == "deriv" and sorted(rec["venues"]) == sorted(liq.NAMES)
+                and all(v["state"] == "down" and v["error"] == "OSError" for v in rec["venues"].values()))
+        s.check("the record is its group's to read: mode 0640", os.stat(out_path).st_mode & 0o777 == 0o640)
+    finally:
+        if saved_mod is None:
+            sys.modules.pop("websocket", None)
+        else:
+            sys.modules["websocket"] = saved_mod
+        for sig, handler in saved_sig.items():
+            signal.signal(sig, handler)
+        shutil.rmtree(tmp, ignore_errors=True)
+    # The program, its unit and the manifest.
+    with open(os.path.join(HERE, "liq.py"), "rb") as fh:
+        s.check("liq.py is ASCII", all(b < 128 for b in fh.read()))
+    service = unit_lines("crypto-liq.service")
+    s.check("service: exec, cryptoauto, no credential, its program, always restarted, multi-user",
+            [x for x in service if x.startswith(("Type=", "User=", "Group=", "ExecStart", "Restart="))]
+            == ["Type=exec", "User=cryptoauto", "Group=cryptoauto", "ExecStart=/usr/bin/python3 /srv/crypto-auto/vps/liq.py",
+                "Restart=always"]
+            and not [x for x in service if x.startswith("LoadCredential")] and "WantedBy=multi-user.target" in service)
+    s.check("service: its sandbox, writing the state directory alone, MemoryMax=128M",
+            all(x in service for x in ("NoNewPrivileges=yes", "CapabilityBoundingSet=", "ProtectSystem=strict",
+                                       "ProtectHome=yes", "PrivateTmp=yes", "ReadWritePaths=/var/lib/crypto-auto",
+                                       "MemoryMax=128M")))
+    with open(os.path.join(HERE, "manifest"), encoding="utf-8") as fh:
+        listed = [line.strip() for line in fh if line.strip() and not line.startswith("#")]
+    s.check("the manifest lists crypto-liq.service once", listed.count("crypto-liq.service") == 1)
+    meth = open(os.path.join(REPO, "ANALYST-INSTRUCTIONS.md"), encoding="utf-8").read()
+    s.check("the record's path is the press's and the methodology's", liq.OUT == press.DERIV_JSON
+            == "/var/lib/crypto-auto/deriv.json" and liq.OUT in meth)
+
+
+# --- AI: the press of TZ-88 -- curl, every positioning coin, the tracked whales, the liquidations' record --------
+STUB_CURL_AI = """#!/usr/bin/env python3
+import json, os, sys
+url = sys.argv[-1]
+body = sys.stdin.read() if "--data-binary" in sys.argv else None
+with open(os.environ["SELFTEST_AI_CURL"], "a") as fh:
+    fh.write(json.dumps({"argv": sys.argv[1:], "body": body}) + "\\n")
+if url.endswith("/fail"):
+    sys.stdout.write("\\n000")
+    sys.exit(6)
+code = "451" if url.endswith("/refuse") else "200"
+sys.stdout.write((json.dumps({"url": url, "body": body}) if code == "200" else "") + "\\n" + code)
+"""
+
+
+def ai_state(positions, value=100000.0):
+    return {"assetPositions": [{"type": "oneWay", "position": p} for p in positions],
+            "marginSummary": {"accountValue": str(value), "totalNtlPos": "26326"}}
+
+
+class AiNet(AfNet):
+    """AfNet with the tracked accounts' answers: pick 1 holds AAA long, BTC short and a coin of no list or book;
+    pick 2's account answers 500; pick 3 holds EEE short at a leverage its answer cannot carry; the null account
+    is never to be asked."""
+    STATES = {
+        "0xpick1": ai_state([
+            {"coin": "AAA", "szi": "10", "entryPx": "95.0", "positionValue": "1035", "leverage": {"type": "cross", "value": 5}},
+            {"coin": "BTC", "szi": "-0.5", "entryPx": "60000", "positionValue": "25000",
+             "leverage": {"type": "cross", "value": 10}},
+            {"coin": "ZZZ", "szi": "100", "entryPx": "1.0", "positionValue": "100", "leverage": {"type": "cross", "value": 3}}]),
+        "0xpick3": ai_state([{"coin": "EEE", "szi": "-3", "entryPx": "100.0", "positionValue": "291",
+                              "leverage": {"type": "isolated", "value": 0}}])}
+
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.posted = []
+
+    def answer_post(self, url, body):
+        doc = json.loads(body)
+        self.posted.append(doc.get("user"))
+        if url != press.HL_INFO or doc.get("type") != "clearinghouseState":
+            return 451, b""
+        st = self.STATES.get(doc["user"])
+        return (500, b"") if st is None else (200, json.dumps(st).encode())
+
+
+def section_ai(s):
+    s.check("the press's client is methodology section 6a's curl form, nothing added to a request",
+            press.CURL == ("curl", "-sS", "-L", "-m", "20"))
+    tmp = tempfile.mkdtemp(prefix="vps-selftest-ai.")
+    saved_curl, saved_env = press.CURL, os.environ.get("SELFTEST_AI_CURL")
+    try:
+        stub = os.path.join(tmp, "curl-stub.py")
+        with open(stub, "w") as fh:
+            fh.write(STUB_CURL_AI)
+        os.chmod(stub, 0o755)
+        seen = os.path.join(tmp, "curl-seen.jsonl")
+        os.environ["SELFTEST_AI_CURL"] = seen
+        press.CURL = (stub,) + saved_curl[1:]
+        got = press.Net().json("https://ai.invalid/ok")
+        calls = [json.loads(l) for l in open(seen)]
+        s.check("a GET through curl: the body read, the status off curl's own write-out, no flag but the output's",
+                got == {"url": "https://ai.invalid/ok", "body": None}
+                and calls[-1]["argv"] == ["-sS", "-L", "-m", "20", "-o", "-", "-w", "\n%{http_code}", "https://ai.invalid/ok"])
+        got = press.Net().post("https://ai.invalid/ok", {"type": "clearinghouseState", "user": "0xa"})
+        calls = [json.loads(l) for l in open(seen)]
+        s.check("a POST through curl: its JSON on stdin and the one header a JSON API needs",
+                got["body"] == '{"type":"clearinghouseState","user":"0xa"}'
+                and calls[-1]["argv"][-5:] == ["-H", "Content-Type: application/json", "--data-binary", "@-",
+                                               "https://ai.invalid/ok"])
+        n = press.Net()
+        hits = []
+        for _ in range(2):
+            try:
+                n.json("https://ai.invalid/refuse")
+            except press.Refused:
+                hits.append(1)
+        s.check("a 451 through curl is a refusal: that endpoint is asked once, then never", len(hits) == 2
+                and sum(1 for l in open(seen) if json.loads(l)["argv"][-1].endswith("/refuse")) == 1)
+        try:
+            press.Net().json("https://ai.invalid/fail")
+            s.check("curl's own failure raises, never reads as an answer", False)
+        except ConnectionError:
+            s.check("curl's own failure raises, never reads as an answer", True)
+        press.CURL = saved_curl
+        # The press on a tree carrying the copy-trading test's records and a liquidations' record.
+        tree = af_tree(tmp)
+        paper_dir = os.path.join(tree, "analyst", "paper")
+        os.makedirs(os.path.join(paper_dir, "rescan"))
+        with open(os.path.join(paper_dir, "selection.json"), "w") as fh:
+            json.dump({"t0": "2026-10-17T00:00:00Z", "picks": [{"rank": 1, "address": "0xpick1"},
+                                                                {"rank": 2, "address": "0xpick2"}],
+                       "null": [{"address": "0xnull1"}]}, fh)
+        with open(os.path.join(paper_dir, "rescan", "2026-10-31.json"), "w") as fh:
+            json.dump({"added": [{"rank": 3, "address": "0xpick3"}]}, fh)
+        fms = press.ms_of(AF_FREEZE)
+        hour = 3_600_000
+        store = liq.Store()
+        store.add("binance", [(fms - 2 * hour, 1, 4.0e6), (fms - 3 * hour, -1, 1.0e6), (fms + 30000, 1, 9.0e9),
+                              (fms - 25 * hour, 1, 9.0e9)])
+        store.add("bybit", [(fms - hour, -1, 2.0e6)])
+        store.add("okx", [(fms - hour, 1, 7.0e9)])
+        for name, start in (("binance", fms - 25 * hour), ("bybit", fms - 24 * hour), ("okx", fms - 2 * hour)):
+            store.live(name, start, fms + 60000, connected=True)
+        deriv = os.path.join(tmp, "deriv.json")
+        common.atomic_write(deriv, store.doc(fms + 60000))
+        liq_pages = [[{"ts": str(fms + 60000), "sz": "777", "bkPx": "50000", "posSide": "long"},
+                      {"ts": str(fms - hour), "sz": "100", "bkPx": "50000", "posSide": "long"},
+                      {"ts": str(fms - 2 * hour), "sz": "50", "bkPx": "50000", "posSide": "short"}],
+                     [{"ts": str(fms - 25 * hour), "sz": "999", "bkPx": "50000", "posSide": "long"}]]
+        kinds = {"BTCUSDT": "flat", "AAAUSDT": "long+crowdshort", "BBBUSDT": "long", "CCCUSDT": "short",
+                 "DDDUSDT": "long+crowdshort", "EEEUSDT": "short", "FFFUSDT": "long", "IIIUSDT": "long", "JJJUSDT": "long",
+                 "KKKUSDT": "flat"}
+        net = AiNet(kinds, okx_liq=liq_pages)
+        rec = press.press(tree, AF_FREEZE, net=net, day_of=af_day_of, score_paths=("/nonexistent", "/nonexistent"),
+                          etf_path="/nonexistent", deriv_path=deriv)
+        lq = rec["deriv"]["liq"]
+        s.check("liquidations: every venue the record covers, OKX's pages where the record does not -- all three count",
+                lq["counted"] == ["binance", "bybit", "okx"] and lq["venues"]["okx"]["source"] == "pages"
+                and lq["venues"]["binance"]["source"] == "record" and rec["lanes"]["liq"] == "ok binance,bybit,okx")
+        s.check("liquidations: no event after the freeze and none before its 24 hours is summed",
+                lq["long"] == 4.0e6 + 100 * 0.01 * 50000 and lq["short"] == 1.0e6 + 2.0e6 + 50 * 0.01 * 50000)
+        blk = rec["blocks"]["deriv"]
+        s.check("all three venues count: the row is the methodology's plain one, no venue named",
+                any(re.fullmatch("Ликвидации 24ч +\\$7\\.1 млн", l) for l in blk))
+        s.check("the derivatives' lane names the venue that did not answer",
+                rec["lanes"]["deriv"] == "short binance,okx; bybit Refused")
+        st2 = liq.Store()
+        st2.add("binance", [(fms - 2 * hour, 1, 4.0e6)])
+        st2.live("binance", fms - 25 * hour, fms, connected=True)
+        st2.live("bybit", fms - 23 * hour, fms, connected=True)
+        common.atomic_write(deriv + ".2", st2.doc(fms))
+        notes = []
+        lq2 = press.read_liq(AfNet({}, okx_liq=liq_pages), fms, deriv + ".2", notes)
+        blk2 = press.deriv_block(dict(rec["deriv"], liq=lq2))[0]
+        s.check("a venue the record covers 23.0 hours does not count, and the row names the venues that do",
+                lq2["counted"] == ["binance", "okx"] and any(l.startswith("Ликвидации 24ч (Binance · OKX)") for l in blk2))
+        lq3 = press.read_liq(AfNet({}, deriv=False), fms, "/nonexistent", [])
+        s.check("no record and OKX refused: nothing counts, the row reads no data",
+                lq3["counted"] == [] and any(l.startswith("Ликвидации 24ч") and l.endswith("нет данных")
+                                             for l in press.deriv_block(dict(rec["deriv"], liq=lq3))[0]))
+        # Every positioning coin.
+        pos = rec["blocks"]["positions"]
+        s.check("positions: the list's crowd coins named in brackets, each side",
+                "Монеты списка: толпа в шорте — **2 из 6** (AAA, DDD) · в лонге — 0" in pos)
+        s.check("positions: every coin the large players build, by turnover, never three alone",
+                "Крупные игроки набирают лонг: 🟢 AAA · DDD · III · JJJ · FFF · BBB" in pos
+                and "Крупные игроки набирают шорт: 🔴 EEE · CCC" in pos)
+        # The tracked whales.
+        wh = rec["whales"]
+        s.check("whales: the picks of the selection and of the rescans are asked, the null account never",
+                sorted(net.posted) == ["0xpick1", "0xpick2", "0xpick3"] and wh["picks"] == 3 and wh["read"] == 2
+                and rec["lanes"]["whales"] == "short 2/3 unread ValueError")
+        s.check("whales: a position on no coin of the list or the book is no line",
+                sorted(r["sym"] for r in wh["positions"]) == ["AAAUSDT", "BTCUSDT", "EEEUSDT"])
+        lines = rec["blocks"]["whales"]
+        s.check("whales: the list's coins first, each by its value; coin, side, entry, leverage, value, share and the move",
+                len(lines) == 3 and lines[0].startswith("🐋 🔴 **BTC** шорт · кит №1 · вход $60000 · плечо 10× · позиция $25 тыс (25% счёта) · цена ")
+                and lines[1] == "🐋 🟢 **AAA** лонг · кит №1 · вход $95.0 · плечо 5× · позиция $1 тыс (1% счёта) · цена +8.9% от входа")
+        s.check("whales: a leverage the answer cannot carry prints a dash and no share, the outside coin is named so",
+                lines[2] == "🐋 🔴 **EEE** шорт · вне списка · кит №3 · вход $100.0 · плечо — · позиция $291 · цена −3.0% от входа"
+                and [(r["lev"], r["share"]) for r in wh["positions"] if r["sym"] == "EEEUSDT"] == [(None, None)])
+        s.check("whales: none read leaves the block empty, none held prints its one line",
+                press.whales_block(dict(wh, read=0), set()) == []
+                and press.whales_block(dict(wh, positions=[]), set()) == ["🐋 Киты: позиций на монетах списка и книги нет"])
+        press.write_press(tree, rec)
+        brief_text = open(os.path.join(tree, "analyst", "press", rec["stem"] + ".md"), encoding="utf-8").read()
+        s.check("the brief carries the whales, chosen 2026-10-17, and the liquidations by venue",
+                "\n## КИТЫ — the copy-trading test's picks, chosen 2026-10-17" in brief_text
+                and lines[1] in brief_text and "okx pages 24.0h counted" in brief_text)
+        s.check("the brief's second line names a pick unread and a venue missing",
+                "whales short 2/3 unread ValueError" in brief_text.splitlines()[1]
+                and "deriv short binance,okx; bybit Refused" in brief_text.splitlines()[1])
+        s.check("lanes: a read short of its whole is named, a whole one is not",
+                not press.lane_ok("book", "list 6/7 outside 3/3") and press.lane_ok("book", "list 7/7 outside 3/3")
+                and not press.lane_ok("positioning", "read 9 unread 1") and press.lane_ok("positioning", "read 10 unread 0")
+                and not press.lane_ok("deriv", "short binance,bybit; okx Refused") and press.lane_ok("deriv", "ok binance,bybit,okx")
+                and press.lane_ok("structural", "2026-11-26.jsonl ok") and not press.lane_ok("map", "not drawn"))
+        meth = open(os.path.join(REPO, "ANALYST-INSTRUCTIONS.md"), encoding="utf-8").read()
+        for text in ("curl -sS -L -m 20", "/var/lib/crypto-auto/deriv.json"):
+            s.check("the methodology still states %s, which the press restates" % text, text in meth)
+    finally:
+        press.CURL = saved_curl
+        if saved_env is None:
+            os.environ.pop("SELFTEST_AI_CURL", None)
+        else:
+            os.environ["SELFTEST_AI_CURL"] = saved_env
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 SECTIONS = (("A", section_a), ("B", section_b), ("C", section_c), ("D", section_d), ("E", section_e),
             ("F", section_f), ("G", section_g), ("H", section_h), ("I", section_i), ("J", section_j),
             ("K", section_k), ("L", section_l), ("M", section_m), ("N", section_n), ("O", section_o),
             ("P", section_p), ("Q", section_q), ("R", section_r), ("S", section_s),
             ("T", section_t), ("U", section_u), ("V", section_v), ("W", section_w), ("X", section_x),
             ("Y", section_y), ("Z", section_z), ("AA", section_aa), ("AB", section_ab), ("AC", section_ac),
-            ("AD", section_ad), ("AE", section_ae), ("AF", section_af), ("AG", section_ag))
+            ("AD", section_ad), ("AE", section_ae), ("AF", section_af), ("AG", section_ag), ("AH", section_ah),
+            ("AI", section_ai))
 
 
 def main():

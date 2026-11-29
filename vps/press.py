@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""The press (TZ-87): every number an analysis run prints, computed in code before the model starts, and the
+"""The press (TZ-87, TZ-88): every number an analysis run prints, computed in code before the model starts, and the
 mechanical checks its answer passes before it leaves -- map section 10, rows "A run rewrites its own programs",
-"The run spends its account on reading" and "The gate's hundred trades are out of reach of the presses".
+"The run spends its account on reading", "The gate's hundred trades are out of reach of the presses", "Liquidations
+reach the answer from OKX alone", "The positions block names no coin" and "The tracked whales do not reach the
+answer".
 
     press.py [--tree DIR] [--now ISO]       the press: analyst/press/<stem>.json, the record, and <stem>.md, the
                                             brief the trader reads; one line on stdout
@@ -20,8 +22,10 @@ mechanical checks its answer passes before it leaves -- map section 10, rows "A 
 
 Every rule is the methodology's (ANALYST-INSTRUCTIONS.md sections 2-5 and 16) or production's: the functions
 marketRegime, sigmaDay, lStruct and liqPrice and their constants are cut by NAME from the tree's index.html and run
-under node, never copied (inv. 21, 38); the book is vps/book.py. A lane that fails is unread in the record and never
-stops the press. Python 3.12's standard library and the host's node. Time is UTC everywhere. No credential is read.
+under node, never copied (inv. 21, 38); the book is vps/book.py. Every read goes through the host's curl, the client
+every channel was measured in (methodology section 6a); the liquidations come from vps/liq.py's record first. A lane
+that fails is unread in the record and never stops the press. Python 3.12's standard library, the host's curl and
+node. Time is UTC everywhere. No credential is read.
 Exit 0 written or passed - 1 a check failed - 2 a wrong argument - 4 the payload unread: nothing written.
 """
 import argparse
@@ -34,14 +38,14 @@ import re
 import subprocess
 import sys
 import time
-import urllib.error
-import urllib.request
 from datetime import date, datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import book  # noqa: E402
 import common  # noqa: E402
+import liq  # noqa: E402
+import paper  # noqa: E402
 import radar  # noqa: E402
 
 PRESS_DIR = "analyst/press"
@@ -56,7 +60,11 @@ PRESS_S = 420                 # the press's own budget inside the run unit; a la
 FRESH_S = 900                 # methodology section 5: the gate holds the payload within fifteen minutes
 WORKERS = 8
 HTTP_S = common.HTTP_TIMEOUT_S
-HOLD_CODES = (403, 418, 429, 451)      # methodology section 16: a refusal ends that endpoint's reads
+HOLD_CODES = liq.HOLD_CODES             # methodology section 16: a refusal ends that endpoint's reads
+CURL = ("curl", "-sS", "-L", "-m", "%d" % HTTP_S)     # methodology section 6a's form; nothing added to a request
+DERIV_JSON = liq.OUT                    # vps/liq.py's record of the liquidation streams (section 16 step E)
+HL_INFO = "https://api.hyperliquid.xyz/info"
+PAPER_DIR = "analyst/paper"
 
 # Methodology section 3, filters 1, 2 and 4.
 TURNOVER_MIN = 10_000_000
@@ -94,7 +102,6 @@ DERIV_URLS = {
     "okx_taker": "https://www.okx.com/api/v5/rubik/stat/taker-volume?ccy=BTC&instType=CONTRACTS&period=1H",
 }
 OKX_LIQ = "https://www.okx.com/api/v5/public/liquidation-orders?instType=SWAP&uly=BTC-USDT&state=filled&limit=100"
-OKX_CT = 0.01                  # BTC per BTC-USDT-SWAP contract (step E)
 LIQ_PAGES = 60
 JS_VARS = ("EFF_TREND", "REG_STRESS_Z", "H_NOISE", "VOL_HARD", "ENTRY_CHASE_SD", "RISK_Z", "H_REACT", "LIQ_MMR",
            "L_CAP", "L_MIN", "VOL_STOP", "FEE_TAKER")
@@ -125,36 +132,47 @@ class Refused(Exception):
 
 
 class Net:
-    """Every read of the press: one GET, 20 s, no retry; a host's refusal is remembered per endpoint (section 16)."""
+    """Every read of the press: one request through curl, 20 s, no retry; a host's refusal is remembered per endpoint
+    (section 16)."""
 
     def __init__(self, get=None, deadline=None):
-        self._get = get or self._urlopen
+        self._get = get or self._curl
         self.deadline = deadline
         self.refused = {}
         self.reads = 0
 
     @staticmethod
-    def _urlopen(url):
-        try:
-            with urllib.request.urlopen(url, timeout=HTTP_S) as resp:
-                return resp.status, resp.read()
-        except urllib.error.HTTPError as exc:
-            return exc.code, b""
+    def _curl(url, body=None):
+        """(status, body) of one request: a GET, or with `body` a POST of JSON -- the one header a JSON API needs to
+        read it; curl's own failure, no status read, raises."""
+        args = list(CURL) + ["-o", "-", "-w", "\n%{http_code}"]
+        if body is not None:
+            args += ["-H", "Content-Type: application/json", "--data-binary", "@-"]
+        proc = subprocess.run(args + [url], input=body, capture_output=True, timeout=HTTP_S + 10)
+        head, _, code = proc.stdout.rpartition(b"\n")
+        if proc.returncode != 0 or not code.isdigit() or int(code) == 0:
+            raise ConnectionError("curl exit %d" % proc.returncode)
+        return int(code), head
 
-    def json(self, url, key=None):
-        key = key or url.split("?")[0]
+    def _read(self, url, key, body=None):
         if key in self.refused:
             raise Refused(key)
         if self.deadline is not None and time.monotonic() > self.deadline:
             raise TimeoutError("the press's budget is spent")
         self.reads += 1
-        status, body = self._get(url)
+        status, data = self._get(url) if body is None else self._get(url, body)
         if status in HOLD_CODES:
             self.refused[key] = status
             raise Refused("%s %s" % (key, status))
         if status != 200:
             raise ValueError("%s answered %s" % (key, status))
-        return json.loads(body)
+        return json.loads(data)
+
+    def json(self, url, key=None):
+        return self._read(url, key or url.split("?")[0])
+
+    def post(self, url, payload, key=None):
+        return self._read(url, key or url, json.dumps(payload, separators=(",", ":")).encode("utf-8"))
 
 
 # ------------------------------------------------------------------ numbers and text
@@ -605,6 +623,84 @@ def read_positioning(symbols, net, freeze_ms, workers=WORKERS):
         return dict(zip(symbols, ex.map(lambda s: positioning_one(s, net, freeze_ms), symbols)))
 
 
+# ------------------------------------------------------------------ the tracked whales
+
+def read_picks(tree):
+    """The copy-trading test's picks (map section 10, row "Hyperliquid's large accounts"): (its t0, [(rank, address)])
+    -- the selection's in rank order, then each rescan's added ones. Never its null accounts: a random control drawn
+    with no regard to its record, most of whose twelve months lost."""
+    with open(os.path.join(tree, PAPER_DIR, "selection.json"), encoding="utf-8") as fh:
+        sel = json.load(fh)
+    picks = [(int(p["rank"]), p["address"]) for p in sel["picks"]]
+    folder = os.path.join(tree, PAPER_DIR, "rescan")
+    try:
+        names = sorted(n for n in os.listdir(folder) if n.endswith(".json"))
+    except FileNotFoundError:
+        names = []
+    for n in names:
+        with open(os.path.join(folder, n), encoding="utf-8") as fh:
+            picks += [(int(r["rank"]), r["address"]) for r in json.load(fh).get("added") or []]
+    return sel.get("t0"), picks
+
+
+def read_whales(tree, net, symbols, prices, workers=WORKERS):
+    """Every pick's open positions on the list's and the book's coins as its Hyperliquid account answers: coin, side,
+    entry, the leverage where the answer carries it (paper.leverage_in), the position's value and share of the
+    account, and the frozen price's distance from the entry. Context: it moves no level."""
+    t0, picks = read_picks(tree)
+
+    def one(pick):
+        rank, addr = pick
+        try:
+            doc = net.post(HL_INFO, {"type": "clearinghouseState", "user": addr})
+            rows = []
+            for ap in doc["assetPositions"]:
+                pos = ap["position"]
+                sym = paper.symbol_for(pos["coin"], symbols)
+                size, entry = fnum(pos.get("szi")), fnum(pos.get("entryPx"))
+                if sym is None or not size or entry is None or entry <= 0:
+                    continue
+                try:
+                    (lev, _), _, account = paper.leverage_in(doc, pos["coin"])
+                except paper.READ_FAILED:
+                    lev, account = None, None
+                value, p = fnum(pos.get("positionValue")), prices.get(sym)
+                rows.append(dict(rank=rank, a=addr, sym=sym, coin=pos["coin"], side=1 if size > 0 else -1,
+                                 entry=str(pos["entryPx"]), lev=lev, value=value,
+                                 share=value / account if value is not None and account else None,
+                                 move=(p / entry - 1) * 100 if p else None))
+            return "ok", rows
+        except Refused:
+            return "refused", []
+        except Exception as exc:
+            return "unread " + exc.__class__.__name__, []
+    with concurrent.futures.ThreadPoolExecutor(workers) as ex:
+        got = list(ex.map(one, picks))
+    rows = [r for _, rs in got for r in rs]
+    return dict(t0=t0, picks=len(picks), read=sum(1 for st, _ in got if st == "ok"),
+                why=sorted({st for st, _ in got if st != "ok"}), positions=rows)
+
+
+def whales_block(wh, list_symbols):
+    """One line a pick's position, the list's coins first and each by its value; one line where none stands."""
+    if not wh or not wh["read"]:
+        return []
+    if not wh["positions"]:
+        return ["\U0001f40b \u041a\u0438\u0442\u044b: \u043f\u043e\u0437\u0438\u0446\u0438\u0439 \u043d\u0430 \u043c\u043e\u043d\u0435\u0442\u0430\u0445 \u0441\u043f\u0438\u0441\u043a\u0430 \u0438 \u043a\u043d\u0438\u0433\u0438 \u043d\u0435\u0442"]
+
+    def money(v):
+        return ("\u2014" if v is None else "$%.1f \u043c\u043b\u043d" % (v / 1e6) if v >= 1e6
+                else "$%s \u0442\u044b\u0441" % group(whole(v / 1e3)) if v >= 1e3 else "$%s" % group(whole(v)))
+    out = []
+    for r in sorted(wh["positions"], key=lambda r: (r["sym"] not in list_symbols, -(r["value"] or 0))):
+        out.append("\U0001f40b %s **%s** %s%s \u00b7 \u043a\u0438\u0442 \u2116%d \u00b7 \u0432\u0445\u043e\u0434 $%s \u00b7 \u043f\u043b\u0435\u0447\u043e %s \u00b7 \u043f\u043e\u0437\u0438\u0446\u0438\u044f %s%s%s" % (
+            DOT[r["side"]], base_name(r["sym"]), SIDE_RU[r["side"]], "" if r["sym"] in list_symbols else " \u00b7 \u0432\u043d\u0435 \u0441\u043f\u0438\u0441\u043a\u0430",
+            r["rank"], r["entry"], "%d\u00d7" % r["lev"] if r["lev"] else "\u2014", money(r["value"]),
+            " (%d%% \u0441\u0447\u0451\u0442\u0430)" % whole(r["share"] * 100) if r["share"] is not None else "",
+            " \u00b7 \u0446\u0435\u043d\u0430 %s%% \u043e\u0442 \u0432\u0445\u043e\u0434\u0430" % pct(r["move"]) if r["move"] is not None else ""))
+    return out
+
+
 def _okx(net, url):
     doc = net.json(url)
     if not isinstance(doc, dict) or str(doc.get("code")) != "0" or not isinstance(doc.get("data"), list):
@@ -612,9 +708,68 @@ def _okx(net, url):
     return doc["data"]
 
 
-def read_deriv(net, freeze_ms, btc_mark, btc_open, btc_fr, btc_chg):
+def okx_liq(net, freeze_ms):
+    """OKX's liquidation pages back with `after` to the freeze less 24 hours, each order read by vps/liq.py's own
+    rule: (long, short, orders, covered ms) -- the whole window where a page reached past its start, else back to the
+    oldest order read."""
+    then_ms = freeze_ms - 24 * HOUR_MS
+    longs = shorts = 0.0
+    n = 0
+    after, done, pages, oldest = None, False, 0, None
+    while not done and pages < LIQ_PAGES:
+        data = _okx(net, OKX_LIQ + ("" if after is None else "&after=%d" % after))
+        details = data[0].get("details", []) if data else []
+        pages += 1
+        if not details:
+            break
+        for t, side, usd in liq.events("okx", {"arg": {"channel": "liquidation-orders"},
+                                               "data": [{"instId": "BTC-USDT-SWAP", "details": details}]}):
+            oldest = t if oldest is None else min(oldest, t)
+            if t <= then_ms:
+                done = True
+            elif t <= freeze_ms:
+                longs, shorts, n = (longs + usd, shorts, n + 1) if side > 0 else (longs, shorts + usd, n + 1)
+        after = int(min(fnum(d.get("ts")) for d in details if fnum(d.get("ts")) is not None))
+    return longs, shorts, n, 24 * HOUR_MS if done else (freeze_ms - oldest if oldest is not None else 0)
+
+
+def counts(v):
+    """A venue's liquidations count where its covered hours, printed to one decimal, read the window's 24.0: the
+    block's sum never mixes a whole day with part of one."""
+    return v is not None and half_up(v["covered_h"], 1) >= 24
+
+
+def read_liq(net, freeze_ms, path, notes):
+    """Section 16 step E's liquidations of the 24 hours before the freeze: per venue from vps/liq.py's record, and
+    OKX's pages where the record does not cover OKX; the block sums the venues that count."""
+    venues = {}
+    try:
+        with open(path, encoding="utf-8") as fh:
+            doc = json.load(fh)
+        if not isinstance(doc, dict) or doc.get("k") != "deriv" or doc.get("v") != 1:
+            raise ValueError("record shape")
+        for name in liq.NAMES:
+            v = (doc.get("venues") or {}).get(name)
+            if isinstance(v, dict):
+                lg, sh, n, cov = liq.window(v, freeze_ms - liq.WINDOW_MS, freeze_ms)
+                venues[name] = dict(long=lg, short=sh, n=n, covered_h=cov / HOUR_MS, source="record")
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
+        notes.append("record " + exc.__class__.__name__)
+    if not counts(venues.get("okx")):
+        try:
+            lg, sh, n, cov = okx_liq(net, freeze_ms)
+            if "okx" not in venues or cov / HOUR_MS > venues["okx"]["covered_h"]:
+                venues["okx"] = dict(long=lg, short=sh, n=n, covered_h=cov / HOUR_MS, source="pages")
+        except Exception as exc:
+            notes.append("okx pages " + exc.__class__.__name__)
+    counted = [name for name in liq.NAMES if counts(venues.get(name))]
+    return dict(venues=venues, counted=counted, long=sum(venues[k]["long"] for k in counted),
+                short=sum(venues[k]["short"] for k in counted))
+
+
+def read_deriv(net, freeze_ms, btc_mark, btc_open, btc_fr, btc_chg, deriv_path=DERIV_JSON):
     """Section 16 step E: BTC's open interest, funding and takers on each venue that answers, the block's sums and
-    its class, and OKX's liquidations of the 24 hours before the freeze."""
+    its class, and the liquidations of the 24 hours before the freeze (read_liq)."""
     then_ms = freeze_ms - 24 * HOUR_MS
     venues, notes = {}, []
 
@@ -655,35 +810,9 @@ def read_deriv(net, freeze_ms, btc_mark, btc_open, btc_fr, btc_chg):
                              sell=sum(r[1] for r in tk), at=max(r[0] for r in hist))
     except Exception as exc:
         notes.append("okx " + exc.__class__.__name__)
-    liq = None
-    try:
-        longs = shorts = 0.0
-        after, done, pages = None, False, 0
-        while not done and pages < LIQ_PAGES:
-            data = _okx(net, OKX_LIQ + ("" if after is None else "&after=%d" % after))
-            details = data[0].get("details", []) if data else []
-            pages += 1
-            if not details:
-                break
-            for d in details:
-                t, sz, bk = fnum(d.get("ts")), fnum(d.get("sz")), fnum(d.get("bkPx"))
-                if None in (t, sz, bk):
-                    continue
-                if t <= then_ms:
-                    done = True
-                    continue
-                if t > freeze_ms:
-                    continue
-                if d.get("posSide") == "long":
-                    longs += sz * OKX_CT * bk
-                elif d.get("posSide") == "short":
-                    shorts += sz * OKX_CT * bk
-            after = int(min(fnum(d.get("ts")) for d in details if fnum(d.get("ts")) is not None))
-        liq = dict(long=longs, short=shorts, source="okx", complete=done)
-    except Exception as exc:
-        notes.append("liq " + exc.__class__.__name__)
+    lq = read_liq(net, freeze_ms, deriv_path, notes)
     if not venues:
-        return dict(venues={}, notes=notes, liq=liq)
+        return dict(venues={}, notes=notes, liq=lq)
     both = [v for v in venues.values() if v["now"] and v["then"]]
     total_now = sum(v["now"] for v in venues.values() if v["now"])
     change = (sum(v["now"] for v in both) / sum(v["then"] for v in both) - 1) * 100 if both else None
@@ -699,7 +828,7 @@ def read_deriv(net, freeze_ms, btc_mark, btc_open, btc_fr, btc_chg):
         elif change < 0 and btc_chg is not None:
             cls = "\u0437\u0430\u043a\u0440\u044b\u0442\u0438\u044f \u043b\u043e\u043d\u0433\u043e\u0432" if btc_chg <= 0 else "\u0437\u0430\u043a\u0440\u044b\u0442\u0438\u044f \u0448\u043e\u0440\u0442\u043e\u0432"
     at = max(v["at"] for v in venues.values())
-    return dict(venues=venues, notes=notes, liq=liq, oi=total_now, change=change, funding=funding, buy=buy,
+    return dict(venues=venues, notes=notes, liq=lq, oi=total_now, change=change, funding=funding, buy=buy,
                 cls=cls, at=at)
 
 
@@ -718,8 +847,10 @@ def deriv_block(dv):
             ("\u041f\u043e\u043a\u0443\u043f\u0430\u0442\u0435\u043b\u0438/\u043f\u0440\u043e\u0434\u0430\u0432\u0446\u044b", "%d%%/%d%%" % (whole(dv["buy"]), 100 - whole(dv["buy"]))
              if dv["buy"] is not None else no),
             ("Funding, \u0441\u0440\u0435\u0434\u043d\u0438\u0439 8\u0447", pct(dv["funding"] * 100, 4) + "%" if dv["funding"] is not None else no)]
-    if liq:
-        label = "\u041b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u0438 24\u0447 (OKX)" if liq["source"] == "okx" else "\u041b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u0438 24\u0447"
+    if liq and liq["counted"]:
+        # every venue that counts, named where fewer than all three do -- "(OKX)" where OKX alone (section 2)
+        label = "\u041b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u0438 24\u0447" + ("" if len(liq["counted"]) == len(names) else " (%s)" % " \u00b7 ".join(
+            names[k] for k in liq["counted"]))
         rows += [(label, "$%.1f \u043c\u043b\u043d" % ((liq["long"] + liq["short"]) / 1e6)),
                  ("  \u043b\u043e\u043d\u0433\u043e\u0432", "$%.1f \u043c\u043b\u043d" % (liq["long"] / 1e6)), ("  \u0448\u043e\u0440\u0442\u043e\u0432", "$%.1f \u043c\u043b\u043d" % (liq["short"] / 1e6))]
     else:
@@ -733,7 +864,7 @@ def deriv_block(dv):
     lines = [head] + table
     if dv["cls"] in facts:
         fact = facts[dv["cls"]]
-        if liq and liq["long"] != liq["short"]:
+        if liq and liq["counted"] and liq["long"] != liq["short"]:
             fact += ", \u043b\u043e\u043d\u0433\u0438 \u043b\u0438\u043a\u0432\u0438\u0434\u0438\u0440\u0443\u044e\u0442 \u0447\u0430\u0449\u0435" if liq["long"] > liq["short"] else ", \u0448\u043e\u0440\u0442\u044b \u043b\u0438\u043a\u0432\u0438\u0434\u0438\u0440\u0443\u044e\u0442 \u0447\u0430\u0449\u0435"
         lines.append(fact)
     six = {"\u043d\u043e\u0432\u044b\u0445 \u0448\u043e\u0440\u0442\u043e\u0432": "red", "\u043d\u043e\u0432\u044b\u0445 \u043b\u043e\u043d\u0433\u043e\u0432": "green"}.get(dv["cls"], "white" if dv["cls"] else "unread")
@@ -1041,7 +1172,8 @@ def read_score(score_json, held_dir):
 
 # ------------------------------------------------------------------ the press
 
-def press(tree, now=None, net=None, day_of=None, score_paths=(SCORE_JSON, SCORE_HELD), etf_path=ETF_JSON):
+def press(tree, now=None, net=None, day_of=None, score_paths=(SCORE_JSON, SCORE_HELD), etf_path=ETF_JSON,
+          deriv_path=DERIV_JSON):
     """The whole press of one run. Returns the record; raises only when the payload is unread."""
     started = time.monotonic()
     now = now or datetime.now(timezone.utc)
@@ -1105,6 +1237,14 @@ def press(tree, now=None, net=None, day_of=None, score_paths=(SCORE_JSON, SCORE_
     except Exception as exc:
         pos, lanes["positioning"] = {}, "unread " + exc.__class__.__name__
     rec["positioning"] = pos
+    # The tracked whales (TZ-88): the copy-trading test's picks, their positions on the list's and the book's coins.
+    try:
+        wh = read_whales(tree, net, set(list_symbols) | {r["s"] for r in outside}, prices)
+        lanes["whales"] = ("ok %d/%d" % (wh["read"], wh["picks"]) if wh["read"] == wh["picks"]
+                           else "short %d/%d %s" % (wh["read"], wh["picks"], " ".join(wh["why"])))
+    except Exception as exc:
+        wh, lanes["whales"] = None, "unread " + exc.__class__.__name__
+    rec["whales"] = wh
     against = {1: "short", -1: "long"}
     for cd in cards_list + cards_out:
         p = pos.get(cd["sym"], {})
@@ -1172,8 +1312,17 @@ def press(tree, now=None, net=None, day_of=None, score_paths=(SCORE_JSON, SCORE_
 
     try:
         dv = read_deriv(net, now_ms, btc["mark"], (x_by.get("BTCUSDT") or {}).get("open") or btc["p"],
-                        btc["fr"], btc["chg"])
-        lanes["deriv"] = ",".join(sorted(dv["venues"])) or "none"
+                        btc["fr"], btc["chg"], deriv_path)
+        # A lane is ok only with every venue in it, so that a venue missing is named on the brief's second line.
+        answered = [k for k in liq.NAMES if k in dv["venues"]]
+        lost = [n for n in dv["notes"] if not n.startswith(("record ", "okx pages "))]
+        lanes["deriv"] = ("ok " + ",".join(answered) if len(answered) == len(liq.NAMES)
+                          else "short " + (",".join(answered) or "none") + "".join("; " + n for n in lost))
+        lq = dv["liq"]
+        partial = ["%s %s %.1fh" % (k, v["source"], v["covered_h"]) for k, v in sorted(lq["venues"].items())
+                   if k not in lq["counted"]] + [n for n in dv["notes"] if n.startswith(("record ", "okx pages "))]
+        lanes["liq"] = ("ok " + ",".join(lq["counted"]) if len(lq["counted"]) == len(liq.NAMES)
+                        else "short " + (",".join(lq["counted"]) or "none") + "".join("; " + n for n in partial))
     except Exception as exc:
         dv, lanes["deriv"] = None, "unread " + exc.__class__.__name__
     rec["deriv"] = dv
@@ -1217,7 +1366,8 @@ def press(tree, now=None, net=None, day_of=None, score_paths=(SCORE_JSON, SCORE_
     except Exception as exc:
         rec["score"], lanes["score"] = ["\u26a0\ufe0f \u0421\u0447\u0451\u0442 \u043d\u0435\u0434\u043e\u0441\u0442\u0443\u043f\u0435\u043d: \u0437\u0430\u043f\u0438\u0441\u044c \u0441\u0438\u0441\u0442\u0435\u043c\u044b \u043d\u0435 \u043f\u0440\u043e\u0447\u0438\u0442\u0430\u043d\u0430"], "unread " + exc.__class__.__name__
     rec["blocks"] = dict(deriv=dv_lines, etf=etf_lines, world=world_block(rec["world"]),
-                         positions=positions_block(pos, list_symbols, turnover))
+                         positions=positions_block(pos, list_symbols, turnover),
+                         whales=whales_block(wh, set(list_symbols)))
     rec["head"] = head_lines(freeze, asof) if asof else None
     rec["hunter"] = hunter_prompt(stem, freeze, c, x, outside, read, cards_list, book_rows, forward, turnover,
                                   ("stands" + (", sessions not caught: " + " ".join(etf["missing"]) if etf["missing"]
@@ -1231,8 +1381,9 @@ def press(tree, now=None, net=None, day_of=None, score_paths=(SCORE_JSON, SCORE_
 
 
 def positions_block(pos, list_symbols, turnover):
-    """Section 2's positions section: BTC's two classes, the list's crowd breadth, up to three coins a side the
-    large players build, by turnover; a read refused whole drops the section."""
+    """Section 2's positions section: BTC's two classes, the list's crowd breadth with every coin of each side in
+    brackets, and every coin a side the large players build, each by turnover; a read refused whole drops the
+    section."""
     read = {s: v for s, v in pos.items() if v.get("large") != "unread"}
     if not read:
         return []
@@ -1243,12 +1394,20 @@ def positions_block(pos, list_symbols, turnover):
     if b.get("large") in large:
         lines.append("BTC: \u043a\u0440\u0443\u043f\u043d\u044b\u0435 \u0438\u0433\u0440\u043e\u043a\u0438 %s \u00b7 \u0442\u043e\u043b\u043f\u0430 %s" % (large[b["large"]], crowd.get(b.get("crowd"), "\u26aa \u0431\u0435\u0437 \u043f\u0435\u0440\u0435\u043a\u043e\u0441\u0430")))
     coins = [s for s in list_symbols if s != "BTCUSDT" and s in read]
-    lines.append("\u041c\u043e\u043d\u0435\u0442\u044b \u0441\u043f\u0438\u0441\u043a\u0430: \u0442\u043e\u043b\u043f\u0430 \u0432 \u0448\u043e\u0440\u0442\u0435 \u2014 **%d \u0438\u0437 %d** \u00b7 \u0432 \u043b\u043e\u043d\u0433\u0435 \u2014 %d" % (
-        sum(1 for s in coins if read[s]["crowd"] == "short"), len(coins), sum(1 for s in coins if read[s]["crowd"] == "long")))
+
+    def of(syms):
+        return sorted(syms, key=lambda s: -turnover.get(s, 0))
+
+    def named(syms):
+        return " (%s)" % ", ".join(base_name(s) for s in syms) if syms else ""
+    c_short = of(s for s in coins if read[s]["crowd"] == "short")
+    c_long = of(s for s in coins if read[s]["crowd"] == "long")
+    lines.append("\u041c\u043e\u043d\u0435\u0442\u044b \u0441\u043f\u0438\u0441\u043a\u0430: \u0442\u043e\u043b\u043f\u0430 \u0432 \u0448\u043e\u0440\u0442\u0435 \u2014 **%d \u0438\u0437 %d**%s \u00b7 \u0432 \u043b\u043e\u043d\u0433\u0435 \u2014 %d%s" % (
+        len(c_short), len(coins), named(c_short), len(c_long), named(c_long)))
     for side, word, dot in (("long", "\u043b\u043e\u043d\u0433", "\U0001f7e2"), ("short", "\u0448\u043e\u0440\u0442", "\U0001f534")):
-        syms = sorted((s for s in read if s != "BTCUSDT" and read[s]["large"] == side), key=lambda s: -turnover.get(s, 0))
+        syms = of(s for s in read if s != "BTCUSDT" and read[s]["large"] == side)
         if syms:
-            lines.append("\u041a\u0440\u0443\u043f\u043d\u044b\u0435 \u0438\u0433\u0440\u043e\u043a\u0438 \u043d\u0430\u0431\u0438\u0440\u0430\u044e\u0442 %s: %s %s" % (word, dot, " \u00b7 ".join(base_name(s) for s in syms[:3])))
+            lines.append("\u041a\u0440\u0443\u043f\u043d\u044b\u0435 \u0438\u0433\u0440\u043e\u043a\u0438 \u043d\u0430\u0431\u0438\u0440\u0430\u044e\u0442 %s: %s %s" % (word, dot, " \u00b7 ".join(base_name(s) for s in syms)))
     return lines
 
 
@@ -1331,9 +1490,8 @@ def brief(rec):
     """The trader's read of this press: every block it prints as given and every number it may print."""
     out = ["PRESS %s \u00b7 freeze %s \u00b7 gate %s \u00b7 record %s/%s.json" % (rec["stem"], rec["freeze"], rec["gate"], PRESS_DIR,
                                                                     rec["stem"]),
-           "lanes short: " + (" \u00b7 ".join("%s %s" % kv for kv in sorted(rec["lanes"].items())
-                                         if not str(kv[1]).startswith(("ok", "stands", "list", "read", "binance")) and not str(kv[1]).endswith(" ok"))
-                                         or "none")]
+           "lanes short: " + (" \u00b7 ".join("%s %s" % kv for kv in sorted(rec["lanes"].items()) if not lane_ok(*kv))
+                              or "none")]
     if rec["gate"] != 0:
         out.append("GATE FAILED: no level of any kind prints; the answer's first line is \u00ab%s\u00bb" % GATE_SENTENCE)
     out += ["", "## HEAD"] + (rec["head"] or ["unread: no list symbol read"])
@@ -1373,6 +1531,11 @@ def brief(rec):
     else:
         out.append("not drawn: %s" % rec["lanes"].get("map"))
     out += ["", "## \u0414\u0415\u0420\u0418\u0412\u0410\u0422\u0418\u0412\u042b"] + rec["blocks"]["deriv"]
+    lq = (rec.get("deriv") or {}).get("liq")
+    if lq and lq["venues"]:
+        out.append("liquidations by venue, for the appendix: " + " \u00b7 ".join(
+            "%s %s %.1fh %s" % (k, v["source"], v["covered_h"], "counted" if k in lq["counted"] else "not counted")
+            for k, v in sorted(lq["venues"].items())))
     e = rec["etf"]
     out += ["", "## ETF " + ("record stands \u00b7 %s \u00b7 %s" % (e.get("provider"), e.get("ts")) + (
         " \u00b7 sessions not caught: %s \u2014 the hunt's ETF line adds them and decides indicator 5 (press.py final "
@@ -1380,6 +1543,9 @@ def brief(rec):
         "record does not stand: %s \u2014 the hunt's ETF line decides indicator 5 (press.py final MARKET|etf=\u2026)" % e["why"])]
     out += rec["blocks"]["etf"]
     out += ["", "## \u041f\u041e\u0417\u0418\u0426\u0418\u0418"] + (rec["blocks"]["positions"] or ["read refused whole: the section drops"])
+    wh = rec.get("whales")
+    out += ["", "## \u041a\u0418\u0422\u042b \u2014 the copy-trading test's picks, chosen %s by their twelve months; context, moves no level" % (
+        str(wh["t0"])[:10] if wh and wh.get("t0") else "\u2014")] + (rec["blocks"]["whales"] or ["unread: %s" % rec["lanes"].get("whales")])
     out += ["", "## CARDS \u2014 the book's, every number final but the size (press.py final)"]
     shown = [cd for cd in rec["cards"] if not cd["refusal"]]
     out += [card_line(cd) for cd in shown] or ["none"]
@@ -1392,6 +1558,17 @@ def brief(rec):
     out += ["", "## HUNTER \u2014 \u00a715's prompt with stem %s and freeze %s; its lines: press.py hunter %s" % (
         rec["stem"], rec["freeze"], rec["stem"])]
     return "\n".join(out) + "\n"
+
+
+def lane_ok(name, value):
+    """Whether a lane of the record read all it reads; the brief names every other one on its second line."""
+    v = str(value)
+    if name == "book":
+        parts = re.findall(r"(\d+)/(\d+)", v)
+        return bool(parts) and all(a == b for a, b in parts)
+    if name == "positioning":
+        return re.fullmatch(r"read \d+ unread 0", v) is not None
+    return v.startswith(("ok", "stands")) or v.endswith(" ok")
 
 
 def write_press(tree, rec):
