@@ -5828,7 +5828,7 @@ def section_ah(s):
             yb["h24"] == dict(long=100.0, short=40.0, n=2, covered_h=0.01, to=liq.iso(t + 60000)))
     s.check("retention: a bucket older than 25 hours leaves the record", doc["venues"]["binance"]["buckets"] == [])
     s.check("the record names its kind, symbol and every venue with its URL",
-            doc["k"] == "deriv" and doc["v"] == 1 and doc["symbol"] == "BTCUSDT"
+            doc["k"] == "deriv" and doc["v"] == 2 and doc["symbol"] == "BTCUSDT"
             and [doc["venues"][n]["url"] for n in liq.NAMES] == [url[n] for n in liq.NAMES])
     tmp = tempfile.mkdtemp(prefix="vps-selftest-ah.")
     saved_mod = sys.modules.get("websocket")
@@ -6166,6 +6166,160 @@ def section_ai(s):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+# --- AJ: the record's stamp check (TZ-89) -- each event against its arrival, the strays, the cover after them ------
+def section_aj(s):
+    t0 = 1_790_000_040.0
+    t = int(t0 * 1000)                      # a whole minute, in ms
+    hour, day = 3_600_000, 86_400_000
+    # An event against the moment its message arrived.
+    evs = [(t, 1, 1.0), (t - 60000, 1, 2.0), (t + 60000, -1, 3.0), (t - 60001, 1, 4.0), (t + 60001, -1, 5.0),
+           (t - day + 700, 1, 6.0)]
+    s.check("an event counts within 60 s of its arrival either way, both bounds kept; any other is a stray, its offset "
+            "the arrival less its stamp",
+            liq.split(evs, t) == ([(t, 1, 1.0), (t - 60000, 1, 2.0), (t + 60000, -1, 3.0)], [60001, -60001, day - 700]))
+    s.check("the tolerance is the silence that ends a span", liq.STRAY_MS == liq.LIVE_S * 1000 == 60000)
+    # The strays in the store and in the record.
+    st = liq.Store()
+    st.stray("okx", t + 5000, [day - 700, day - 100])
+    st.stray("okx", t + 30000, [day - 900])
+    st.stray("okx", t + 61000, [-61000])
+    st.stray("okx", t - 26 * hour, [day])
+    s.check("strays by their arrival minute: count, least and greatest offset",
+            st.v["okx"]["strays"] == {t: [3, day - 900, day - 100], t + 60000: [1, -61000, -61000],
+                                      t - 26 * hour: [1, day, day]})
+    st.add("okx", [(t + 1000, -1, 600.0)])
+    st.live("okx", t - 30 * hour, t + 600000, connected=True)
+    doc = st.doc(t + 600000)
+    ok = doc["venues"]["okx"]
+    s.check("the record is v 2, names each stray minute and drops one older than 25 hours",
+            doc["v"] == liq.V == 2 and ok["strays"] == [[t, 3, day - 900, day - 100], [t + 60000, 1, -61000, -61000]])
+    s.check("the record's h24 covers only the minutes after the last stray, its sums untouched",
+            ok["h24"]["covered_h"] == round(480000 / hour, 2) and ok["h24"]["n"] == 1 and ok["h24"]["short"] == 600.0)
+    # The cover after the last stray.
+    lo, hi = t - 24 * hour, t
+    ven = {"buckets": [[t - 2 * hour, 5.0, 1.0, 2]], "spans": [[t - 25 * hour, t]], "strays": []}
+    one = dict(ven, strays=[[t - 23 * hour, 1, day, day]])
+    s.check("no stray: the window is whole cover and the venue counts; a stray restarts the cover at the minute after "
+            "it, the sums untouched, and the venue no longer counts",
+            liq.window(ven, lo, hi) == (5.0, 1.0, 2, 24 * hour) and liq.window(one, lo, hi) == (5.0, 1.0, 2, 23 * hour - 60000)
+            and press.counts(dict(covered_h=liq.window(ven, lo, hi)[3] / hour))
+            and not press.counts(dict(covered_h=liq.window(one, lo, hi)[3] / hour)))
+    edge = dict(ven, strays=[[t, 1, day, day], [t - 25 * hour, 1, day, day], [t - 24 * hour - 60000, 1, day, day]])
+    s.check("a stray at or after the window's end, or before its start, leaves the cover whole",
+            liq.window(edge, lo, hi) == (5.0, 1.0, 2, 24 * hour))
+    s.check("a stray in the window's last minute leaves no cover",
+            liq.window(dict(ven, strays=[[t - 60000, 1, day, day]]), lo, hi)[3] == 0)
+    bad = dict(ven, strays=[["x"], [t - 23 * hour, 1, day, day]])
+    s.check("a stray row that cannot be read leaves no cover, and counts one with no offset",
+            liq.window(bad, lo, hi) == (5.0, 1.0, 2, 0) and liq.strays(bad, lo, hi) == (2, day, day))
+    many = dict(ven, strays=[[t - 23 * hour, 2, day - 900, day - 100], [t - hour, 1, day + 50, day + 50],
+                             [t, 4, 1, 1], [t - 25 * hour, 8, 2, 2]])
+    s.check("the window's strays: their count and offsets, on the minutes window() reads",
+            liq.strays(many, lo, hi) == (3, day - 900, day + 50) and liq.strays(ven, lo, hi) == (0, None, None))
+    # A connection: each event against its arrival.
+    clock, conns = [t0], []
+    m = ah_module(conns)
+
+    def detail(ts, side="short"):
+        return {"bkPx": "60000", "posSide": side, "side": "buy", "sz": "1", "ts": str(ts)}
+
+    def msg(*d):
+        return json.dumps({"arg": {"channel": "liquidation-orders", "instType": "SWAP"},
+                           "data": [{"instId": "BTC-USDT-SWAP", "details": list(d)}]})
+    ws = AhWs(m, [(1, '{"event":"subscribe","arg":{"channel":"liquidation-orders","instType":"SWAP"},"connId":"x"}'),
+                  (1, msg(detail(t + 700), detail(t + 1000 - day, "long"))), (1, msg(detail(t + 1500 + 61000))),
+                  (8, b"")], clock)
+    conns.append(ws)
+    store = liq.Store()
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        out = ah_venue("okx", store, AhStop(99), m, clock).session(m)
+    ov = store.v["okx"]
+    s.check("okx: an event stamped at its arrival is bucketed; one stamped a day before it and one a minute after never",
+            out == "served" and ov["buckets"] == {t: [0.0, 600.0, 1]} and ov["strays"] == {t: [2, -61000, day]}
+            and ov["spans"] == [[t + 500, t + 1500]])
+    s.check("okx: a connection's first stray is logged, once",
+            buf.getvalue().count(" stray, ") == 1 and "liq: okx stray, its arrival less its stamp 86400.0 s" in buf.getvalue())
+    tmp = tempfile.mkdtemp(prefix="vps-selftest-aj.")
+    saved_venue = liq.Venue
+    saved_sig = {sig: signal.getsignal(sig) for sig in (signal.SIGTERM, signal.SIGINT)}
+    try:
+        # A restart: the strays carried over; a record of v 1, or a venue's unreadable strays, start new.
+        path = os.path.join(tmp, "deriv.json")
+        common.atomic_write(path, doc, mode=0o640)
+        st2 = liq.Store()
+        s.check("a restart carries the strays over",
+                st2.load(path, t + 600000) and st2.doc(t + 600000)["venues"]["okx"]["strays"] == ok["strays"])
+        common.atomic_write(path + ".v1", dict(doc, v=1))
+        bent = copy.deepcopy(doc)
+        bent["venues"]["okx"]["strays"].append(["x"])
+        common.atomic_write(path + ".bent", bent)
+        st3 = liq.Store()
+        s.check("a record of v 1 starts new, and so does a venue whose strays cannot all be read",
+                not liq.Store().load(path + ".v1", t + 600000) and st3.load(path + ".bent", t + 600000)
+                and st3.v["okx"]["buckets"] == {} and st3.v["okx"]["spans"] == [] and st3.v["okx"]["strays"] == {})
+        # The record is written before any stream starts, so a v 1 record never outlives the restart.
+        out_path = os.path.join(tmp, "main.json")
+        common.atomic_write(out_path, dict(doc, v=1))
+        seen = []
+
+        class AjVenue:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def start(self):
+                with open(out_path, encoding="utf-8") as fh:
+                    seen.append(json.load(fh))
+
+            def join(self, timeout=None):
+                pass
+        liq.Venue = AjVenue
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = liq.main(["--out", out_path, "--minutes", "0.001"])
+        s.check("a record of v 1 is replaced by a v 2 one, every venue in it, before any stream starts",
+                code == 0 and len(seen) == len(liq.NAMES)
+                and all(d["v"] == 2 and sorted(d["venues"]) == sorted(liq.NAMES) and d["venues"]["okx"]["buckets"] == []
+                        for d in seen))
+        liq.Venue = saved_venue
+        # The press: a venue the record's stamps did not hold falls to what else reads it.
+        fms = press.ms_of(AF_FREEZE)
+        store = liq.Store()
+        store.add("binance", [(fms - 2 * hour, 1, 4.0e6)])
+        store.add("bybit", [(fms - hour, -1, 2.0e6)])
+        store.add("okx", [(fms - hour, 1, 7.0e9)])
+        store.stray("okx", fms - 2 * hour + 5000, [day])
+        for name in liq.NAMES:
+            store.live(name, fms - 25 * hour, fms + 60000, connected=True)
+        deriv = os.path.join(tmp, "deriv-press.json")
+        common.atomic_write(deriv, store.doc(fms + 60000))
+        liq_pages = [[{"ts": str(fms - hour), "sz": "100", "bkPx": "50000", "posSide": "long"},
+                      {"ts": str(fms - 2 * hour), "sz": "50", "bkPx": "50000", "posSide": "short"}],
+                     [{"ts": str(fms - 25 * hour), "sz": "999", "bkPx": "50000", "posSide": "long"}]]
+        kinds = {"BTCUSDT": "flat", "AAAUSDT": "long+crowdshort", "BBBUSDT": "long", "CCCUSDT": "short",
+                 "DDDUSDT": "long+crowdshort", "EEEUSDT": "short", "FFFUSDT": "long", "IIIUSDT": "long", "JJJUSDT": "long",
+                 "KKKUSDT": "flat"}
+        rec = press.press(af_tree(tmp), AF_FREEZE, net=AfNet(kinds, okx_liq=liq_pages), day_of=af_day_of,
+                          score_paths=("/nonexistent", "/nonexistent"), etf_path="/nonexistent", deriv_path=deriv)
+        lq = rec["deriv"]["liq"]
+        s.check("press: OKX's stray restarts its cover, so its pages count beside the record's Binance and Bybit",
+                lq["counted"] == ["binance", "bybit", "okx"] and lq["venues"]["okx"]["source"] == "pages"
+                and lq["long"] == 4.0e6 + 100 * 0.01 * 50000 and lq["short"] == 2.0e6 + 50 * 0.01 * 50000)
+        s.check("press: the brief names the record's stamp check, every venue read from it",
+                "the record's stamp check, strays in the window: binance 0 \u00b7 bybit 0 \u00b7 okx 1, arrival less "
+                "stamp 86400.0 to 86400.0 s" in press.brief(rec))
+        common.atomic_write(deriv + ".v1", dict(store.doc(fms + 60000), v=1))
+        notes = []
+        lq1 = press.read_liq(AfNet({}, okx_liq=liq_pages), fms, deriv + ".v1", notes)
+        s.check("press: a record of v 1 is not read -- no venue from it, OKX's pages alone, no stamp check",
+                lq1["counted"] == ["okx"] and sorted(lq1["venues"]) == ["okx"] and lq1["strays"] == {}
+                and notes == ["record ValueError"])
+    finally:
+        liq.Venue = saved_venue
+        for sig, handler in saved_sig.items():
+            signal.signal(sig, handler)
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 SECTIONS = (("A", section_a), ("B", section_b), ("C", section_c), ("D", section_d), ("E", section_e),
             ("F", section_f), ("G", section_g), ("H", section_h), ("I", section_i), ("J", section_j),
             ("K", section_k), ("L", section_l), ("M", section_m), ("N", section_n), ("O", section_o),
@@ -6173,7 +6327,7 @@ SECTIONS = (("A", section_a), ("B", section_b), ("C", section_c), ("D", section_
             ("T", section_t), ("U", section_u), ("V", section_v), ("W", section_w), ("X", section_x),
             ("Y", section_y), ("Z", section_z), ("AA", section_aa), ("AB", section_ab), ("AC", section_ac),
             ("AD", section_ad), ("AE", section_ae), ("AF", section_af), ("AG", section_ag), ("AH", section_ah),
-            ("AI", section_ai))
+            ("AI", section_ai), ("AJ", section_aj))
 
 
 def main():
