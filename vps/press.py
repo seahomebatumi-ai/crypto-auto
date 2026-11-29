@@ -741,18 +741,20 @@ def counts(v):
 
 def read_liq(net, freeze_ms, path, notes):
     """Section 16 step E's liquidations of the 24 hours before the freeze: per venue from vps/liq.py's record, and
-    OKX's pages where the record does not cover OKX; the block sums the venues that count."""
-    venues = {}
+    OKX's pages where the record does not cover OKX; the block sums the venues that count. `strays` is the record's
+    stamp check over the same window, per venue read from it (TZ-89)."""
+    venues, stamp = {}, {}
     try:
         with open(path, encoding="utf-8") as fh:
             doc = json.load(fh)
-        if not isinstance(doc, dict) or doc.get("k") != "deriv" or doc.get("v") != 1:
+        if not isinstance(doc, dict) or doc.get("k") != "deriv" or doc.get("v") != liq.V:
             raise ValueError("record shape")
         for name in liq.NAMES:
             v = (doc.get("venues") or {}).get(name)
             if isinstance(v, dict):
                 lg, sh, n, cov = liq.window(v, freeze_ms - liq.WINDOW_MS, freeze_ms)
                 venues[name] = dict(long=lg, short=sh, n=n, covered_h=cov / HOUR_MS, source="record")
+                stamp[name] = liq.strays(v, freeze_ms - liq.WINDOW_MS, freeze_ms)
     except (OSError, ValueError, TypeError, AttributeError) as exc:
         notes.append("record " + exc.__class__.__name__)
     if not counts(venues.get("okx")):
@@ -764,7 +766,7 @@ def read_liq(net, freeze_ms, path, notes):
             notes.append("okx pages " + exc.__class__.__name__)
     counted = [name for name in liq.NAMES if counts(venues.get(name))]
     return dict(venues=venues, counted=counted, long=sum(venues[k]["long"] for k in counted),
-                short=sum(venues[k]["short"] for k in counted))
+                short=sum(venues[k]["short"] for k in counted), strays=stamp)
 
 
 def read_deriv(net, freeze_ms, btc_mark, btc_open, btc_fr, btc_chg, deriv_path=DERIV_JSON):
@@ -1536,6 +1538,10 @@ def brief(rec):
         out.append("liquidations by venue, for the appendix: " + " \u00b7 ".join(
             "%s %s %.1fh %s" % (k, v["source"], v["covered_h"], "counted" if k in lq["counted"] else "not counted")
             for k, v in sorted(lq["venues"].items())))
+    if lq and lq.get("strays"):
+        out.append("the record's stamp check, strays in the window: " + " \u00b7 ".join(
+            "%s %d" % (k, c) + ("" if lo is None else ", arrival less stamp %.1f to %.1f s" % (lo / 1000.0, hi / 1000.0))
+            for k, (c, lo, hi) in sorted(lq["strays"].items())))
     e = rec["etf"]
     out += ["", "## ETF " + ("record stands \u00b7 %s \u00b7 %s" % (e.get("provider"), e.get("ts")) + (
         " \u00b7 sessions not caught: %s \u2014 the hunt's ETF line adds them and decides indicator 5 (press.py final "

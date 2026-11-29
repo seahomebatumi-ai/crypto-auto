@@ -13,6 +13,11 @@ handshake answered 403, 418, 429 or 451, or a subscription refused, ends that ve
 subscription's answer -- Binance's from the handshake -- while a frame arrives within LIVE_S, and its span ends at
 its last frame, never at the moment the silence was noticed. Binance's stream is a snapshot, at most one order a
 second, so its sums are a floor. Time is UTC everywhere.
+
+An event counts only where its stamp lies within STRAY_MS of its message's arrival (TZ-89); any other is a stray,
+never bucketed, recorded by its arrival minute with its offsets, and a venue's cover restarts after its last stray --
+map section 10, row "The record dates its sums by the exchange and its coverage by the clock". The record is v 2; one
+of any other version starts new.
 """
 import argparse
 import json
@@ -29,6 +34,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common  # noqa: E402
 
 OUT = common.STATE_DIR + "/deriv.json"
+V = 2                           # the record's version: 2 since TZ-89, every bucket stamp-checked against its arrival
 SYMBOL = "BTCUSDT"
 MINUTE_MS = 60_000
 HOUR_MS = 3_600_000
@@ -37,6 +43,7 @@ RETAIN_H = 25                   # the window, and the hour a freeze may lie past
 WRITE_S = 60
 PING_S = 20                     # Bybit's documented heartbeat; OKX closes a connection silent for 30 s
 LIVE_S = 3 * PING_S             # three heartbeats unanswered: the stream is dead
+STRAY_MS = LIVE_S * 1000        # a stamp further from its arrival than the silence that ends a span is a stray
 FIRST_S, MAX_S = 5, 300         # reconnect delays, vps/announce.py's
 REFRESH_S = 23.5 * 3600         # Binance closes a connection at 24 hours
 HOLD_CODES = (403, 418, 429, 451)       # methodology section 16: a refusal ends that endpoint's reads
@@ -102,6 +109,19 @@ def events(venue, doc):
     return out
 
 
+def split(evs, arrival_ms):
+    """Events against the moment their message arrived: (kept, offsets) -- an event counts where its stamp lies
+    within STRAY_MS of the arrival, and every other is a stray, its offset the arrival less its stamp (TZ-89)."""
+    kept, offsets = [], []
+    for ev in evs:
+        off = arrival_ms - ev[0]
+        if abs(off) <= STRAY_MS:
+            kept.append(ev)
+        else:
+            offsets.append(off)
+    return kept, offsets
+
+
 def answer(venue, doc, text):
     """`ok` for the subscription's confirmation, `refused` for its refusal, None for anything else."""
     if not isinstance(doc, dict):
@@ -129,7 +149,9 @@ def merge(spans):
 def window(venue, lo_ms, hi_ms):
     """One venue of the record over [lo_ms, hi_ms): (long USD, short USD, events, covered ms) on the whole minutes
     inside it -- a bucket counts only where its whole minute lies inside, so no event stamped after hi_ms is summed --
-    and the covered ms of those same minutes. The one sum of the record, the press's and the record's own `h24`."""
+    and the covered ms of those same minutes from the minute after the venue's last stray before their end: a stray
+    proves the stream's stamps disagreed with its clock, so no hour before it is cover, and a stray row that cannot
+    be read leaves none (TZ-89). The one sum of the record, the press's and the record's own `h24`."""
     a = -(-lo_ms // MINUTE_MS) * MINUTE_MS
     b = hi_ms - hi_ms % MINUTE_MS
     lg = sh = 0.0
@@ -141,23 +163,49 @@ def window(venue, lo_ms, hi_ms):
             continue
         if a <= m and m + MINUTE_MS <= b:
             lg, sh, n = lg + x, sh + y, n + k
+    since = a
+    for row in venue.get("strays") or []:
+        try:
+            m = int(row[0])
+        except (TypeError, ValueError, IndexError, KeyError):
+            m = b - MINUTE_MS
+        if m < b:
+            since = max(since, m + MINUTE_MS)
     cov = 0
     for span in venue.get("spans") or []:
         try:
             s0, s1 = int(span[0]), int(span[1])
         except (TypeError, ValueError, IndexError):
             continue
-        cov += max(0, min(s1, b) - max(s0, a))
+        cov += max(0, min(s1, b) - max(s0, since))
     return lg, sh, n, cov
 
 
+def strays(venue, lo_ms, hi_ms):
+    """One venue's strays whose arrival minute lies whole inside [lo_ms, hi_ms), the minutes window() reads:
+    (count, least offset ms, greatest offset ms), an offset being the arrival less the stamp; a row that cannot be
+    read counts one, with no offset."""
+    a = -(-lo_ms // MINUTE_MS) * MINUTE_MS
+    b = hi_ms - hi_ms % MINUTE_MS
+    k, lo, hi = 0, None, None
+    for row in venue.get("strays") or []:
+        try:
+            m, c, x, y = int(row[0]), int(row[1]), int(row[2]), int(row[3])
+        except (TypeError, ValueError, IndexError, KeyError):
+            k += 1
+            continue
+        if a <= m and m + MINUTE_MS <= b:
+            k, lo, hi = k + c, x if lo is None else min(lo, x), y if hi is None else max(hi, y)
+    return k, lo, hi
+
+
 class Store:
-    """Every venue's buckets, closed spans and open span, under one lock."""
+    """Every venue's buckets, strays, closed spans and open span, under one lock."""
 
     def __init__(self):
         self.lock = threading.Lock()
-        self.v = {name: dict(buckets={}, spans=[], open=None, state="down", status=None, error=None, connects=0)
-                  for name in NAMES}
+        self.v = {name: dict(buckets={}, strays={}, spans=[], open=None, state="down", status=None, error=None,
+                             connects=0) for name in NAMES}
 
     def add(self, venue, evs):
         with self.lock:
@@ -166,6 +214,15 @@ class Store:
                 cell = b.setdefault(t - t % MINUTE_MS, [0.0, 0.0, 0])
                 cell[0 if side > 0 else 1] += usd
                 cell[2] += 1
+
+    def stray(self, venue, arrival_ms, offsets):
+        """Strays by their arrival minute: count, least and greatest offset."""
+        with self.lock:
+            cell = self.v[venue]["strays"].setdefault(arrival_ms - arrival_ms % MINUTE_MS, [0, None, None])
+            for off in offsets:
+                cell[0] += 1
+                cell[1] = off if cell[1] is None else min(cell[1], off)
+                cell[2] = off if cell[2] is None else max(cell[2], off)
 
     def live(self, venue, start, last, connected=False):
         with self.lock:
@@ -182,13 +239,14 @@ class Store:
             v["state"], v["status"], v["error"] = state, status, error
 
     def load(self, path, now_ms):
-        """The previous process's buckets and spans, so that a restart costs its own gap and no more."""
+        """The previous process's buckets, strays and spans, so that a restart costs its own gap and no more; a venue
+        whose strays cannot all be read starts new."""
         try:
             with open(path, encoding="utf-8") as fh:
                 doc = json.load(fh)
         except (OSError, ValueError):
             return False
-        if not isinstance(doc, dict) or doc.get("k") != "deriv" or doc.get("v") != 1 or doc.get("symbol") != SYMBOL:
+        if not isinstance(doc, dict) or doc.get("k") != "deriv" or doc.get("v") != V or doc.get("symbol") != SYMBOL:
             return False
         venues = doc.get("venues") if isinstance(doc.get("venues"), dict) else {}
         with self.lock:
@@ -196,7 +254,12 @@ class Store:
                 v = venues.get(name)
                 if not isinstance(v, dict):
                     continue
-                buckets, spans = {}, []
+                buckets, spans, strayed = {}, [], {}
+                try:
+                    for row in v.get("strays") or []:
+                        strayed[int(row[0])] = [int(row[1]), int(row[2]), int(row[3])]
+                except (TypeError, ValueError, IndexError, KeyError):
+                    continue
                 for row in v.get("buckets") or []:
                     try:
                         buckets[int(row[0])] = [float(row[1]), float(row[2]), int(row[3])]
@@ -210,10 +273,11 @@ class Store:
                     if s0 < s1 <= now_ms:
                         spans.append([s0, s1])
                 self.v[name]["buckets"], self.v[name]["spans"] = buckets, merge(spans)
+                self.v[name]["strays"] = strayed
         return True
 
     def doc(self, now_ms):
-        """The record: per venue its state, spans and buckets of the last RETAIN_H hours, and its own `h24`."""
+        """The record: per venue its state, spans, buckets and strays of the last RETAIN_H hours, and its own `h24`."""
         lo = now_ms - RETAIN_H * HOUR_MS
         out = {}
         with self.lock:
@@ -221,16 +285,19 @@ class Store:
                 v = self.v[name]
                 for m in [m for m in v["buckets"] if m < lo]:
                     del v["buckets"][m]
+                for m in [m for m in v["strays"] if m < lo]:
+                    del v["strays"][m]
                 v["spans"] = [[max(a, lo), b] for a, b in v["spans"] if b > lo]
                 spans = merge(v["spans"] + ([list(v["open"])] if v["open"] is not None else []))
                 rec = dict(url=url, state=v["state"], status=v["status"], error=v["error"], connects=v["connects"],
                            spans=[[max(a, lo), b] for a, b in spans if b > lo],
-                           buckets=[[m, round(c[0], 2), round(c[1], 2), c[2]] for m, c in sorted(v["buckets"].items())])
+                           buckets=[[m, round(c[0], 2), round(c[1], 2), c[2]] for m, c in sorted(v["buckets"].items())],
+                           strays=[[m] + c for m, c in sorted(v["strays"].items())])
                 lg, sh, n, cov = window(rec, now_ms - WINDOW_MS, now_ms)
                 rec["h24"] = dict(long=round(lg, 2), short=round(sh, 2), n=n, covered_h=round(cov / HOUR_MS, 2),
                                   to=iso(now_ms))
                 out[name] = rec
-        return {"v": 1, "k": "deriv", "ts": iso(now_ms), "symbol": SYMBOL, "venues": out}
+        return {"v": V, "k": "deriv", "ts": iso(now_ms), "symbol": SYMBOL, "venues": out}
 
 
 class Venue(threading.Thread):
@@ -285,6 +352,7 @@ class Venue(threading.Thread):
         opened = last_frame = last_ping = self.mono()
         start = None
         error = "stopped"
+        strayed = False
         ws.settimeout(1.0)
         try:
             if self.subscribe is None:
@@ -340,7 +408,15 @@ class Venue(threading.Thread):
                     continue
                 evs = events(self.venue, doc)
                 if evs:
-                    self.store.add(self.venue, evs)
+                    arrival = self.wall()
+                    kept, offsets = split(evs, arrival)
+                    self.store.add(self.venue, kept)
+                    if offsets:
+                        self.store.stray(self.venue, arrival, offsets)
+                        if not strayed:
+                            strayed = True
+                            common.log("liq: %s stray, its arrival less its stamp %.1f s" % (
+                                self.venue, offsets[0] / 1000.0))
         except Exception as exc:
             error = exc.__class__.__name__
         self.store.down(self.venue, error=error)
@@ -361,6 +437,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     store = Store()
     loaded = store.load(a.out, int(time.time() * 1000))
+    write(store, a.out)     # at once: a record this process did not load never outlives its restart (TZ-89)
     stop = threading.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stop.set())
@@ -378,9 +455,9 @@ def main(argv=None):
         t.join(timeout=5)
     write(store, a.out)
     doc = store.doc(int(time.time() * 1000))
-    common.log("liq: " + " | ".join("%s %s %s connects %d events %d spans %d" % (
+    common.log("liq: " + " | ".join("%s %s %s connects %d events %d strays %d spans %d" % (
         name, v["state"], v["status"] or v["error"] or "-", v["connects"], sum(r[3] for r in v["buckets"]),
-        len(v["spans"]))
+        sum(r[1] for r in v["strays"]), len(v["spans"]))
         for name, v in doc["venues"].items()) + " | maxrss_kib %d" % resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
     return 0
 
