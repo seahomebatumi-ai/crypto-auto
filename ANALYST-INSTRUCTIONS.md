@@ -1,18 +1,19 @@
 # ANALYST INSTRUCTIONS — Crypto Market Analysis Engine
 
-**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-11-26-c.**
+**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-11-27-b.**
 
-**Authority.** Authoritative in GitHub and read there alone; written by the Architect and delivered as the COMPLETE
-file the Boss uploads. The analyst never edits it, a TZ asking for an edit is defective (`EXECUTOR-INSTRUCTIONS.md` §7
-item 14), and a finding may force one. A rule not here is not in force, and a rule here is repeated nowhere else; where
-this methodology and the contract touch, the contract wins. English; Russian labels («…») are quoted verbatim.
+**Authority.** Authoritative in GitHub and read there alone, written by the Architect and uploaded whole by the Boss;
+the analyst never edits it (`EXECUTOR-INSTRUCTIONS.md` §7 item 14). A rule not here is not in force, a rule here is
+repeated nowhere else, and where it and the contract touch the contract wins. English; Russian labels («…») verbatim.
 
-**`2026-11-26-c` repairs what the owner found on 27.11.2026:** `ПОЗИЦИИ` names every crowd coin, the verdict
-names a positioning fact's coin (§2), and the list's movers join the hunt's head (§16). **§6 and §6a do not
-move, so `sec6_md5` is unchanged;** an item they cite that §7 no longer carries means §14's check or the
-section named, and a retired form they name means §2's.
+**`2026-11-27-b` puts every number of a run in code before the trader starts and splits the hunt** — `vps/press.py`
+(§4a, map §10): the trader prints the press's brief, sizes with `press.py final`, checks with `press.py check` and
+reads its part and the brief in under 20 000 tokens, in at most fifteen turns; two hunters, the list's and then the
+book's, share the hunt (§16); `ПОЗИЦИИ` names the press's coins and the tracked whales (§2). **§6 and §6a do not move,
+so `sec6_md5` is unchanged.**
 
-**Who reads what:** the trader §15, then its one command (§15); the hunter §16 and what it names; the sheriff §17 alone.
+**Who reads what:** the trader §15, then its one command (§15); each hunter §16 and what it names; the sheriff §17
+alone; §4a is the press's, read by code and the Architect and by no model.
 
 ---
 
@@ -34,9 +35,7 @@ never from an earlier answer, whose entries, stops, fills and refusals are no in
 tracks no position of the Boss's and addresses no holder; `vps/book.py` recomputes the book at every run. The run asks:
 what develops next, across the list and the liquid book; what the market does now; what is actionable; where to enter.
 
-**Triggers.** `ANALYZE TODAY'S CRYPTO MARKET AND DETERMINE THE STRATEGY FOR ENTERING ALTCOINS ON BINANCE FUTURES.`,
-`Анализ крипторынка`, `Analyze today's crypto market.` and `REVIEW` run the full cycle identically (contract §4),
-matched on their words — case, surrounding markdown and final punctuation ignored. A market question in prose is
+**Triggers** are the contract's (§4): every one runs the full cycle identically, and a market question in prose is
 answered by the full cycle, never by answering the prose.
 
 ---
@@ -124,35 +123,18 @@ BTC **$XX XXX** · **±X.X%** за сутки
 >> Почему N/10 — N из 10 признаков за падение
 >> 🔴 BTC за 2 недели: ±X.X%
 >> [девять строк дальше, в порядке §4]
-```
-              Цена  Сутки Неделя
-Нефть Brent  XX.XX  ±X.X%  ±X.X%
-Золото        XXXX  ±X.X%  ±X.X%
-Nasdaq (QQQ) XXX.XX ±X.X%  ±X.X%
-S&P 500(SPY) XXX.XX ±X.X%  ±X.X%
-```
+[таблица мира пресса]
 [WORLD:] Главное: одно предложение (источник, ДД.ММ)
 
 ━━━━━━━━━━━━━━━━━━━━━━━━
 # 📈 ДЕРИВАТИВЫ BTC
-Binance · Bybit · OKX · данные на ЧЧ:ММ UTC
-```
-Открытый интерес     $XX.X млрд
-OI за сутки               ±X.X%
-Рост OI за счёт:   новых шортов
-Покупатели/продавцы     XX%/XX%
-Funding, средний 8ч   ±X.XXXX%
-Ликвидации 24ч         $XXX млн
-  лонгов              $XX.X млн
-  шортов              $XX.X млн
-```
-🔴 одна строка — что делают новые деньги
+[блок пресса: площадки и минута, таблицу, строку факта]
 
 ━━━━━━━━━━━━━━━━━━━━━━━━
 # 👥 ПОЗИЦИИ НА BINANCE
-BTC: крупные игроки ⚪ без перекоса · толпа ⚪ без перекоса
-Монеты списка: толпа в шорте — **N из M** (XXX, XXX) · в лонге — K (XXX)
-Крупные игроки набирают шорт: 🔴 XXX · XXX
+[строки пресса]
+[киты по BTC и монетам карточек:] 🐋 Киты Hyperliquid — фон, на сделки не влияет:
+[их строки пресса]
 ⁣
 # 📅 СОБЫТИЯ — 7 ДНЕЙ
 **🔥 дн ДД.ММ · ЧЧ:ММ Тбилиси · через N ч**
@@ -171,24 +153,12 @@ BTC: крупные игроки ⚪ без перекоса · толпа ⚪ �
 # 💵 ПОТОКИ В ETF США · млн $
 Источник SoSoValue · последний торговый день дн ДД.ММ
 ✅ Данные актуальны[: торги дн ДД.ММ ещё идут]
-```
-Дата         BTC     ETH    SOL
-дн ДД.ММ  ±XXX.X  ±XXX.X   ±X.X
-дн ДД.ММ  ±XXX.X  ±XXX.X   ±X.X
-дн ДД.ММ  ±XXX.X  ±XXX.X   ±X.X
-За 3 дня  ±XXX.X  ±XXX.X   ±X.X
-```
+[таблица пресса, или строки охоты]
 🔴 BTC: одна строка — серия притока или оттока словами
 
 ━━━━━━━━━━━━━━━━━━━━━━━━
 # 📊 СЧЁТ СИСТЕМЫ — ЕЁ СДЕЛКИ
-**🎯 Цели взяты:**
-🔴 **XXX** · шорт от $X → цель взята · сейчас $X (±X.X%)
-Половина закрыта с прибылью, остаток — без риска
-🟢 **XXX** · лонг от $X → закрыта с прибылью: +X USDT
-**🛑 Закрыты в убыток — за 7 дней:**
-🔴 **XXX** · шорт от $X → по стопу: −X USDT
-Итог с ДД.ММ (на ДД.ММ): закрыто N (±X USDT) · открыто M (±X USDT по закрытию дня)
+[строки пресса]
 ````
 
 **The card** — every trade of `ЛУЧШИЕ СДЕЛКИ` prints in these lines and in no other form:
@@ -219,9 +189,8 @@ BTC: крупные игроки ⚪ без перекоса · толпа ⚪ �
 A long reads «🟢 ЛОНГ», «или ниже — не ниже», «выше» in the condition, «ниже» in
 `Остаток`, «покупатели» in `Деньги` and «лонг» in the instruction; a short reads the skeleton.
 
-**Head.** «Время анализа:» prints the freeze minute (§5) and is the line the run unit looks for (contract §4); the day
-line prints the book's `asof` and the next UTC midnight in Tbilisi time (UTC+4 all year). Weekdays «пн вт ср чт пт сб
-вс», in Tbilisi.
+**Head.** The brief's two lines, verbatim: «Время анализа:», the freeze minute (§5) and the line the run unit looks
+for (contract §4), and the book's close with the next UTC midnight in Tbilisi time.
 
 **`# ГЛАВНОЕ` prints its six lines on every run, an empty field reading `нет`.** «⚡ Войти сейчас» and «⏳ Ждать
 сигнала» name every ⚡ and ⏳ card, coin and side in words («LIT шорт»), in rank order. «⛔ Не входить» names each list
@@ -252,57 +221,47 @@ frozen price in `atr20` units, then turnover — the order the ladder sizes (§4
 
 - **The header** carries «вне списка» off the list and «· разлок ДД.ММ (X.X%)» for a smaller cliff in the window; on
   STRONG, «📅 Катализатор:» is the hunt's event, date, publisher's host and «известно с» (§4), «💰 Деньги:» its `FLOW`.
-- **«Вход» on ⚡ is the frozen price, decided once at the freeze and never re-taken;** its «не выше / не ниже $`Y`»
-  is the price past which the card is void, `Y` lying `STOP_ATR / 2 × atr20` inside the stop.
-- **«Цель»** is `T = P + side × 2 × |P − stop|` — `P` the frozen price, the trigger with «≈» on a trigger
-  card; side +1 long, −1 short; rounded as the price. A plan for the money, never an edge.
-- **«Остаток»** carries the book's `exit_level`; where it lies beyond the stop, the card's order says what comes first.
-- **⚠️ «<причина> — риск уменьшен вдвое»** has three causes, each read off this run's figures: «событие ДД.ММ» — an
-  event on the coin in the holding window, impact `ВЫСОКОЕ`, effect against the side, dated only at `primary` or
-  `archive`; «мало ликвидности» — turnover under $10M; «толпа уже в лонге / в шорте» — the crowd class of the card's side
-  (§16). It halves the risk (§4) and bars STRONG; «— позиция минимальная» ends it where the owner's floors set the
-  size.
+- **Every number of a card is the press's:** «Вход», its «не выше / не ниже $`Y`», «Стоп», «Цель», «Остаток»,
+  «Условие» and «сейчас … нужно ещё» are the brief's card line as it prints them, the money lines `press.py final`'s
+  (§4); «Вход» on ⚡ is the frozen price, decided once and never re-taken, and «Цель» a plan for the money, never an
+  edge. Where «Остаток» lies beyond the stop, the card's order says what comes first.
+- **⚠️ «<причина> — риск уменьшен вдвое»** has three causes: «событие ДД.ММ» — an event on the coin in the holding
+  window, impact `ВЫСОКОЕ`, effect against the side, dated only at `primary` or `archive`, the trader's; «мало
+  ликвидности» and «толпа уже в лонге / в шорте», the press's — the brief's ⚠️ on the card, printed as it reads.
+  It halves the risk (§4) and bars STRONG; «— позиция минимальная» ends it where the owner's floors set the size.
 - **«Почему:»** prints off the list — the project, then a dated event or the large players' class of the side — and
   on a list card only for a fact beyond the book's rule.
 - «Риск : прибыль: 1 : 2» and the tier's margin print at the owner's request; no other constant of the construction
   prints, and the stop line carries no money.
 
-**«🔎 Проверено: …»** counts the list coins searched, the outside rows of the hunter's prompt and the dated events in
-the window; where the search did not complete — the book unread, the hunt failed, a lane short — it reads «🔎 Поиск
+**«🔎 Проверено: …»** counts the list coins searched, the outside rows of the hunters' prompt and the dated events in
+the window; where the search did not complete — the book unread, a hunt failed, a lane short — it reads «🔎 Поиск
 кандидатов неполный: <что не проверено>».
 
-**`# ₿ BTC`.** Every price is §4's BTC map, to the whole dollar — two zones a side at most, a side with none printing
-«нет — цена у максимума / минимума месяца $X»; «🟢 Рост» is the bear scenario's cancel price and the next resistance,
-«🔴 Падение» the bull scenario's; under a GAP (§5) the map does not print. **The word is never a distance to a level or a
-touch probability:** it names the scenario the evidence favours — where the price stands in the map, how BTC reached it,
-a print it answered, the positioning classes, the ETF days — and is `НЕЙТРАЛЬНО` where they disagree, «Почему» then
-naming the cancel price that decides. «ожидаемый ход» is BTC's two-day scale signed by the word (§4).
+**`# ₿ BTC`.** Every price is the brief's map (§4a), to the whole dollar: its zones from the highest, two a side at
+most, each a «┐»/«┘» pair and a zone of one price a «─» line naming its level, the zone holding the price around «◄
+ЦЕНА СЕЙЧАС», «Коридор» its corridor, «🟢 Рост» the bear cancel and the next resistance, «🔴 Падение» the bull cancel;
+a side with none prints «нет — цена у максимума / минимума месяца $X», and under a GAP the map does not print. **The
+word is never a distance to a level or a touch probability:** it names the scenario the evidence favours — where the
+price stands in the map, how BTC reached it, a print it answered, the positioning classes, the ETF days — and is
+`НЕЙТРАЛЬНО` where they disagree, «Почему» then naming the cancel price that decides. «ожидаемый ход» is the brief's
+two-day scale signed by the word.
 
-**`# РЫНОК`.** The verdict by §4's count, its gauge sorted 🔴 ⚪ 🟢; «Режим:» the regime word (below) printed рост,
-падение, боковик, перегрев or «стресс — резкое движение»; «Альткоины списка» the median 24-hour change of `c`; the
-quote one line per indicator in §4's order, a figure only where the answer prints it nowhere else. The world table reads
-`BZUSDT`, `XAUUSDT`, `QQQUSDT` and `SPYUSDT` from `x` — `lastPrice` (two decimals under 1 000, the whole unit above),
-`priceChangePercent`, and the week as `lastPrice` over field 4 of the first row of
-`fapi/v1/klines?symbol=<S>&interval=1d&limit=8`; a symbol absent from `x` drops its row. «Главное:» carries at most two
-of the hunt's `WORLD` lines, each one Russian sentence with outlet and date, and is omitted on `WORLD none`. The
-verdict, the regime word and the world lines are context: they add, move and gate nothing.
+**`# РЫНОК`.** The brief's verdict, gauge, regime word and BTC and list lines — «Альткоины списка» the median
+24-hour change of the list's coins without BTC; the quote one line per indicator in
+the brief's order and colour, a figure only where the answer prints it nowhere else; the world table as the brief
+prints it. «Главное:» carries at most two of the hunt's `WORLD` lines, each one Russian sentence with outlet and
+date, and is omitted on `WORLD none`. The verdict, the regime word and the world lines are context: they add, move
+and gate nothing.
 
-**The regime word is produced, never judged:** `marketRegime` is cut from `index.html` with its constants (§4) and run
-on the structural `btc` object (§5) re-expressed at the frozen price — `r' = (1 + r) × P / p − 1` for `r7` and `r14`,
-volatility unchanged, `p = min_price + price_pos / 100 × (max_price − min_price)`; no structural file → `ДИАПАЗОН`.
-Four prices go to the state alone: with `p14 = p / (1 + r14)` and `p7 = p / (1 + r7)`, `bull, bear = p14 × (1 ±
-EFF_TREND × vol × √(2 × H_NOISE))` and `hot, cold = p7 × (1 ± REG_STRESS_Z × vol × √H_NOISE)`, the last two omitted
-where `vol ≥ VOL_HARD`; `marketRegime` at `bull` returns `eff = EFF_TREND`, which the run verifies.
-
-**`# ДЕРИВАТИВЫ BTC` prints the hunt's `DERIV` line** — the venues that answered and the minute of the read, «нет
-данных» for a row not read, «Ликвидации 24ч (OKX)» where OKX alone, «⚠️ Деривативы: данные не получены» alone where no
-venue answered — and one fact line fixed by its class: «🔴 Новые деньги идут в шорт: OI растёт, продавцы сильнее», «🟢
-Новые деньги идут в лонг: OI растёт, покупатели сильнее», «🔴 Лонги выходят: OI падает вместе с ценой», «🟢 Шорты
-выходят: OI падает, цена растёт», with «, лонги ликвидируют чаще» («шорты») where one side's liquidations exceed the
-other's.
-
-**`# ПОЗИЦИИ НА BINANCE`** prints this run's positioning read alone — BTC's two classes, the list's crowd breadth, each
-side's coins in brackets, up to three coins a side the large players build; `unread` counts nowhere, and a read refused whole drops the section.
+**`# ДЕРИВАТИВЫ BTC` and `# ПОЗИЦИИ НА BINANCE` print the brief's blocks as they read** — its venues, minute, rows
+and fact line, or its one line where no venue answered, its liquidations by venue and stamp check going to the
+appendix; BTC's two classes, the crowd's breadth over the list's coins without BTC with each side's coins in brackets,
+and every coin a side the large players build, by turnover, unless the positioning read was refused whole. **The
+tracked whales close `ПОЗИЦИИ`:** the brief's `КИТЫ` lines on BTC and on the coins with a card, as they read, an entry
+of four or more digits grouped (Numbers), under «🐋 Киты Hyperliquid — фон, на сделки не влияет:» — the copy-trading
+test's picks, context that moves nothing; with no such line the label does not print, and with neither block the
+section drops.
 
 **`# СОБЫТИЯ — 7 ДНЕЙ`.** An item prints only where it names BTC or a list coin, acts on the whole market — a print, a
 proceeding, a venue's rule, a central bank, a mega-cap report — or names a coin that carries a card. **The window is
@@ -331,7 +290,7 @@ each a dated event ahead found this run that moves no side; a past item prints a
   count — never on the instrument's own trend; without one the word is neutral, the range «≈ ±a%», and a neutral
   «слабое» item that binds nothing is a «Фон» line. **A verdict may only take away** — its effect sets ⚠️'s «событие»
   and the sheriff's `catalyst` cause — save §8's STRONG; its effect and impact tag (§6) are logged, and it is scored.
-- **The source class decides what prints** (§6, applied by the hunter): a date backs a card only at `primary` or
+- **The source class decides what prints** (§6, applied by the hunters): a date backs a card only at `primary` or
   `archive`; at `reported` it prints with «❔ Дата по вторичным источникам, не подтверждена» and may only hold, weaken
   or close a side — never a level, a figure (a cliff's share excepted) or `XXX до ДД.ММ`; at `none` nothing prints. An
   item whose publisher did not answer this run does not print, save a primary date inside 48 hours. **Classes:** A — an
@@ -348,19 +307,14 @@ each a dated event ahead found this run that moves no side; a past item prints a
   sentence on capital held on the exchange, and «ВЕРДИКТ:»'s main risk — never held to class C's payload test, never a
   coin's catalyst; a state with no such publication prints nowhere.
 
-**`# ПОТОКИ В ETF США` prints the hunt's `ETF` line**, newest session first, `—` where an asset has none, «За 3 дня»
-each column's sum; «: торги дн ДД.ММ ещё идут» while a US session is open, «⚠️ Данные устарели: нет сессии дн ДД.ММ»
-per closed session missing, «⚠️ Потоков нет: данные не получены» alone on `ETF none`; the fact line names BTC's run of
-same-sign sessions and whether it grows.
+**`# ПОТОКИ В ETF США` prints the brief's table where the ETF record stands with every session caught**; else the
+hunt's `ETF` line fills it — newest session first, `—` where an asset has none, «За 3 дня» each column's sum — the
+record's days kept where it stands; «: торги дн ДД.ММ ещё идут» while a US session is open, «⚠️ Данные устарели: нет
+сессии дн ДД.ММ» per closed session missing, «⚠️ Потоков нет: данные не получены» alone on `ETF none`. The fact line
+names BTC's run of same-sign sessions and whether it grows.
 
-**`# СЧЁТ СИСТЕМЫ` closes the answer — the one place the past prints, and no input.** It prints the score record
-(§5 step 4): under «🎯 Цели взяты:» each open held position whose `scale_date` is set — side, entry, «цель взята», the
-frozen price's move from the entry — then «Половина закрыта с прибылью, остаток — без риска», then each held-ledger trade
-closed in the seven days before the freeze with `r` above zero, «→ закрыта с прибылью: +X USDT»; under «🛑 Закрыты в
-убыток — за 7 дней:» every other, «→ по стопу» or «→ по правилу выхода»; then «Итог» from `closed.all` and `open`. R
-becomes USDT at `capital.usdt` × the first `card.risk_other_pct` / 100, and a loss is named beside every win. «🎯
-Целей пока нет» replaces an empty 🎯 heading, an empty 🛑 heading is omitted, and an unreadable record prints «⚠️ Счёт
-недоступен: запись системы не прочитана» alone.
+**`# СЧЁТ СИСТЕМЫ` closes the answer — the one place the past prints, and no input:** the brief's `SCORE` lines, as
+they read (§4a).
 
 **Numbers.** An order number on a card — entry, stop, target, trigger, `Остаток`'s level, quantity, margin, leverage —
 is a code span, its `$` and unit outside and no separator inside. Every other number of four or more digits groups its
@@ -393,7 +347,7 @@ of `x` — a Binance USDⓈ-M perpetual — priced at that row.
    once, a row passing where its base asset, a leading `1000`, `10000`, `1000000` or `1M` set aside, equals an
    object's `symbol`, case ignored. A refused, short or malformed read admits no outside row.
 
-**Filters 1, 2 and 4 are the trader's at §5 step 4; filter 3 is the hunter's (§16 C), or the trader's for a row the
+**Filters 1, 2 and 4 are the press's (§4a); filter 3 is the BOOK hunter's (§16 C), or the trader's for a row the
 hunt did not reach.** A multiplier symbol is admitted, its levels in the exchange's units; field names are read from
 the payload, never typed here.
 
@@ -402,89 +356,65 @@ the payload, never typed here.
 ## 4. The book, the cards and the run's computations
 
 **The trade is the program's, and the run cuts no level.** `vps/book.py` is a trend system its archive replays with
-costs: a daily close beyond the prior `ENTRY_N` days' extreme opens a trade at the next open, its stop `STOP_ATR ×
-ATR(ATR_N)` away; a close beyond the prior `EXIT_N` days' opposite extreme closes it at the next open, the stop
-intraday. Its constants are read by command, never typed; no edge is claimed.
+costs (§4a), and **every number the answer prints is the press's** — `vps/press.py`, run before the session (§5): the
+trader prints it as the brief gives it, sizes the cards it ranks with `press.py final` and checks the answer with
+`press.py check` (§14). No value is typed, computed in a program of the run's own or re-derived: a number the brief and
+the press's commands do not carry is a number the answer does not print.
 
-**The read, at §5 step 4 — each command once, logged with every line it printed:**
+**The brief's cards are the book's states at the frozen price:** ⚡ an entry due today, ⏳ a trigger within the week's
+reach. **A hold gives no card** — the late card lost on the archive replay of 26.11.2026. **One coin, one side — the book's;** no word, week or view moves a side, level or status. **A dated event naming
+a side makes a flat coin a forward ⏳ card at its book trigger on that side** — an outside row only from the brief's
+forward rows; the event nominates, the book prices, and no figure the event carries moves a level. **The press's
+refusals stand:** the forming day's stop, the half-way and liquidation tests, and the large players against an entry.
 
-```
-python3 vps/book.py --live <every symbol of c, in c's order>
-python3 vps/book.py --live <every outside-list row passing filters 1, 2 and 4, by descending 24-hour turnover>
-```
-
-| `state` | Fields | What it is |
-|---|---|---|
-| `long` / `short`, `entry_due` true | `entry`, `stop`, `exit_level`, `atr20` | an ENTRY today, a ⚡ card; the book fills at the forming day's open |
-| `long` / `short`, `exit_due` true | — | an EXIT today, in the appendix alone |
-| `long` / `short`, otherwise | `stop`, `exit_level`, `atr20` | a HOLD — no card (below) |
-| `flat` | `long_trigger`, `short_trigger`, `long_stop`, `short_stop`, `atr20` | two TRIGGERS — a close beyond either opens a trade |
-| `unread`, `short-history` | `error` | nothing printed; the appendix names it |
-
-A symbol with no line is `unread`; a failed command, or every list symbol `unread`, prints no book card.
-
-- **An entry** prints at the frozen price with the program's `stop` and `exit_level` — no card where its forming day
-  reached its stop (field 3 or 2 of `fapi/v1/klines?symbol=<S>&interval=1d&limit=1`, a long's low, a short's high) or
-  where `|P − stop| < STOP_ATR / 2 × atr20`, the half-way test.
-- **A hold gives no card.** `2026-11-25-a`'s late card — a hold's entry at the frozen price, or at a limit inside its
-  stop — replayed on the archive on 26.11.2026 (`vps/book.py --archive --late`, TZ-84; the list from 2023, costs and
-  funding) lost out of sample: 3 435 cards, −0.23 R each, PF 0.64, both bands; averaged per hold −0.47 R in sample and
-  −0.48 R out. It returns only on a replay that pays.
-- **A trigger's stop is an estimate**, «≈», fixed only at the fill.
-- **One coin, one side — the book's;** no word, week or view moves a side, level or status.
-- **A dated event naming a side makes a flat coin a forward ⏳ card at its book trigger on that side;** the event
-  nominates, the book prices, and no figure the event carries moves a level.
-
-**What acts on a state is closed, and every act takes away:** an entry is refused by a material
-cliff on a long, a delivery date in the window, the large players against its side with the crowd on it (§16), its
-forming day's stop, the half-way or liquidation test or a `STRIKE`, and halved by a ⚠️ cause or a `CUT`; a trigger is
-left out where a cliff or a delivery closes its side; a hold or an exit is never acted on. **Every state not published as
-printed is named in the appendix with the rule that acted.**
+**What else acts on a state is closed, and every act takes away:** an entry is refused by a material cliff on a long, a
+delivery date in the window or a `STRIKE`, and halved by a ⚠️ cause or a `CUT`; a trigger is left out where a cliff or a
+delivery closes its side; a hold or an exit is never acted on. **Every state not published as printed is named in the
+appendix with the rule that acted.**
 
 **«Известно с»** is the earliest publication time among the dated records this run read stating the event's date —
 the publisher's own, or the earliest dated hit of one search «<project> <event> announced» — never a date first seen or
-stored. **The move since** is the frozen price over field 4 of `fapi/v1/klines?symbol=<S>&interval=1h&startTime=<ms of
-that hour>&limit=1`, or over field 1 of that day's `1d` row where the record has no time; **the age** whole days, or
-hours under one day — «(5 ч)», «(<1 ч)». It is measured for every coin's event given a verdict, before the word.
+stored; **the move since and the age** — whole days, or hours under one day, «(5 ч)», «(<1 ч)» — are `press.py scale
+<stem> <SYM>@<that time>`'s, measured for every coin's event given a verdict, before the word.
 
-**A verdict's scale is measured and its word judged.** Per instrument, `fapi/v1/klines?symbol=<S>&interval=1d&limit=400`,
-its last row the forming day and never a sample, the close field 4:
+**A verdict's scale is measured and its word judged:** `press.py scale <stem> <SYM>:<the kind's dated instances in the
+year, comma-separated>` prints its range (§4a), and the word signs it — «≈ +a…+b%», «≈ −a…−b%», «≈ ±a%». An instance's
+date may come from any dated record, the publisher's archive first, or one search for the kind's dates over the year
+where the publisher lists only dates ahead.
 
-```
-day        |close / previous close − 1| of one closed UTC day
-ordinary   the median of `day` over the thirty closed days before the freeze
-two-day    |close / close two days earlier − 1|; its median and upper quartile over those thirty days
-class      `two-day` of the UTC day after each dated instance of the event's own kind in the 365 days before the
-           freeze — from the close before its UTC day to the close after it; under four instances `two-day`'s
-           thirty days stand in
-range      the median and the upper quartile — rank ⌈0.75 n⌉ — of `class`, in per cent, one decimal
-```
+**Every card is sized by the owner's ladder** — `analyst/owner.json` `card` (§11) — through `press.py final`: its tier,
+its rank in its group and a halving where ⚠️ prints or the sheriff CUT it (§4a). No budget and no cap, no line sums the
+cards, and a missing or unreadable `card` key prints «Маржа: нет данных» in place of the size lines.
 
-The word signs the range — «≈ +a…+b%», «≈ −a…−b%», «≈ ±a%». An instance's date may come from any dated record, the
-publisher's archive first, or one search for the kind's dates over the year where the publisher lists only dates ahead.
+**The market verdict is the press's count of ten indicators** (§4a), never judged; where the ETF record does not stand
+or misses a session, the hunt's `ETF` line colours the fifth and `press.py final` counts again. The bands are
+declarations, the confidence a count and never a chance, and the verdict is scored (§12). **No direction enters but as
+code its archive replays out of sample after costs;** the positioning classes read what accounts hold and may only take
+away.
 
-**The BTC map, computed, never drawn:** `fapi/v1/klines?symbol=BTCUSDT&interval=4h&limit=181`, its last row the forming
-bar, with the daily read, the payload's BTCUSDT row and the structural `btc` object:
+---
 
-```
-P          the frozen price
-levels     H  the payload's 24-hour high and low       D  the previous closed UTC day's high and low
-           W  the highest high and lowest low of the last 42 closed four-hour bars    M  the same over all 180
-           S  every fractal of the 180 bars — a high above the two bars' highs on each side, or a low below their
-              lows — the newest two bars carrying none
-width      w = ENTRY_CHASE_SD × sigmaDay(vol) × P, on btc's vol
-zones      every level sorted by price; from the lowest, a level joins the open zone while within w of its lowest
-           level, else opens the next; a zone of fewer than two levels is dropped
-in-zone    the zone holding P;   S1 S2 the two zones wholly below P, nearest first;   R1 R2 the two above
-cancel     bull: the in-zone's lowest level, else S1's lowest; bear: the in-zone's highest, else R1's highest; a
-           side with no zone takes the corridor's edge
-corridor   P × exp(± vol × √48)
-```
+## 4a. The press — what `vps/press.py` computes before the model starts
 
-**Production functions are extracted by command, never copied:** `marketRegime` with `EFF_TREND`, `REG_STRESS_Z`,
-`H_NOISE` and `VOL_HARD`; `sigmaDay` with `ENTRY_CHASE_SD`; `lStruct` and `liqPrice` with `RISK_Z`, `H_REACT`, `LIQ_MMR`,
-`L_CAP`, `L_MIN`, `VOL_HARD`, `VOL_STOP` and `FEE_TAKER` — each found by its NAME in this run's `index.html`, cut with its
-constants in one operation, executed, and logged with its command and span. No value is typed anywhere in the run.
+**Read by code and the Architect, never by a model.** The press runs in the run unit after the writer and before the
+session, and writes `analyst/press/<stem>.json`, its record, and `<stem>.md`, the brief the trader reads; a run with no
+brief of its payload presses in its own read (§15). Each rule below is implemented once, in that program under its
+selftest, which pins every value it restates against this text (inv. 21, 38); a lane that fails is `unread` in the
+record and never stops the press.
+
+**The book** is `vps/book.py` on every symbol of `c` and every outside row passing filters 1, 2 and 4 (§3B): a daily
+close beyond the prior `ENTRY_N` days' extreme opens a trade at the next open, its stop `STOP_ATR × ATR(ATR_N)` away; a
+close beyond the prior `EXIT_N` days' opposite extreme closes it at the next open, the stop intraday. **The card is
+`book.card_of()`'s at the frozen price:** an entry's void `STOP_ATR / 2 × atr20` inside its stop and its target `T = P +
+side × 2 × |P − stop|`; a flat symbol's two triggers with their estimated stops, a card within the week's reach `√7 ×
+atr20 / √(8/π)`. **An entry is refused** where its forming day reached its stop, where `|P − stop| < STOP_ATR / 2 ×
+atr20`, by the liquidation test, and where the large players stand against its side — an outside row at all (§3B), a
+list row with the crowd on its side. **BTC is a row of `c` and never a card.** The press warns a card where the crowd is
+on its side and where its turnover is under filter 4's.
+
+**Production functions are cut by NAME from the tree's `index.html`, never copied:** `marketRegime` with `EFF_TREND`,
+`REG_STRESS_Z`, `H_NOISE` and `VOL_HARD`; `sigmaDay` with `ENTRY_CHASE_SD`; `lStruct` and `liqPrice` with `RISK_Z`,
+`H_REACT`, `LIQ_MMR`, `L_CAP`, `L_MIN`, `VOL_HARD`, `VOL_STOP` and `FEE_TAKER`, run once under node.
 
 **Every card is sized by the owner's ladder** — `analyst/owner.json` `card` (§11) — at its anchor (the frozen price on
 ⚡, the trigger on ⏳) on the distance its stop prints:
@@ -508,9 +438,45 @@ gain     = qty/2 × |T − anchor| − qty/2 × anchor × 2 × FEE_TAKER    «Н
 ```
 
 **The liquidation test refuses a card where production gives no leverage the owner trades** — `vol_h ≥ VOL_STOP`, or
-`Lmax` under `card.lev_min`, never under production's `L_MIN`. No budget and no cap: every card is sized at its tier,
-and no line sums the cards; `risk.risk_pct_medium` and the side and book ceilings are the scorecard's. A missing or
-unreadable `card` key prints «Маржа: нет данных» in place of the size lines.
+`Lmax` under `card.lev_min`, never under production's `L_MIN`. `risk.risk_pct_medium` and the side and book ceilings
+are the scorecard's.
+
+**The BTC map, computed, never drawn:** `fapi/v1/klines?symbol=BTCUSDT&interval=4h&limit=181`, its last row the forming
+bar, with the daily read, the payload's BTCUSDT row and the structural `btc` object:
+
+```
+P          the frozen price
+levels     H  the payload's 24-hour high and low       D  the previous closed UTC day's high and low
+           W  the highest high and lowest low of the last 42 closed four-hour bars    M  the same over all 180
+           S  every fractal of the 180 bars — a high above the two bars' highs on each side, or a low below their
+              lows — the newest two bars carrying none
+width      w = ENTRY_CHASE_SD × sigmaDay(vol) × P, on btc's vol
+zones      every level sorted by price; from the lowest, a level joins the open zone while within w of its lowest
+           level, else opens the next; a zone of fewer than two levels is dropped
+in-zone    the zone holding P;   S1 S2 the two zones wholly below P, nearest first;   R1 R2 the two above
+cancel     bull: the in-zone's lowest level, else S1's lowest; bear: the in-zone's highest, else R1's highest; a
+           side with no zone takes the corridor's edge
+corridor   P × exp(± vol × √48)
+```
+
+**The regime word is produced, never judged:** `marketRegime` is cut from `index.html` with its constants (§4) and run
+on the structural `btc` object (§5) re-expressed at the frozen price — `r' = (1 + r) × P / p − 1` for `r7` and `r14`,
+volatility unchanged, `p = min_price + price_pos / 100 × (max_price − min_price)`; no structural file → `ДИАПАЗОН`.
+Four prices go to the state alone: with `p14 = p / (1 + r14)` and `p7 = p / (1 + r7)`, `bull, bear = p14 × (1 ±
+EFF_TREND × vol × √(2 × H_NOISE))` and `hot, cold = p7 × (1 ± REG_STRESS_Z × vol × √H_NOISE)`, the last two omitted
+where `vol ≥ VOL_HARD`; `marketRegime` at `bull` returns `eff = EFF_TREND`, which the run verifies.
+
+**The scale,** per instrument on its 400 daily rows, the last the forming day and never a sample, the close field 4:
+
+```
+day        |close / previous close − 1| of one closed UTC day
+ordinary   the median of `day` over the thirty closed days before the freeze
+two-day    |close / close two days earlier − 1|; its median and upper quartile over those thirty days
+class      `two-day` of the UTC day after each dated instance of the event's own kind in the 365 days before the
+           freeze — from the close before its UTC day to the close after it; under four instances `two-day`'s
+           thirty days stand in
+range      the median and the upper quartile — rank ⌈0.75 n⌉ — of `class`, in per cent, one decimal
+```
 
 **The market verdict is ten indicators, counted, never judged;** `ordinary` is BTC's (above):
 
@@ -530,59 +496,147 @@ verdict     МЕДВЕЖИЙ where 🔴 ≥ 5 and 🔴 − 🟢 ≥ 3; БЫЧИ�
 confidence  the count of the verdict's colour, «N/10»; НЕЙТРАЛЬНЫЙ prints «перевеса нет»
 ```
 
-The bands are declarations, the confidence a count and never a chance, and the verdict is scored (§12). **No
-direction enters but as code its archive replays out of sample after costs;** the positioning classes (§16) read what
-accounts hold and may only take away.
 
----
+**The world table** reads `BZUSDT`, `XAUUSDT`, `QQQUSDT` and `SPYUSDT` from `x` — `lastPrice`, two decimals under 1 000
+and the whole unit above, `priceChangePercent`, and the week as `lastPrice` over field 4 of the first row of
+`fapi/v1/klines?symbol=<S>&interval=1d&limit=8`; a symbol absent from `x` drops its row.
+
+**The score record** — `/var/lib/crypto-auto/score.json` and the held ledger `score-held/`: under «🎯 Цели взяты:» each
+open held position whose `scale_date` is set — side, entry, «цель взята», the frozen price's move from the entry — then
+«Половина закрыта с прибылью, остаток — без риска», then each held trade closed in the seven days before the freeze with
+`r` above zero, «→ закрыта с прибылью: +X USDT»; under «🛑 Закрыты в убыток — за 7 дней:» every other, «→ по стопу» or «→
+по правилу выхода»; then «Итог» from `closed.all` and `open`. R becomes USDT at `capital.usdt` × the first
+`card.risk_other_pct` / 100. «🎯 Целей пока нет» replaces an empty 🎯 heading, an empty 🛑 heading is omitted, and an
+unreadable record prints «⚠️ Счёт недоступен: запись системы не прочитана» alone.
+
+**The positioning read** — the owner's question of 09.10.2026: where the large players enter and in which coins, on
+the exchange's own statistics, `primary` on §6's terms:
+
+```
+reads     per coin, its perpetual's symbol <S>, each curl -sS -L -m 20, keyless, from fapi.binance.com:
+            oi       /futures/data/openInterestHist?symbol=<S>&period=4h&limit=180
+            large    /futures/data/topLongShortPositionRatio?symbol=<S>&period=4h&limit=180
+            crowd    /futures/data/globalLongShortAccountRatio?symbol=<S>&period=4h&limit=180
+            funding  /fapi/v1/fundingRate?symbol=<S>&startTime=<ms, 30 days before the freeze>&limit=1000
+            taker    /futures/data/takerlongshortRatio?symbol=<S>&period=4h&limit=180
+fields    oi: timestamp, sumOpenInterest — the open interest in coins; large and crowd: timestamp,
+          longShortRatio; funding: fundingTime, fundingRate. Every value arrives as a string: cast and
+          finite, and above zero but for fundingRate, or the row is dropped
+shape     a document whose rows lack those keys has CHANGED SHAPE: the read is refused for the run and
+          named, never recorded as coins classed none (map inv. 22)
+series    each sorted by its time field, oldest first, a row stamped after the freeze dropped — the read is
+          the market of the freeze, as every read of the run is. A coin is `unread` where oi, large or crowd holds
+          fewer than 84 rows — fourteen days — or its fundings reach back fewer than fourteen days
+k         42 rows, seven days of four-hour rows
+change    at every row t ≥ k:   dL(t) = ln(large[t] / large[t−k])
+                                dC(t) = ln(crowd[t] / crowd[t−k])
+                                dQ(t) = ln(oi[t] / oi[t−k])
+now       the newest row
+day       d1L = ln(large[now] / large[now−6]), the 24 hours before the freeze; `oi24` the flow's (below)
+null      the coin's own values of each change at every t from k to now, now included; the coin's own
+          crowd at every row; the coin's own fundingRate at every settlement read
+q25 q50 q75   the values at rank ⌈0.25 m⌉, ⌈0.50 m⌉ and ⌈0.75 m⌉ of a null's m sorted values
+```
+
+```
+large long    dL(now) ≥ q75(dL), dL(now) > 0, d1L > 0   and   dC(now) ≤ q50(dC)   and   dQ(now) > 0, oi24 > 0
+large short   dL(now) ≤ q25(dL), dL(now) < 0, d1L < 0   and   dC(now) ≥ q50(dC)   and   dQ(now) > 0, oi24 > 0
+crowd long    crowd(now) ≥ q75(crowd)   and   the newest fundingRate ≥ q75(fundingRate)
+crowd short   crowd(now) ≤ q25(crowd)   and   the newest fundingRate ≤ q25(fundingRate)
+```
+
+**In the owner's words: the large players are building a side** where their own long-to-short ratio moved
+that way this week further than in three weeks of four of the coin's own month and still moves so today,
+while the crowd's did not follow and new positions were opened this week and today; **the crowd is crowded
+into a side** where the crowd's ratio and the funding it pays both stand in the outer quarter of the coin's
+own month. A coin carries at most one large
+class and at most one crowd class — or none — and `unread` where a read refused or a series fell short.
+
+**The flow, per coin — the owner's decision of 18.11.2026, §8's third condition.** From the same rows: `oi24` =
+`oi(now) / oi(now − 6) − 1` in per cent, six four-hour rows being the 24 hours before the freeze, and the taker buy
+share = Σ `buyVol` / Σ (`buyVol` + `sellVol`) over the newest six rows of `taker` (fields `timestamp`, `buyVol`,
+`sellVol`, cast and finite, a row stamped after the freeze dropped). A coin with fewer than seven `oi` rows or six
+`taker` rows is `unread` for the flow and keeps its classes. The flow is reported on `FLOW` and is no class: it
+carries no band of its own, and the trader alone reads it, against §8.
+
+**No numeral here is a threshold on the answer** (map inv. 49): every band is the coin's own month, computed
+in this run from these reads, a zero is a sign and no band, and the quartile is the cut §4 already measures
+a verdict's range with. **What a class is WORTH is measured on the exchange's own archive of the same
+series** — `data.binance.vision` keeps, per perpetual and per day, a `metrics` file of five-minute rows
+carrying the open interest and both ratios, back to 2020 for BTC — and until that reading exists no class
+claims an edge (map §10, inv. 32).
+
+**The derivatives read of BTC — the owner's request of 18.11.2026**, each request once, keyless, a refusal recorded once
+and never retried (§6):
+
+```
+binance  fapi.binance.com/fapi/v1/openInterest?symbol=BTCUSDT                  openInterest (coins) × the payload's mark
+         fapi.binance.com/futures/data/openInterestHist?symbol=BTCUSDT&period=1h&limit=25    sumOpenInterestValue, timestamp
+         fapi.binance.com/futures/data/takerlongshortRatio?symbol=BTCUSDT&period=1h&limit=24 buyVol, sellVol, timestamp
+         funding: the payload's `fr` of BTCUSDT
+bybit    api.bybit.com/v5/market/tickers?category=linear&symbol=BTCUSDT             result.list[0].openInterestValue, fundingRate
+         api.bybit.com/v5/market/open-interest?category=linear&symbol=BTCUSDT&intervalTime=1h&limit=25
+                                                                                   result.list[].openInterest, timestamp
+okx      www.okx.com/api/v5/public/open-interest?instType=SWAP&instId=BTC-USDT-SWAP    data[0].oiUsd
+         www.okx.com/api/v5/public/funding-rate?instId=BTC-USDT-SWAP                    data[0].fundingRate
+         www.okx.com/api/v5/rubik/stat/contracts/open-interest-volume?ccy=BTC&period=1H data[i] = [ts, oi USD, volume USD]
+         www.okx.com/api/v5/rubik/stat/taker-volume?ccy=BTC&instType=CONTRACTS&period=1H data[i] = [ts, sellVol, buyVol]
+liq      per venue vps/liq.py's record /var/lib/crypto-auto/deriv.json over the 24 hours before the freeze, a
+         stamp further than LIVE_S from its arrival a stray outside every sum; where it does not cover OKX:
+         www.okx.com/api/v5/public/liquidation-orders?instType=SWAP&uly=BTC-USDT&state=filled&limit=100, paged back
+         with `after` to the freeze − 24 h: details[].posSide, sz (contracts of 0.01 BTC), bkPx
+```
+
+**Per venue that answered:** its open interest in USD now and 24 hours before the freeze, its funding and its
+takers' buy and sell volume over those 24 hours. **The block:** the open interest is the venues' sum; its change
+the sum now over the sum then; the funding the open-interest-weighted average; the buy share Σ buy over Σ (buy +
+sell); the class — `новых шортов` where the open interest grew and the buy share is below 50 %, `новых лонгов`
+where it grew and the buy share is above, `закрытия лонгов` where it fell with BTC's 24-hour change at or below
+zero, `закрытия шортов` where it fell with BTC rising; the liquidations long and short in USD of the venues whose
+covered hours print 24.0, named where fewer than three count — Binance's stream a snapshot, its sum a floor. A row
+stamped after the freeze is dropped: the read is the market of the freeze.
+
+**The tracked whales** — every pick of the copy-trading test, the selection's and each rescan's added ones read from
+`analyst/paper/`, never a null account — answer Hyperliquid's `clearinghouseState`: each position on a coin of the list
+or the book, its side, entry, leverage where the answer carries it, value, share of the account and the frozen price's
+distance from the entry, the list's coins first, each by value. A pick's position is context and moves nothing.
+
+**The ETF record** is `/var/lib/crypto-auto/etf.json`, written hourly on this machine from SoSoValue's own API by
+`vps/etf.py`. **It stands where `k` reads `etf`, `ts` lies at most two hours before the freeze and `us-btc-spot` carries
+a date at most four days before the freeze's UTC date;** then the trading days are `us-btc-spot`'s, newest first, and
+BTC, ETH and SOL the `net` each type carries for each, in USD millions to one decimal, `—` where a type carries none. A US
+session that closed twelve hours or more before the freeze and is missing from the record is named to the BOOK
+hunter, whose
+search stands in for it (§16 D).
 
 ## 5. The run — time, gate, state, freeze
 
 ```
-1 ВРЕМЯ → 2 ЦЕНЫ → 3 СОСТОЯНИЕ → 4 ЗАМОРОЗКА И КНИГА → 5 КАТАЛИЗАТОРЫ → 6 СИГНАЛЫ И ПОТОКИ → 7 СТРАТЕГИЯ → 8 ШЕРИФ
+1 ПРЕСС → 2 ЧТЕНИЕ → 3 СОСТОЯНИЕ → 4 ОХОТА → 5 СТРАТЕГИЯ → 6 РАЗМЕРЫ → 7 ПРОВЕРКА → 8 ШЕРИФ
 ```
 
-Steps 1–4 and 7 are the trader's, 5–6 the hunter's (§16), 8 the sheriff's (§17); every input belongs to one moment.
+Step 1 is code (§4a), 4 the hunters' (§16), 8 the sheriff's (§17) and every other the trader's; every input belongs to
+one moment.
 
-**1 · Time.** `date -u`, once, before any search; every age is measured against it.
+**1 · The press** ran before the session, on the tree the run unit brought to `origin/main`, on the payload the writer
+pushed: its brief names its freeze, the payload's `ts` and the gate's exit. **The freeze is the press's minute** — every
+age is measured against it and «Время анализа:» prints it — and **every row's frozen price is the payload's at that
+minute and anchors every entry:** nothing later moves a level; a catalyst may refuse or halve an entry, or add a forward
+card at its trigger, never re-price one. The brief is the one read behind a level; no search, chart or fetch stands
+behind one, `coeffs.json` and the Gist included. 24-hour fields, funding, open interest and mark age in one hour.
 
-**2 · Prices.** The payload is `analyst/live.json` in the tree brought to `origin/main` (contract §4b step 2): `c` the
-`tokens[]` universe plus BTC, `x` the whole USDⓈ-M perpetual book, each row with its price, 24-hour high, low, change
-and turnover, and `fr`, `oi` and `mark`. **The gate is `bash analyst/live-gate.sh`:** a non-zero exit publishes no level
-of any kind — the answer carries §1's sentence and is otherwise produced without levels — and the gate is never bypassed
-or re-run with a wider tolerance. **The payload is read by command, never opened**, every value cast and checked finite
-and above zero, each command logged with its row count. **No level rests on the web, a search, a chart or a network
-fetch** — `coeffs.json` and the Gist included.
+**2 · The read** (§15): the tree, `date -u` and the gate (contract §4b) — a non-zero exit publishes no level of any
+kind and the answer carries §1's sentence — then this file's part and the brief of the payload the tree holds, pressed
+again where the payload moved since.
 
-**The structural file** is the newest `journal/data/<YYYY-MM-DD>.jsonl` (`ls journal/data/ | tail -3`, logged), dated
-the freeze's UTC date or the day before — older or absent is a GAP, named in the appendix — read by command for its
-`btc` object alone: the regime word and the map's `vol`.
+**3 · State and owner.** `python3 vps/press.py state <stem> --write` applies §11's lifecycle and writes `oi` and `regime`
+before the hunters, and prints the horizon in the window; a run whose state cannot be read or parsed stops in one line
+(contract §4b). `analyst/owner.json` is the press's input — `capital`, `risk` and `card` size the cards, `vectors` go to
+the hunt as questions; absent is silent, unparseable is said in the first line and the run continues. **The trader
+never opens `analyst/state.json`:** after the hunt it reads the file through `press.py state <stem>`.
 
-**The one read behind a level is the book's;** the trader's other `fapi.binance.com` reads stand behind none.
-
-**3 · State and owner.** `analyst/state.json` is read, its lifecycle applied (§11) and written back before the hunter;
-a run that cannot read or parse it stops in one line (contract §4b). `analyst/owner.json` is read in the same step —
-`capital`, `risk` and `card` size the cards, `vectors` go to the hunt as questions; absent is silent, unparseable is
-said in the first line and the run continues.
-
-**4 · The freeze and the book, before any search:** the two book commands (§4); filter 4's capitalisation read; the
-stem — `YYYY-MM-DD`, or `YYYY-MM-DD-N` where that date's log exists, by listing `analyst/log/`; the hunter's prompt
-lines (§15) — its book rows the outside rows with an entry that pass the forming-day, half-way and
-liquidation tests, per lane by turnover, its forward rows the flat outside rows whose trigger lies within the week's
-reach, nearest first in `atr20`, three a side; and the score record, printed in `# СЧЁТ СИСТЕМЫ` alone:
-
-```
-python3 -c 'import json;d=json.load(open("/var/lib/crypto-auto/score.json"));print(d["asof"],d["since"],json.dumps(d["closed"]["all"]));[print(json.dumps(o)) for o in d["open"]]'
-python3 -c 'import json,glob;[print(json.dumps(json.load(open(f)))) for f in sorted(glob.glob("/var/lib/crypto-auto/score-held/*.json"))]'
-```
-
-**Every row's frozen price is the payload's at this minute** and anchors every entry; nothing later moves a level — a
-catalyst may refuse or halve an entry, or add a forward card at its trigger, never re-price one. The gate holds the
-payload's `ts` within fifteen minutes; after the freeze nothing ages the price, the head printing the freeze and the
-card its price. 24-hour fields, funding, open interest and mark age in one hour.
-
-**5–6 · The hunter** (§16) runs the hunt in its fixed order, short of capacity losing its tail and never its head;
-`state.oi` keeps one open-interest reading per symbol for the next run's direction (§11).
+**4 · The hunters** (§16) run the hunt in its fixed order, the LIST hunter's part and then the BOOK hunter's, each
+short of capacity losing its tail and never its head.
 
 ---
 
@@ -1448,7 +1502,7 @@ edit a silent change to production behaviour.
 
 ## 7. Pre-send checklist — internal, silent
 
-**This section holds the hunt's items, by their stable numbers, and the hunter alone reads it** (§16); the
+**This section holds the hunt's items, by their stable numbers, and the hunters alone read it** (§16); the
 trader's checks are §14's.
 
 15. **Every lane of the §6 coverage list is fresh under §6a**, including its recorded
@@ -1498,9 +1552,8 @@ trader's checks are §14's.
     the answer side by side, and a disagreement fails this item in either direction.
 98. **The three largest movers of `x` passing §3B's four filters, and the three coins of the list
     whose 24-hour change in `c` lies furthest from the median of `c`, carry a line in the
-    appendix** — computed by the trader at §5 step 4 and carried in the hunter's prompt (§15), because the hunter never
-    opens the payload: measured 24.10.2026, both runs of that day left this item unrun on a prompt of symbols alone — the
-    move, and the event this run's hunt held for the coin or the search pair run
+    appendix** — computed by the press and carried in the hunters' prompt (§15), the hunters never opening the
+    payload — the move, and the event this run's hunt held for the coin or the search pair run
     after it (§5 step 5, §12). **Where the hunt held nothing, the search is RUN: «nothing in the
     hunt» is the reason for the search, never its result** — the exchange's stream record this run read is checked for the symbol first, at no cost, and a mover's search — list or book — asks what moved
     it in the last 24 hours and what is dated for it inside the holding window: a move INTO a dated
@@ -1526,11 +1579,10 @@ trader's checks are §14's.
     freeze; a search standing in place of a read fails this item, except where that read itself refused
     and the appendix names the refusal, and a read of `www.binance.com`'s `/bapi/` path fails it whatever
     it returned.
-100. **The hunt ran in §5 step 5's order** — every step completed, or named as the step the run
-    stopped in — and no read of a later step was made while an earlier one was incomplete. A
-    forum or a stale lane read before every list coin's discovery search, and a systemic or book
-    search, a book mover, a vector or a type lane read before every list coin's stale lanes and
-    item 90's coverage, fail this item.
+100. **The hunt ran in §5 step 5's order, each hunter its own part** — every step completed, or named as the step
+    the hunter stopped in — and no read of a later step of a part was made while an earlier one of it was incomplete.
+    A forum or a stale lane read before every list coin's discovery search, and a vector read before every list coin's
+    stale lanes and item 90's coverage, fail this item; the BOOK hunter starts once the LIST hunter has returned.
 102. **`sec6_md5` was computed by §6a's own command**, and the log carries the command verbatim
     beside its output.
 104. **Every coin of `tokens[]`, every outside-list row published and every book coin the hunt
@@ -1619,10 +1671,12 @@ reading that needs a predecessor — and never a recommendation, zone, status, f
   issuer's scheduled event whose page cannot be read (§6), or none; permanent once primary, a `none` date never prints.
 - **`oi`** — per symbol read, the open interest and its moment. **`regime`** — the trader's: the freeze, the market
   word, the frozen BTC price, `bull`, `bear`, `hot` and `cold` (§2), and `cond_dn` and `cond_up`, the BTC map's two
-  cancel prices, omitted where the map did not print. **`sweeps`** — the hunter's lanes (§16).
+  cancel prices, omitted where the map did not print. **`sweeps`** — the hunters' lanes (§16).
 
-Additive within v2: a field not applicable is omitted, never nulled. **One writer at a time:** the trader at step 3,
-the hunter while it runs, the trader again after re-reading the file from disk. **The lifecycle:** an entry whose date
+Additive within v2: a field not applicable is omitted, never nulled. **One writer at a time:** the trader's
+`press.py state <stem> --write` at step 3, then each hunter while it runs, the LIST hunter first; the trader reads it
+after the hunt through
+`press.py state <stem>` and never opens it. **The lifecycle:** an entry whose date
 has passed is deleted; one inside the holding window is re-read at its `src` (§16); the rest wait.
 
 **`analyst/owner.json`** is written by the Architect and read here, never written here:
@@ -1637,27 +1691,27 @@ has passed is deleted; one inside the holding window is re-read at its `src` (§
   "vectors":[ { "id", "sym"|null, "claim", "raised" } ] }
 ```
 
-`capital`, `risk` and `card` are the owner's facts, used by §4 alone. **A vector is a hypothesis:** the hunter reports
-it confirmed at a primary, refuted, or open with the host read (§16), and it never reaches the answer on his word.
+`capital`, `risk` and `card` are the owner's facts, used by §4 alone. **A vector is a hypothesis:** the LIST hunter
+reports it confirmed at a primary, refuted, or open with the host read (§16), and it never reaches the answer on his
+word.
 
 ---
 
 ## 12. The day log — the audit record, never an input
 
-**Two files with one stem, written once, never reopened, committed together:** `analyst/log/<stem>.md` — the answer as
-sent and a fenced appendix, the trader's — and `analyst/log/<stem>.hunt.md`, the hunt record (§16). **No run opens an
+**Three files with one stem, written once, never reopened, committed together:** `analyst/log/<stem>.md` — the answer
+as sent and a fenced appendix, the trader's — and the hunt records `<stem>.hunt.md` and `<stem>.book.hunt.md`, the LIST
+and the BOOK hunter's (§16). **No run opens an
 earlier log for any purpose;** the one fact a run takes about an earlier run is whether its commit is on `main`, read
 with `git`. The log says nothing about its own commit or push, and a second run on a date writes `<date>-2`.
 
-**The appendix carries at least:** the analysis moment, the payload's `ts` and age, the freeze, the gate's exit code,
-this file's MD5 and whether the previous run's commit is on `main`; every read with its command and row count — the
-book's two with every line printed; the hunter's prompt and its report as received, with each subagent's model and
-effort; per card, every input and result of §4's ladder and §2's target, its rank keys, classes and ⚠️ fact; every state not published
-as printed, with its rule; every cut function's command and span; the inputs and results of the BTC map, the regime,
-the verdicts, the market verdict and the world rows; the sheriff's tickets and verdicts and what was done with each — a
-repaired contradiction with its line before and after; STRONG's four facts per card and «Ближе всех»'s missing ones; the
-state at step 3 and every horizon entry deleted or added; §14's checks and every objection; and the scoring lines, one
-to a line, numbers as printed:
+**The appendix carries at least:** the press record's path and SHA-256, which stand for every read, computation
+and price of the run and are never copied into it; the moment of the read, the gate's exit, this file's MD5 and whether
+the previous run's commit is on `main`; the hunters' reports as received, with each subagent's model and effort; per card
+its rank keys, classes and ⚠️ fact, STRONG's four facts and «Ближе всех»'s missing ones; every state not published as
+printed, with its rule; the `press.py state`, `scale` and `final` commands with what they printed; the sheriff's
+tickets and verdicts and what was done with each — a repaired contradiction with its line before and after; every
+`press.py check` run and every objection; and the scoring lines, `final`'s, one to a line, numbers as printed:
 
 ```
 CARD|<stem>|<freeze>|<rank>|<STRONG or ПЕРСП>|<SYMBOL>|<long or short>|<now, wait or limit>|<fresh or late>|<entry, trigger or limit>|<stop>|<target>|<book fill or —>|<margin>|<L>|<qty>
@@ -1685,22 +1739,18 @@ first, no preamble or recap; numbers only where executable; no progress, tool na
 analyst decides direction, levels, ranking and what is published and never asks the Boss to decide an analytical
 question; a missing price blocks the levels, never the verdict.
 
-**Before the sheriff, and again after its verdicts are applied — each check a line of the appendix:**
+**`python3 vps/press.py check <stem> <the draft>` passes before the sheriff and again after its verdicts are
+applied** — the head, the three messages, every level and every refusal against the press, every money line against
+the ladder, the press's warnings, the blocks printed as given, every BTC price the map's, the market word the count's,
+`ГЛАВНОЕ`'s order, the numbers, the banned words, the scoring lines and the state; a FAIL is repaired before anything
+else, never argued. **Then the checks no program makes, each a line of the appendix:**
 
-1. Every level traces to the freeze and the book's read; every coin is a row of `x`, and an outside-list one passed
-   the four filters and prints «вне списка» and its project.
-2. No card stands on a forming-day stop, a failed half-way or liquidation test, a veto or a `STRIKE`; every refused list
-   coin is in «⛔ Не входить» with this run's reason, and no other coin is.
-3. Every card's entry, void price, condition, size, leverage, target and money lines are §2's and §4's, its group §8's,
-   its rank §2's, and `ГЛАВНОЕ` names it in rank order.
-4. Every date printed is at an admitted class, a `reported` one with «❔»; every material cliff closed its long, and
+1. Every refused list coin is in «⛔ Не входить» with this run's reason — the press's or a catalyst's — and no other coin
+   is; an outside-list card passed filter 3 and prints «вне списка» and its project.
+2. Every date printed is at an admitted class, a `reported` one with «❔»; every material cliff closed its long, and
    every smaller one in the window is on its card.
-5. Every item ahead carries its verdict and range, every central bank «Рынок ждёт:»; no direction lacks a logged fact.
-6. The market verdict is §4's count, the regime word `marketRegime`'s, every `# BTC` price the map's; `ДЕРИВАТИВЫ`,
-   `ПОЗИЦИИ`, `ПОТОКИ ETF` and `СЧЁТ СИСТЕМЫ` print exactly the hunt's lines and the score record.
-7. Nothing banned survived; no number carries an ASCII space; order numbers are code spans; three messages.
-8. The state holds no trade object and no passed date; one `CARD|` line per card, one `VERDICT|` line per verdict.
-9. **The last check, the trader's own question about its own money:** would it take each card as printed? A «no» is a
+3. Every item ahead carries its verdict and range, every central bank «Рынок ждёт:»; no direction lacks a logged fact.
+4. **The last check, the trader's own question about its own money:** would it take each card as printed? A «no» is a
    card refused by a named rule, or the objection recorded — never a card quietly dropped.
 
 ---
@@ -1708,59 +1758,58 @@ question; a missing price blocks the levels, never the verdict.
 ## 15. The three roles — one run, one decision-maker
 
 **The run is one session, the TRADER, the only decision-maker** — two deciding agents print both sides of one coin
-(map inv. 30). It launches two subagents through the
-Agent tool, in its own turn and tree: the HUNTER after the freeze — it supplies, writes the state's `horizon` and
-`sweeps` and its hunt record, and decides nothing the Boss reads — and the SHERIFF after the book is composed — it
-writes nothing and may only take away. Everything the Boss reads is the trader's. The watcher, the book (`vps/book.py`)
-and the scorecard (`vps/score.py`) are code: the trader runs the book and reads the score record, and never overrides
-either.
+(map inv. 30). It launches three subagents through the Agent tool, one at a time, in its own turn and tree: the LIST
+HUNTER and then the BOOK HUNTER after the freeze — they supply, write the state's `horizon` and `sweeps` and their hunt
+records, and decide nothing the Boss reads — and the SHERIFF after the book is composed — it writes nothing and may
+only take away. Everything the Boss reads is the trader's. The watcher, the press (`vps/press.py`),
+the book (`vps/book.py`) and the scorecard (`vps/score.py`) are code: the trader prints what the press made of them and
+never overrides it.
 
-**The trader's read** — after this section and the contract's Part A, this one command, whose second half prints the
-three hunt items the trader checks against the file; no other line of §6, §7, §16 or §17 is the trader's, and §6's
-classes reach it through the hunt report and §2:
+**The trader's read** — after this section and the contract's Part A, this one command: the tree, the moment and
+the gate (contract §4b steps 2–4), then the trader's part of this file and the brief; no other line of §3B's filters,
+§4a, §6, §7, §11, §16 or §17 is the trader's:
 
 ```
-sed -e '/^## 6\./,/^## 8\./{/^## 8\./!d;}' -e '/^## 15\./,$d' ANALYST-INSTRUCTIONS.md && awk -v want=" 91 99 104 " '/^## 7\./{f=1;next} /^## 8\./{f=0} f&&/^[0-9]+\. /{n=$0;sub(/\..*/,"",n);p=index(want," "n" ")>0} f&&/^\*\*/{p=0} f&&p' ANALYST-INSTRUCTIONS.md
+git fetch --all --prune -q && git pull --ff-only -q && git status --porcelain && date -u && { bash analyst/live-gate.sh >/dev/null 2>&1; echo "gate exit $?"; }; sed -e '/^\*\*The four filters, in this order/,/^\*\*Filters 1, 2 and 4 are the press/{/^\*\*Filters 1, 2/!d;}' -e '/^## 4a\./,/^## 5\./{/^## 5\./!d;}' -e '/^## 6\./,/^## 8\./{/^## 8\./!d;}' -e '/^## 11\./,/^## 12\./{/^## 12\./!d;}' -e '/^## 15\./,$d' ANALYST-INSTRUCTIONS.md && python3 vps/press.py brief
 ```
 
-**The run is ONE turn, and its last message is the answer** (contract §4): no status, progress line, plan or English
-line at any point, and the turn never ends to wait. Both subagents run in the foreground, each call returning its
+**The run is ONE turn of at most fifteen tool turns, and its last message is the answer** (contract §4): no status,
+progress line, plan or English line at any point, the turn never ends to wait, and reads that can run together run in
+one turn. Every subagent runs in the foreground, each call returning its
 subagent's final message as its own result.
 
 **The run, in order:**
 
-1. **§5 steps 1–4**, the state written back before the hunter.
-2. **The hunter.** One Agent call — `subagent_type` `general-purpose`, `model` `sonnet`, `effort` `high`, in the
-   foreground, `run_in_background` `false` where offered; where the tool offers no model or effort parameter the
-   subagent runs at the session's, and the appendix says so — with this prompt and no other text:
+1. **The state:** `python3 vps/press.py state <stem> --write` (§5 step 3).
+2. **The hunters, one after the other** — the LIST hunter, then the BOOK hunter once the first has returned, complete
+   or not, because both write the state (§11). Each is one Agent call — `subagent_type` `general-purpose`, `model`
+   `sonnet`, `effort` `high`, in the foreground, `run_in_background` `false` where offered; where the tool offers no
+   model or effort parameter the subagent runs at the session's, and the appendix says so — with this prompt, `<PART>`
+   `LIST` or `BOOK`, and no other text:
 
    ```
-   You are the HUNTER of analysis run <stem>, freeze <ISO-8601Z>, in the repository at the working
-   directory. Run: sed -n '/^## 16\./,/^## 17\./p' ANALYST-INSTRUCTIONS.md
-   Read what it prints and do exactly what it says. Read nothing of that file it does not name.
-   List coins: <every symbol of c, BTC included, in c's order>
-   Turnover order: <every symbol of c in descending 24-hour turnover>
-   Movers, list: <the three symbols of c whose 24-hour change lies furthest from the median of c, each with its change>
-   Movers, outside: <the three outside rows with the largest absolute 24-hour change, each with its change, or none>
-   Book rows, long lane: <the lane's rows that passed step 4's tests, in turnover order, or none>
-   Book rows, short lane: <the same for the short lane, or none>
-   Outside rows: <every outside-list row the book read, in turnover order, or none>
-   Forward rows, long lane: <the outside rows whose long trigger lies within reach, nearest first, at most three, or none>
-   Forward rows, short lane: <the same for the short trigger, or none>
-   Signal coins: <every list coin the book enters today or whose trigger lies within reach, with its side, or none>
-   Return the HUNT REPORT of that section as your final message.
+   You are the <PART> HUNTER of analysis run <stem>, freeze <ISO-8601Z>, in the repository at the working directory.
+   Run: sed -n '/^## 16\./,/^## 17\./p' ANALYST-INSTRUCTIONS.md && python3 vps/press.py hunter <stem>
+   Read what it prints and do exactly what it says for your part; its last lines are your prompt's. Read nothing of
+   that file it does not name. Return the HUNT REPORT of that section as your final message.
    ```
-   **The call's result is the report,** carried verbatim into the appendix; a result without its `HUNT REPORT` line is
-   a failed hunt, and the trader goes on at once under the failure rule below.
-3. **The strategy, on the report:** `ITEMS` are the catalysts as read — the verdict word, effect, tag and every printed
-   word are the trader's — and each other line feeds the section it names. **The trader re-reads `analyst/state.json`
-   from disk** and checks items 91, 99 and 104 against it, the file deciding where it and the report disagree; items
-   32, 63 and 72 are the hunter's, and a failure of theirs reaches the answer through item 91. **Its own reads are these alone:** the book's and each entry's forming day; «Известно с»'s search and
-   klines; each verdict's daily klines and, where a publisher lists only dates ahead, one search for the kind's past
-   dates; the map's, a past print's and the world rows' klines; filter 3 for a row `BOOK` does not reach; for a long
-   whose unlock read is `refused` or `not covered` with no search behind it, one search «<project> token unlock», a cliff
-   it dates in the window refusing the long; and one priced-outcome search where `ITEMS` names none.
-4. **§14's checks**, ending with its last question.
+   **Each call's result is its report,** carried verbatim into the appendix; a result without its `HUNT REPORT` line
+   is a failed hunt of that part, and the trader goes on at once under the failure rule below.
+3. **The strategy, on the two reports and the brief:** their `ITEMS` are the catalysts as read — the verdict word,
+   effect, tag and every printed word are the trader's — and each other line feeds the section it names.
+   **`press.py state <stem>` shows the file as the hunters left it and prints items 91, 99 and 104 of §7 as it shows
+   them** — the file deciding where it and a report disagree; items 32, 63 and 72 are the hunters', and a failure of
+   theirs reaches the answer
+   through item 91, whose short lanes and coins the line «⚠️ Поиск событий неполный» names. **Its own reads, together:** `press.py scale` for every verdict and every «Известно с» (§4); «Известно с»'s
+   search; one search for a kind's past dates where a publisher lists only dates ahead; filter 3 for a row `BOOK` does
+   not reach — one recorded search on the symbol and «Binance futures», a crypto token whose protocol the run can name; for a long whose unlock read is `refused` or `not covered` with no search behind it, one search «<project>
+   token unlock», a cliff it dates in the window refusing the long; and one priced-outcome search where `ITEMS` names
+   none.
+4. **The sizes and the draft.** `python3 vps/press.py final <stem>` with one line per card in rank order on its standard
+   input — `<rank>|<STRONG|ПЕРСП>|<SYMBOL>|<long|short>|<warn,cut|->`, `warn` where ⚠️ prints — and `MARKET|etf=<red|white|green|unread>`
+   where the hunt's `ETF` line colours the fifth indicator: it prints each card's money lines, `CARD` line and ticket,
+   and the market's. One command then writes the draft — the day log's text, the answer and its appendix (§12) — to
+   `/tmp/<stem>.md` and runs `press.py check` on it (§14).
 5. **The sheriff.** One Agent call — `subagent_type` `general-purpose`, the session's model, `effort` `xhigh`, in the
    foreground on the same terms, anything but its verdicts a failed sheriff — with this prompt and no other text:
 
@@ -1773,21 +1822,20 @@ subagent's final message as its own result.
    === TICKETS ===
    <the HEAD line and one ticket per priced object>
    ```
-6. **The verdicts applied** (below), the checks they touch run again, `oi` and `regime` written, the day log, the commit
-   (contract §4b step 8), and the answer as the run's last message.
+6. **The verdicts applied** (below) — a `CUT` card's money lines `final`'s again, with `cut` — and the draft checked
+   again; the day log `analyst/log/<stem>.md` written from it, the commit (contract §4b step 8), and the answer as the
+   run's last message.
 
-**One ticket per card**, in the answer's order, each value one this run computed or printed:
+**One ticket per card**, in the answer's order — `final`'s ticket, to which the trader adds the rank, the grade,
+`label`, `why`, `events` and `catalyst` — and `final`'s `head:` in the `HEAD` line:
 
 ```
 HEAD | market <word> | BTC <frozen price> | verdict <НАПРАВЛЕНИЕ> <ОЖИДАЕМОЕ ДВИЖЕНИЕ> |
      list crowd short <n>/<m> · crowd long <n>/<m> | etf BTC <±$m M per day, newest first, or —> | book holds long <n> · short <n> |
      portfolio margin <Σ> USDT · loss at every stop <Σ> USDT (<x.x>% of capital) · cards <n> (STRONG <n>)
-T<n> | <STRONG|ПЕРСП> #<rank> | <COIN> <ЛОНГ|ШОРТ> <ВХОД|ЖДАТЬ> | entry <frozen price | trigger> |
-     book fill <open|—> | stop <price> (<±d%>)[ ≈] | target <price>[ ≈] | exit <close below|close above> <price|—> |
-     size <qty> ($<position>), margin <M>, L<n>, at stop −$<loss>, at target +$<gain> | large <long|short|none|unread> |
-     crowd <long|short|none|unread> | events <item: effect tag, date; …|none> | turnover24h $<m>M |
-     liq@L <d%> | label <cause|none> | why <the Почему line, verbatim|—> |
-     catalyst <item id, kind, date, dclass|none> | flow oi24 <±x.x%> taker buy <xx%>|unread
+T<n> | <STRONG|ПЕРСП> #<rank> | <COIN> <ЛОНГ|ШОРТ> <ВХОД|ЖДАТЬ> | <final's ticket, verbatim> |
+     events <item: effect tag, date; …|none> | label <cause|none> | why <the Почему line, verbatim|—> |
+     catalyst <item id, kind, date, dclass|none>
 ```
 **Applying the verdicts.**
 
@@ -1806,33 +1854,34 @@ T<n> | <STRONG|ПЕРСП> #<rank> | <COIN> <ЛОНГ|ШОРТ> <ВХОД|ЖДА
 
 **No verdict is argued with:** a trader that believes one wrong applies it and records the objection.
 
-**When a subagent fails.** A failed hunt: the trader hunts nothing; `СОБЫТИЯ` prints the state's primary dates inside
-48 hours and its status line, the coverage line reads «🔎 Поиск кандидатов неполный: …», an outside-list card stands
-only on the trader's own filter-3 lookup and unlock search, no list long stands on a stored material cliff, and every
-positioning class is `unread`. A failed sheriff: the book stands, every card at the ПЕРСПЕКТИВНЫЕ tier. Either is one
-appendix line and nothing of the answer.
+**When a subagent fails.** A failed hunt of either part: the trader hunts nothing in its place; `СОБЫТИЯ` prints the
+other report's items and the state's primary dates inside 48 hours, with its status line; the coverage line reads «🔎
+Поиск кандидатов неполный: …»; after a failed BOOK hunt an outside-list card stands only on the trader's own filter-3
+lookup and unlock search, and after a failed LIST hunt no list long stands on a stored material cliff. A failed
+sheriff: the book stands, every card at the ПЕРСПЕКТИВНЫЕ tier. Each is one appendix line and nothing of the answer.
 
 ---
 
-## 16. The hunter
+## 16. The hunters
 
-**Read by the hunter alone** (§15). You are the hunter of one analysis run. The trader froze every price
-before you started and nothing you do moves one: **you find what is coming and where the large players
-are building, you write what the hunt writes, and you return one report.** You publish nothing and you
+**Read by the two hunters alone** (§15). You are the LIST hunter or the BOOK hunter of one analysis run, as your
+prompt's first line names you. The trader froze every price before you started and nothing you do moves one: **you
+find what is coming, you write what the hunt writes, and you return one report;** where the large players build, the
+flow, the derivatives and the ETF record are the press's (§4a), and you read none of them. You publish nothing and you
 decide nothing the Boss reads — no level, no side of a trade, no verdict word, no grade, no size, no line
-of the answer. The trader decides all of them from what you return, and your report is wrong wherever it
+of the answer. The trader decides all of them from what the two hunters return, and your report is wrong wherever it
 reads like an answer.
 
 **Your reading, and nothing else of this file** — each by its command, in this order:
 
 ```
 # §3B's four filters
-sed -n '/^\*\*The four filters, in this order:\*\*/,/^\*\*Filters 1, 2 and 4 are the trader/p' ANALYST-INSTRUCTIONS.md
+sed -n '/^\*\*The four filters, in this order:\*\*/,/^\*\*Filters 1, 2 and 4 are the press/p' ANALYST-INSTRUCTIONS.md
 # §6 and §6a
 sed -n '/^## 6\./,/^## 7\./p' ANALYST-INSTRUCTIONS.md
 # §11, the state you write
 sed -n '/^## 11\./,/^## 12\./p' ANALYST-INSTRUCTIONS.md
-# §12, the log you write half of
+# §12, the log you write part of
 sed -n '/^## 12\./,/^## 13\./p' ANALYST-INSTRUCTIONS.md
 # the hunt's items of §7
 awk -v want=" 15 22 24 31 32 63 72 90 91 98 99 100 102 104 105 125 " '/^## 7\./{f=1;next} /^## 8\./{f=0} f&&/^[0-9]+\. /{n=$0;sub(/\..*/,"",n);p=index(want," "n" ")>0} f&&/^\*\*/{p=0} f&&p' ANALYST-INSTRUCTIONS.md
@@ -1840,16 +1889,26 @@ awk -v want=" 15 22 24 31 32 63 72 90 91 98 99 100 102 104 105 125 " '/^## 7\./{
 
 **The last command prints sixteen items; another count is a defect of this file, named first in your
 report.** **§5 step 5 — the hunt's fixed order — is this section's own subsection below**, and it is what §6, §6a and
-the items mean by that name. Where those texts say «the run», they mean you for every step of the hunt; where they say «the
+the items mean by that name. Where those texts say «the run», they mean you for each step of your part; where they say «the
 appendix» of what the hunt reads, they mean your hunt record; where they name the screen's candidates or the book rows, they mean the book rows of
 your prompt, and a zone, an anchor, a target or a trend line is the trader's and nothing you compute. **What they say
 about printing is the trader's:** for you it fixes what to report about an event — its date, its minute, its classes, the side
 its own content names — and never an instruction to compose. **`analyst/live.json` is read by command and
 never opened** (§5), on the frozen payload the trader read: no read of yours is a second price.
 
-**What you do, in this order — a step starts only when the one before it is complete:**
+**Your part — the owner's order, his own coins first** (§5 step 5). A step starts only when the one before it is
+complete, and the BOOK hunter starts once the LIST hunter has returned, whatever it completed:
 
-- **A — the catalyst hunt:** §5 step 5's nine steps in their order (below), under §6 and §6a unchanged. Its coins are
+- **The LIST hunter:** A's steps 1 to 6 with the list's movers, then the owner's vectors, then S on the list's «Signal
+  coins». Steps 1 and 2 serve the whole run — every exchange line, and the unlock read of every list, book and forward
+  row of your prompt, go to the state and your report — and the index of step 2 stays at `/tmp/<stem>-emissions.json`.
+- **The BOOK hunter:** A's step 7, the book's movers and the stale type lanes, then S on the book and forward rows and
+  the other «Signal coins», then C, then D. What the LIST hunter read is in the state as it left it and is not read
+  again; a coin your hunt dates a cliff for is looked up in that index file, read anew only where the file is absent.
+
+**The steps:**
+
+- **A — the catalyst hunt:** §5 step 5's steps of your part in order (below), under §6 and §6a unchanged. Its coins are
   the list coins and the book rows of your prompt; its book coins for the unlock lane are those rows, the
   forward rows and every coin a hit dates a cliff for, looked up as §6a says. **A hit of steps 2 and 7 on an
   outside row of your prompt is a hit on a book coin** — its event, date and side go to `ITEMS` and `FORWARD` as
@@ -1859,60 +1918,41 @@ never opened** (§5), on the frozen payload the trader read: no read of yours is
   rate decision inside the window names, in its `ITEMS` sentence, the outcome the market prices** — a hold, or a
   cut or a hike and its size — as one search «<bank> <decision date> rate decision expectations» finds a dated
   publication stating it, `reported`, or «priced outcome not found». **Every horizon entry you add or re-read
-  carries `cls` and `t`** (§11). **Step 4's turnover order and step 8's movers are your prompt's «Turnover order» and
+  carries `cls` and `t`** (§11). **Step 4's turnover order and the movers are your prompt's «Turnover order» and
   «Movers» lines** — you compute neither, and you open no payload for them (§15). **A venue fact found anywhere in the
   hunt** — Binance's own withdrawals, reserves, hot wallets or contract-wide status in question: a suspension, a phased
   reopening, a security incident, a reserve shortfall — **is a `VENUE` line**, read at the exchange's own publication
   where it answers, its stream record first, and never an `ITEMS` line of a coin.
   **Your macro search names no event it expects:** its query is «economic calendar <D Month> – <D Month YYYY> central
   bank rate decisions», the window's first and last days, never a list of what the store already holds — a query
-  naming the FOMC, GDP and PCE finds the FOMC, GDP and PCE and nothing else (item 125). **Every rate decision of the Federal
-  Reserve, the ECB, the Bank of Japan and the Bank of England dated inside the window is an `ITEMS` line, each naming
-  its priced outcome.** **Two searches follow §6's systemic four, each recorded in `sweeps.discovery` like them and a
-  systemic lane for items 72 and 91:** `sys|earnings` — «earnings date <D Month> – <D Month YYYY> Nvidia Microsoft Apple
+  naming the FOMC, GDP and PCE finds the FOMC, GDP and PCE and nothing else (item 125). **Every rate decision of the
+  Federal Reserve, the ECB, the Bank of Japan and the Bank of England dated inside the window is an `ITEMS` line, each
+  naming its priced outcome.** **Two searches follow §6's systemic four, each recorded in `sweeps.discovery` like them
+  and a systemic lane for items 72 and 91:** `sys|earnings` — «earnings date <D Month> – <D Month YYYY> Nvidia Microsoft Apple
   Alphabet Amazon Meta Tesla», every report of the seven dated inside the window an `ITEMS` line of class B, read on the
   company's own investor-relations page where it answers; and `sys|world` — «global markets <D Month YYYY> stocks oil
   dollar Treasury yields», once for the freeze's UTC day and once for the day before it, whose hits are your `WORLD`
   lines: the one or two facts that moved markets in the 24 hours before the freeze, each in a sentence a non-specialist
   reads, from an outlet named on its own page — a wire service, a financial daily or a broadcaster — with the hit's
   publication time; never an aggregator, a blog, an opinion or a forecast, and never a fact published after the freeze.
-- **S — the STRONG sweep — the owner's decision of 18.11.2026.** For every coin of your prompt's «Signal coins»,
-  book rows and forward rows — the coins a STRONG card can stand on (§8) — one search «<project> partnership OR
-  integration OR listing OR mainnet OR upgrade» over the 72 hours before the freeze and the window ahead, its hits
-  followed to the publisher and dated under §6's classes, recorded in `sweeps.discovery` like a discovery search.
-  Every dated hit on such a coin is an `ITEMS` line whose sentence names its kind and its counterparty; a hit the
-  publisher does not confirm is `reported` and says so. It runs after A and before B.
-- **B — the positioning read** (below), for every list coin, every book row of your prompt and every book
-  coin a `FORWARD` line of A names.
+- **S — the STRONG sweep — the owner's decision of 18.11.2026.** For every coin of your part — the list's «Signal
+  coins» for the LIST hunter; the book and forward rows and the other «Signal coins» for the BOOK hunter — the coins a
+  STRONG card can stand on (§8) — one search «<project> partnership OR integration OR listing OR mainnet OR upgrade»
+  over the 72 hours before the freeze and the window ahead, its hits followed to the publisher and dated under §6's
+  classes, recorded in `sweeps.discovery` like a discovery search. Every dated hit on such a coin is an `ITEMS` line
+  whose sentence names its kind and its counterparty; a hit the publisher does not confirm is `reported` and says so.
 - **C — the book rows' lookups.** Per lane, the rows in the order the slots go (§3B): a dated event of A
-  naming the lane's side first, then the large players' class of the lane's side from B, then turnover —
-  **skipping a row whose coin carries that class against the lane's side**, which no slot can take. For
-  each row in that order: §3B's filter-3 lookup; then its unlock read in the index A already holds, or on
+  naming the lane's side first, then your prompt's order — the large players on the lane's side, then turnover; a row
+  whose large players stand against its lane is not in your prompt. For
+  each row in that order: §3B's filter-3 lookup; then its unlock read as step 2 left it in the state, or on
   `refused` or `not covered` §6a's one search naming its project and «token unlock», for a long. Stop a lane
   when three of its rows have passed filter 3 with an unlock read or that search behind them, or when its
   rows run out.
 - **D — the ETF read.** The net flows of the US spot ETFs on the three newest US trading days the provider has
-  published, per asset. **The record first:** `/var/lib/crypto-auto/etf.json`, written hourly on this machine
-  from SoSoValue's own API by `vps/etf.py` (map §10), read by this one command and never opened whole:
-
-  ```
-  python3 -c 'import json;d=json.load(open("/var/lib/crypto-auto/etf.json"));print(d["k"],d["ts"],d["provider"],d["host"],d["refused"]);[print(t,e["date"],e["net"],e["rows"],json.dumps(e.get("days"))) for t,e in d["types"].items()]'
-  ```
-
-  **It stands where the command prints, `k` reads `etf`, `ts` lies at most two hours before the freeze and
-  `us-btc-spot` carries a date at most four days before the freeze's UTC date** — two hours is two hourly reads
-  missed, four days a weekend and a US holiday after a Friday session. Then the trading days are the dates of
-  `us-btc-spot`'s `days`, newest first — its `date` alone where its `days` prints `null` — and BTC, ETH and SOL on
-  each of them are the `net` that `us-btc-spot`, `us-eth-spot` and `us-sol-spot` carry for that date in their own
-  `days` (or `date`), in USD millions to one decimal, `—` on a date a type carries none and on a type the record
-  refused, and XRP and BNB `—`; the provider is the record's `provider`, `src` its `host` and `published` its
-  `ts`. **A session the record has not caught is searched for:** where `us-btc-spot`'s newest date is older than the
-  last US session that closed twelve hours or more before the freeze, the record stands for the days it carries and
-  the search below stands in for each later session, newest first, its figures `reported`, the record's oldest days
-  dropping off so three print — measured 24.10.2026: at the freeze of 14:18Z the record's newest session was 22.10
-  while Friday's of 23.10 had closed eighteen hours earlier. **Only where the record does not stand** — absent,
-  unreadable or stale, the reason in the hunt record — does the search below stand in, on the last US trading
-  day that closed before the freeze, per asset — BTC and ETH, and SOL, XRP and BNB where the publication carries
+  published, per asset. **The record is the press's** — your prompt's «ETF record» line: `stands` — your `ETF` line reads
+  `record stands` and you search nothing; `stands, sessions not caught: <dates>` — the search below stands in for each
+  such session, newest first, its figures `reported`; `does not stand: <why>` — the search below stands in on the last US
+  trading day that closed before the freeze, per asset — BTC and ETH, and SOL, XRP and BNB where the publication carries
   them. **The providers'
   own pages refuse this machine** — Farside behind a managed challenge, the issuers' product pages at 403 or
   429 (map §11) — and are never asked; the figures are read as a publication reports them. At most two
@@ -1923,39 +1963,12 @@ never opened** (§5), on the frozen payload the trader read: no read of yours is
   close: a figure without its day or its provider, from an earlier day, or rounded in a headline its body
   contradicts is not reported. The figures are `reported` on §6's terms, back no level, and are reported as
   found — no sum, no average, no figure carried from another run.
-- **E — the derivatives read of BTC — the owner's request of 18.11.2026.** Each request once, keyless, `curl -sS -L
-  -m 20`, a refusal recorded once with its status and never retried (§6):
-
-  ```
-  binance  fapi.binance.com/fapi/v1/openInterest?symbol=BTCUSDT                  openInterest (coins) × the payload's mark
-           fapi.binance.com/futures/data/openInterestHist?symbol=BTCUSDT&period=1h&limit=25    sumOpenInterestValue, timestamp
-           fapi.binance.com/futures/data/takerlongshortRatio?symbol=BTCUSDT&period=1h&limit=24 buyVol, sellVol, timestamp
-           funding: the payload's `fr` of BTCUSDT
-  bybit    api.bybit.com/v5/market/tickers?category=linear&symbol=BTCUSDT             result.list[0].openInterestValue, fundingRate
-           api.bybit.com/v5/market/open-interest?category=linear&symbol=BTCUSDT&intervalTime=1h&limit=25
-                                                                                     result.list[].openInterest, timestamp
-  okx      www.okx.com/api/v5/public/open-interest?instType=SWAP&instId=BTC-USDT-SWAP    data[0].oiUsd
-           www.okx.com/api/v5/public/funding-rate?instId=BTC-USDT-SWAP                    data[0].fundingRate
-           www.okx.com/api/v5/rubik/stat/contracts/open-interest-volume?ccy=BTC&period=1H data[i] = [ts, oi USD, volume USD]
-           www.okx.com/api/v5/rubik/stat/taker-volume?ccy=BTC&instType=CONTRACTS&period=1H data[i] = [ts, sellVol, buyVol]
-  liq      /var/lib/crypto-auto/deriv.json where it stands (map §10); else OKX alone:
-           www.okx.com/api/v5/public/liquidation-orders?instType=SWAP&uly=BTC-USDT&state=filled&limit=100, paged back
-           with `after` to the freeze − 24 h: details[].posSide, sz (contracts of 0.01 BTC), bkPx
-  ```
-
-  **Per venue that answered:** its open interest in USD now and 24 hours before the freeze, its funding and its
-  takers' buy and sell volume over those 24 hours. **The block:** the open interest is the venues' sum; its change
-  the sum now over the sum then; the funding the open-interest-weighted average; the buy share Σ buy over Σ (buy +
-  sell); the class — `новых шортов` where the open interest grew and the buy share is below 50 %, `новых лонгов`
-  where it grew and the buy share is above, `закрытия лонгов` where it fell with BTC's 24-hour change at or below
-  zero, `закрытия шортов` where it fell with BTC rising; the liquidations long and short in USD. A row stamped after
-  the freeze is dropped: the read is the market of the freeze.
 - **F — the record, the state and the report** (below).
 
 **A run short of capacity loses its tail, never its head** (§5 step 5): stop where you must, name the step
 you stopped in, and return the report. A report naming where it stopped is a complete product; no report
 is the one failure the trader cannot repair (§15). **You launch no subagent** — every read and search of
-the hunt is yours, in your own turn — **and your final message is the HUNT REPORT and nothing else:** a
+your part is yours, in your own turn — **and your final message is the HUNT REPORT and nothing else:** a
 subagent's last message is all the trader receives, so you end only when the report is written, never on a
 status.
 
@@ -1969,7 +1982,7 @@ candidate at its book trigger (step 4).
 
 **The hunt runs in a FIXED ORDER, and a run short of capacity loses its tail, never its
 head.** A step starts only when the step before it is complete — every read in it answered, or
-refused and named — and the hunt record records each step and the one the run stopped in:
+refused and named — and each hunter's record records each step of its part and the one it stopped in:
 
 1. **the exchange's own publications** (§6a) — the announcement stream's record and the listing state,
    two reads that name a listing, a delisting or a new contract for every coin at once;
@@ -1993,105 +2006,30 @@ refused and named — and the hunt record records each step and the one the run 
 **The order is the owner's: his own coins first, the rest of the market after them** — his decision of
 19.10.2026, because an event missed on a coin of his list is a loss on a coin he trades, and one missed
 outside it is a trade he was not going to take. Steps 1 to 3 are a few reads for the whole universe and
-run first for that reason alone; from step 4 on, nothing outside the list is read until every list coin's
-search, lanes and coverage are done. **§6a's «(§5 step 4)» — the cliff a book hit dates — names step 7 of
+run first for that reason alone; from step 4 on, nothing outside the list is read before the LIST hunter has
+returned. **§6a's «(§5 step 4)» — the cliff a book hit dates — names step 7 of
 this order:** §6 and §6a keep their bytes until their next rule edit, because a byte moved there re-opens
-every lane (`sec6_md5`). **«Поиск не завершён.» keeps its meaning** (§2) — a run may stop before the tail,
-never before the head. **A run sees what was published before its freeze and nothing after it:**
+every lane (`sec6_md5`). **A run sees what was published before its freeze and nothing after it:**
 an announcement published later reaches the NEXT run, as a mover whose cause that run must search
 for (item 98), and no source this file names can move it earlier.
 
-### The positioning read — where the large players are, on the exchange's own statistics
-
-**The question is the owner's, of 09.10.2026: where are the large players entering, and in which
-coins.** Binance publishes for every USDⓈ-M perpetual, in four-hour rows over the last thirty days, the
-long-to-short ratio of the positions its top traders hold — the accounts in the top 20 % by margin
-balance — the long-to-short ratio of all its accounts, and the open interest; and every funding
-settlement. **They are the exchange's own publications of what its accounts hold** — `primary` on §6's
-terms — and they are read because nothing else in this system says who stands on which side. They are not
-a direction (§4): what a class may do to a trade is the trader's, and it may only take away.
-
-```
-reads     per coin, its perpetual's symbol <S>, each curl -sS -L -m 20, keyless, from fapi.binance.com:
-            oi       /futures/data/openInterestHist?symbol=<S>&period=4h&limit=180
-            large    /futures/data/topLongShortPositionRatio?symbol=<S>&period=4h&limit=180
-            crowd    /futures/data/globalLongShortAccountRatio?symbol=<S>&period=4h&limit=180
-            funding  /fapi/v1/fundingRate?symbol=<S>&startTime=<ms, 30 days before the freeze>&limit=1000
-            taker    /futures/data/takerlongshortRatio?symbol=<S>&period=4h&limit=180
-fields    oi: timestamp, sumOpenInterest — the open interest in coins; large and crowd: timestamp,
-          longShortRatio; funding: fundingTime, fundingRate. Every value arrives as a string: cast and
-          finite, and above zero but for fundingRate, or the row is dropped
-shape     a document whose rows lack those keys has CHANGED SHAPE: the read is refused for the run and
-          named, never recorded as coins classed none (map inv. 22)
-series    each sorted by its time field, oldest first, a row stamped after the freeze dropped — the read is
-          the market of the freeze, as every read of the run is. A coin is `unread` where oi, large or crowd holds
-          fewer than 84 rows — fourteen days — or its fundings reach back fewer than fourteen days
-k         42 rows, seven days of four-hour rows
-change    at every row t ≥ k:   dL(t) = ln(large[t] / large[t−k])
-                                dC(t) = ln(crowd[t] / crowd[t−k])
-                                dQ(t) = ln(oi[t] / oi[t−k])
-now       the newest row
-day       d1L = ln(large[now] / large[now−6]), the 24 hours before the freeze; `oi24` the flow's (below)
-null      the coin's own values of each change at every t from k to now, now included; the coin's own
-          crowd at every row; the coin's own fundingRate at every settlement read
-q25 q50 q75   the values at rank ⌈0.25 m⌉, ⌈0.50 m⌉ and ⌈0.75 m⌉ of a null's m sorted values
-```
-
-```
-large long    dL(now) ≥ q75(dL), dL(now) > 0, d1L > 0   and   dC(now) ≤ q50(dC)   and   dQ(now) > 0, oi24 > 0
-large short   dL(now) ≤ q25(dL), dL(now) < 0, d1L < 0   and   dC(now) ≥ q50(dC)   and   dQ(now) > 0, oi24 > 0
-crowd long    crowd(now) ≥ q75(crowd)   and   the newest fundingRate ≥ q75(fundingRate)
-crowd short   crowd(now) ≤ q25(crowd)   and   the newest fundingRate ≤ q25(fundingRate)
-```
-
-**In the owner's words: the large players are building a side** where their own long-to-short ratio moved
-that way this week further than in three weeks of four of the coin's own month and still moves so today,
-while the crowd's did not follow and new positions were opened this week and today; **the crowd is crowded
-into a side** where the crowd's ratio and the funding it pays both stand in the outer quarter of the coin's
-own month. A coin carries at most one large
-class and at most one crowd class — or none — and `unread` where a read refused or a series fell short.
-
-**The flow, per coin — the owner's decision of 18.11.2026, §8's third condition.** From the same rows: `oi24` =
-`oi(now) / oi(now − 6) − 1` in per cent, six four-hour rows being the 24 hours before the freeze, and the taker buy
-share = Σ `buyVol` / Σ (`buyVol` + `sellVol`) over the newest six rows of `taker` (fields `timestamp`, `buyVol`,
-`sellVol`, cast and finite, a row stamped after the freeze dropped). A coin with fewer than seven `oi` rows or six
-`taker` rows is `unread` for the flow and keeps its classes. The flow is reported on `FLOW` and is no class: it
-carries no band of its own, and the trader alone reads it, against §8.
-
-**No numeral here is a threshold on the answer** (map inv. 49): every band is the coin's own month, computed
-in this run from these reads, a zero is a sign and no band, and the quartile is the cut §4 already measures
-a verdict's range with. **What a class is WORTH is measured on the exchange's own archive of the same
-series** — `data.binance.vision` keeps, per perpetual and per day, a `metrics` file of five-minute rows
-carrying the open interest and both ratios, back to 2020 for BTC — and until that reading exists no class
-claims an edge (map §10, inv. 32).
-
-**One script computes every coin**, written by you for this run and run once; its text goes verbatim into
-the hunt record beside its output — per coin the four requests, each landing host and status, the row
-counts, `dL`, `dC` and `dQ` now with their quartiles, `d1L`, the crowd and the funding now with theirs, and the
-classes. **The first read under this revision is the read's measurement on this machine:** its landing host,
-status and bytes, and the keys of each document's first row, go to the record, and a host is not assumed to
-answer until a read of it has (§6a). **A refusal by the host — 403, 418, 429, 451 or a challenge — ends
-that endpoint's reads for the run:** it is recorded once with its status, no further coin is asked of it,
-and every coin it would have served is `unread` — never retried in a loop and never routed around (§6). A
-symbol the endpoint does not carry leaves that coin `unread` and the others unaffected.
-
-**The owner's vector on UNI** — large holders accumulating (§11) — is worked here, on the exchange's own
-statistics, which are a report of the exchange: say what UNI's large players and crowd did this week and
-name the host, and keep the vector open while the claim is about on-chain holders the exchange does not see.
+**The owner's vector on UNI** — large holders accumulating (§11) — is the LIST hunter's, answered from the press's
+positioning classes, which the trader reads: report it open with the host you read, and keep it open while the claim
+is about on-chain holders the exchange does not see.
 
 ### The hunt record and the state
 
-**The hunt record is `analyst/log/<stem>.hunt.md`**, written once before you return and never reopened
-(§12) — where §6, §6a or an item says «the appendix», this record is meant. It carries, at minimum, the positioning read
-above, one line per item of the sixteen with its verdict — «н/п» and the reason where one does not apply — and:
+**Your hunt record is `analyst/log/<stem>.hunt.md`, the LIST hunter's, or `analyst/log/<stem>.book.hunt.md`, the
+BOOK hunter's**, written once before you return and never reopened (§12) — where §6, §6a or an item says «the
+appendix», this record is meant. It carries, for your part and at minimum, one line per item of the sixteen with its
+verdict — «н/п» and the reason where one does not apply — and:
 
 - the source class that answered per catalyst item and per horizon entry read: primary /
   archive / reported / none, and per item: the host, what it answered, the field taken from it
 - every lane NOT read this run, with its previous read date and its stored sec6_md5
 - every §6a channel that landed on another host or whose page stopped short of its previous read
-- the ETF read (§16): the record's command and what it printed, or why it did not stand and then the
-  queries and the hits read; per asset the figures and their trading days, its provider, the host and the
-  publication time — or none
+- the ETF read (§16 D): the prompt's record line, and where a search stood in, the queries and the hits read; per
+  asset the figures and their trading days, the provider, the host and the publication time
 - the macro, earnings and world searches (§16): each query, the hits taken with host and publication time
 - every discovery search (§6), per coin, per book lane and per systemic lane: query, moment,
   and each hit taken with host, date, one line and class
@@ -2102,24 +2040,22 @@ above, one line per item of the sixteen with its verdict — «н/п» and the r
   request, landing host, symbol count and ts; every record line naming a symbol of c or x — title,
   publishDate, the minute its body gives or that it gives none, its class and where it went; and
   every listing or delivery date of such a symbol inside the window
-- the hunt in §5 step 5's order: each step, completed or not, and the step the run stopped in
+- your part in §5 step 5's order: each step, completed or not, and the step you stopped in
 - the sec6_md5 this run computed, with §6a's command verbatim
 - the three largest movers of x passing §3B's filters and the three list coins furthest from the
   median of c, and for each the event the hunt held or the search run after it (§7 item 98)
 - every event found beyond the holding window, as written to the horizon store
-- the positioning read (§16): per coin the four requests, landing host and status, the row counts, the
-  statistics now with their quartiles, and the classes — and the script that computed them, verbatim
 - the book rows' lookups (§16): per row its filter-3 lookup and its unlock read or search, in slot order
 - the hunt's sixteen items of §7, one line each with its verdict
 - the STRONG sweep (§16): per coin the query, its moment and every hit taken with host, date and class
-- the flow (§16): per coin `oi24` and the taker share, with the rows each rests on
-- the derivatives read of BTC (§16 step E): per venue each request, its landing host and status and the fields
-  taken; the liquidation source and its count of orders
 - every venue fact: the record or hit, its host, its publication time and what it says
 
 **You write `analyst/state.json` — `horizon` and `sweeps` and nothing else** — reading it from disk first, as the trader
-left it, and writing it whole before you return (§11). You open no earlier log and no earlier hunt record, you commit and
-push nothing, and you never write `catalysts.json` or `analyst/owner.json` (§13). **`sweeps` is yours:**
+or the LIST hunter left it, through `press.py state <stem>` and by command for a field that view omits, never opened
+whole; and writing it whole before you return by a script that loads it, sets your fields and replaces the file
+through a temporary file beside it (map inv. 72), never retyped (§11). You open no earlier log and no hunt record but
+your own, you commit and push nothing, and you never write `catalysts.json` or `analyst/owner.json` (§13). **`sweeps`
+is yours:**
 
 ```json
 "sweeps":{ "horizon":{ "<lane>":{ "d","sec6_md5","host","n","from","ts" } },
@@ -2150,9 +2086,9 @@ and its count of dated hits `n` — for the audit, exempting nothing: every run 
 ### The HUNT REPORT — your final message, in this form and no other
 
 ```
-HUNT REPORT <stem> | freeze <ISO> | sec6_md5 <digest> | model <the model you ran on>
-STEPS       A1 … A9 <done | stopped: reason> · S <done | stopped> · B <done | stopped> · C <done | stopped> · D <done | stopped> · E <done | stopped> · items printed 16
-STATE       horizon <n> (added <n>, re-read <n>) · sweeps written · record analyst/log/<stem>.hunt.md
+HUNT REPORT <stem> <LIST|BOOK> | freeze <ISO> | sec6_md5 <digest> | model <the model you ran on>
+STEPS       each step of your part — A1 … A9, S, C, D — <done | stopped: reason | record stands> · items printed 16
+STATE       horizon <n> (added <n>, re-read <n>) · sweeps written · record <your hunt record>
 ITEMS       one line per event dated inside the holding window or in the last 24 hours:
             <id> | <SYM or —> | <A|S|B|C> | <primary|archive|reported|none> | <YYYY-MM-DD[ HH:MM UTC]> |
             <the event in one English sentence a non-specialist reads> | names <ЛОНГ|ШОРТ|—> |
@@ -2165,27 +2101,21 @@ VENUE       <what Binance itself announced or what is reported of its withdrawal
             <primary|reported> | src <host> | published <ISO> — or none
 MOVERS      <SYM> <±x.x%> | <item id | search: query → n dated hits | lanes: n records read>
 VECTORS     <id> | <confirmed | refuted | open> | <host>
-FLOW        <SYM> oi24 <±x.x%> buy <xx%> · … — every coin of B, or <SYM> unread
-DERIV       oi $<bn> (binance <bn|—> · bybit <bn|—> · okx <bn|—>) | oi24 <±x.x%> | buy <xx%> | funding <±x.xxxx%> |
-            class <новых шортов|новых лонгов|закрытия лонгов|закрытия шортов|—> | liq long $<m> short $<m> |
-            liq <collector|okx|none> | at <ISO of the newest row> — or: none | <why>
-POSITIONING read <n> · unread <n>: <SYM …> · large long: <SYM …> · large short: <SYM …> ·
-            crowd long: <SYM …> · crowd short: <SYM …> — every coin read and in no class is none
-BOOK        <long|short> | <SYM> | <project> | filter 3 <pass | refused: the lookup> | unlock <status> | large <class>
+BOOK        <long|short> | <SYM> | <project> | filter 3 <pass | refused: the lookup> | unlock <status>
 ETF         <YYYY-MM-DD trading days, newest first, comma-separated> | BTC <±m per day, in that order, comma-separated> |
             ETH <…> | SOL <…|—> | XRP <…|—> | BNB <…|—> | provider <name> |
             src <host> | published <ISO> — USD millions, the record's or as the publication states them;
-            or: none | record <why it did not stand> | q1 «…» | q2 «…»
+            or: record stands | none | record <why it did not stand> | q1 «…» | q2 «…»
 WORLD       <one English sentence a non-specialist reads> | src <host> | published <ISO> — at most two lines; or none
-COVERAGE    list <n> · outside <m> · events ≤7d <k>
+COVERAGE    list <n> · outside <m> · events ≤7d <k> — your part's counts, `—` for the other's
 INCOMPLETE  <yes: the lane, coin or search short | no>
 CHECKS      15 <ok | fail: … | н/п: …> · 22 … · … · 105 … · 125 …
 PROPOSALS   <catalysts.json proposals | none>
 ```
 
-Every line is present, and an empty one reads `none`. **The report carries no verdict word, no price of a
-trade, no grade and no opinion:** `names` is the side the event's own content names, or `—`, and what that
-is worth is the trader's.
+Every line is present: an empty one reads `none`, and one only the other part fills reads `—`. **The report
+carries no verdict word, no price of a trade, no grade and no opinion:** `names` is the side the event's own content
+names, or `—`, and what that is worth is the trader's.
 
 ---
 
