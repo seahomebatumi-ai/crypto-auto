@@ -1,16 +1,14 @@
 # ANALYST INSTRUCTIONS — Crypto Market Analysis Engine
 
-**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-11-27-b.**
+**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-11-30-a.**
 
 **Authority.** Authoritative in GitHub and read there alone, written by the Architect and uploaded whole by the Boss;
 the analyst never edits it (`EXECUTOR-INSTRUCTIONS.md` §7 item 14). A rule not here is not in force, a rule here is
 repeated nowhere else, and where it and the contract touch the contract wins. English; Russian labels («…») verbatim.
 
-**`2026-11-27-b` puts every number of a run in code before the trader starts and splits the hunt** — `vps/press.py`
-(§4a, map §10): the trader prints the press's brief, sizes with `press.py final`, checks with `press.py check` and
-reads its part and the brief in under 20 000 tokens, in at most fifteen turns; two hunters, the list's and then the
-book's, share the hunt (§16); `ПОЗИЦИИ` names the press's coins and the tracked whales (§2). **§6 and §6a do not move,
-so `sec6_md5` is unchanged.**
+**`2026-11-30-a` prints every line of the tracked whales** — the owner's decision of 30.11.2026 (§2) — on
+`2026-11-27-b`: every number of a run is `vps/press.py`'s (§4a), the trader reads under 20 000 tokens in at most
+fifteen turns, and two hunters share the hunt (§16). **§6 and §6a do not move, `sec6_md5` stays.**
 
 **Who reads what:** the trader §15, then its one command (§15); each hunter §16 and what it names; the sheriff §17
 alone; §4a is the press's, read by code and the Architect and by no model.
@@ -133,8 +131,8 @@ BTC **$XX XXX** · **±X.X%** за сутки
 ━━━━━━━━━━━━━━━━━━━━━━━━
 # 👥 ПОЗИЦИИ НА BINANCE
 [строки пресса]
-[киты по BTC и монетам карточек:] 🐋 Киты Hyperliquid — фон, на сделки не влияет:
-[их строки пресса]
+[киты:] 🐋 Киты Hyperliquid — уровни карточек не двигают:
+[все их строки пресса]
 ⁣
 # 📅 СОБЫТИЯ — 7 ДНЕЙ
 **🔥 дн ДД.ММ · ЧЧ:ММ Тбилиси · через N ч**
@@ -258,10 +256,11 @@ and gate nothing.
 and fact line, or its one line where no venue answered, its liquidations by venue and stamp check going to the
 appendix; BTC's two classes, the crowd's breadth over the list's coins without BTC with each side's coins in brackets,
 and every coin a side the large players build, by turnover, unless the positioning read was refused whole. **The
-tracked whales close `ПОЗИЦИИ`:** the brief's `КИТЫ` lines on BTC and on the coins with a card, as they read, an entry
-of four or more digits grouped (Numbers), under «🐋 Киты Hyperliquid — фон, на сделки не влияет:» — the copy-trading
-test's picks, context that moves nothing; with no such line the label does not print, and with neither block the
-section drops.
+tracked whales close `ПОЗИЦИИ` — the owner's decision of 30.11.2026:** every `КИТЫ` line of the brief as it reads, its
+`unread:` line going to the appendix, an entry of four or more digits grouped (Numbers), under «🐋 Киты Hyperliquid —
+уровни карточек не двигают:» — the copy-trading test's picks, WHALE #1 and WHALE #2 until a third meets the same rule,
+context moving no level. No line is dropped, merged or reworded, and nothing about them changes without the owner's
+decision; with no line the label does not print, with neither block the section drops.
 
 **`# СОБЫТИЯ — 7 ДНЕЙ`.** An item prints only where it names BTC or a list coin, acts on the whole market — a print, a
 proceeding, a venue's rule, a central bank, a mega-cap report — or names a coin that carries a card. **The window is
