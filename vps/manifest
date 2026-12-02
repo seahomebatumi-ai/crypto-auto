@@ -11,3 +11,4 @@ crypto-score.timer
 crypto-score-forming.timer
 crypto-radar.timer
 crypto-liq.service
+crypto-whales.service

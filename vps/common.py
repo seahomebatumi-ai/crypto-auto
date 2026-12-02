@@ -22,12 +22,16 @@ SPOOL_DIR = "/var/spool/crypto-auto"
 OUTBOX_DIR = SPOOL_DIR + "/outbox"
 REQUESTS_DIR = SPOOL_DIR + "/requests"
 STOP_DIR = SPOOL_DIR + "/stop"            # TZ-60 §12.5: the owner's stop requests
+COPY_DIR = SPOOL_DIR + "/copy"            # TZ-90: the copy bot's spool, written by the paper test, read by the feed
+COPY_OUTBOX = COPY_DIR + "/outbox"        # TZ-90: the paper test's notices, delivered by the copy bot
+COPY_VIEW = COPY_DIR + "/view.json"       # TZ-90: the paper test's picks and open episodes
 RUNS_ENABLED = STATE_DIR + "/runs-enabled"
 RUN_ACTIVE = "/run/crypto-run"            # crypto-run.service's RuntimeDirectory
 STOP_ACTIVE = "/run/crypto-stop"          # crypto-stop.service's RuntimeDirectory
 RUN_UNIT = "crypto-run.service"
 CREDENTIALS_ROOT = "/etc/crypto-auto/credentials"
 OWNER_BINDING = CREDENTIALS_ROOT + "/owner-chat-id"
+COPY_OWNER_BINDING = CREDENTIALS_ROOT + "/copy-owner-chat-id"   # TZ-90: the copy bot's binding, beside the first
 DEPLOY_CLONE = "/srv/crypto-auto"
 # The run's own user and its own clone (TZ-55 B1): crypto-run.service runs as cryptorun.
 RUN_HOME = "/var/lib/cryptorun"

@@ -94,6 +94,8 @@ provision_dirs() {
     dir_as 2770 cryptoauto cryptoauto /var/spool/crypto-auto/outbox
     dir_as 2770 cryptoauto cryptoauto /var/spool/crypto-auto/requests
     dir_as 2770 cryptoauto cryptoauto /var/spool/crypto-auto/stop
+    dir_as 2770 cryptoauto cryptoauto /var/spool/crypto-auto/copy
+    dir_as 2770 cryptoauto cryptoauto /var/spool/crypto-auto/copy/outbox
     dir_as 0750 cryptoauto cryptoauto /var/lib/crypto-auto
     dir_as 0755 root root "$LIBEXEC"
     dir_as 0750 cryptorun cryptorun "$RUN_HOME"
