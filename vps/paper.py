@@ -7,10 +7,11 @@ weeks cannot make it readable, at the thirtieth booked pick episode, by week 26 
 
     paper.py [--state-dir <dir>] [--tree <dir>]      the service
     paper.py --probe                                  one read of every interface; counts only
+    paper.py --restore-plan                           TZ-90's restore on the state as it stands; counts only
 
 Python 3.12's standard library only. Holds no credential but the deploy key its unit
-passes to git, and prints no value. Alerts the owner through the outbox for the
-selected accounts only, and requests no run. Its records are written under
+passes to git, and prints no value. Writes the owner's notices to the copy bot's outbox and its picks'
+view for the whale feed (TZ-90), alerts nobody and requests no run. Its records are written under
 analyst/paper/ of its own clone and pushed to main (contract v30 section 8); a record
 is written once and never reopened.
 """
@@ -35,7 +36,7 @@ import urllib.request
 import zipfile
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
-from itertools import combinations
+from itertools import combinations, groupby
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import announce  # noqa: E402
@@ -65,7 +66,6 @@ DECIDING_S = (1800, 7200)
 SIGMA_DAYS = 30
 EPISODES_MIN = 30
 NULL_MIN = 10
-ALERT_MAX_AGE_S = 600
 RESCAN_FIRST_DAYS = 14        # TZ-75 B: the rule re-applied two weeks after follow_from,
 RESCAN_EVERY_DAYS = 28        # then every four weeks while picks are short of TOP_K
 RESCAN_MIN_LEFT_DAYS = 28     # and only while at least four weeks of the window remain
@@ -86,6 +86,9 @@ DAY_SETTLE_S = 600            # a day is written once every account was polled t
 ABSENT_AFTER_DAYS = 7         # a 404 for a file dated further back is an absence, nearer is unpublished (TZ-76)
 WORK_EVERY_S = 3600           # booking, funding and the verdict are attempted hourly; a failed rescan resumes as often
 RESCAN_WEIGHT_PER_MIN = 300   # a rescan's share of WEIGHT_PER_MIN; the service holds the rest while one runs
+RESTORE_FILLS_MAX = 9000      # TZ-90: the info API serves an account's latest 10 000 fills (documented); an account
+                              # the recorder counted more copyable fills for cannot be replayed whole, and is not read
+PLAN_WEIGHT_PER_MIN = 200     # TZ-90: --restore-plan beside the running service stays under 900 a minute
 PUBLISH_EVERY_S = 300
 REBOOK_PREFIX = "/daily/klines/"   # TZ-77 (0): an archive file named in a book line written before the API fallback
 ORDERS_COMPLETE = 2000        # TZ-77 (2): historicalOrders answers its latest 2 000 rows; fewer is the whole record
@@ -101,31 +104,7 @@ RECORD_DIR = "analyst/paper"
 DEPLOYED_TREE = os.path.join(common.STATE_DIR, "deployed-vps-tree")
 REPO = os.path.dirname(common.VPS_DIR)
 
-# --- TZ-64 section 12.5.2 as TZ-75 A1 and TZ-78 restyle it, character for character: a pick's own trade is a
-# signal, first word (SIGNAL), the whale's number beside the whale; every other message stays a paper-test notice.
-P_SIGNAL = "**(SIGNAL)** {hhmm} \u0422\u0431\u0438\u043b\u0438\u0441\u0438 \u00b7 \U0001f40b{num} {addr} "
-P_NEW = "**(NEW SIGNAL)** {hhmm} \u0422\u0431\u0438\u043b\u0438\u0441\u0438 \u00b7 \U0001f40b{num} {addr} "
-P_OPEN_LINE = "\u043e\u0442\u043a\u0440\u044b\u043b {side} {dot} {symbol}"
-P_ENTRY = "\u0412\u0445\u043e\u0434 \u043a\u0438\u0442\u0430: `{px}` \u00b7 \u043f\u043b\u0435\u0447\u043e {lev}{pos}"
-P_POS = " \u00b7 \u043f\u043e\u0437\u0438\u0446\u0438\u044f {value} = {share}% \u0441\u0447\u0451\u0442\u0430 \u043a\u0438\u0442\u0430"
-P_EXITS = "\u0421\u0442\u043e\u043f \u043a\u0438\u0442\u0430: {sl} \u00b7 \u0442\u0435\u0439\u043a \u043a\u0438\u0442\u0430: {tp}"
-P_EXITS_NONE = "\u0421\u0442\u043e\u043f \u0438 \u0442\u0435\u0439\u043a \u043a\u0438\u0442\u0430: \u043d/\u0434"
-P_EXIT = "`{px}` ({pct}%)"
-P_MORE = " \u0438 \u0435\u0449\u0451 {n}"
-P_NO = "\u043d\u0435\u0442"
-P_GUARD = "\u0421\u0442\u043e\u043f \u043a\u043e\u043f\u0438\u0438: `{stop}` (\u2212{dist}%)"
-P_GUARD_NONE = "\u0421\u0442\u043e\u043f \u043a\u043e\u043f\u0438\u0438: \u043d\u0435 \u0440\u0430\u0441\u0441\u0447\u0438\u0442\u0430\u043d \u2014 \u043d\u0435\u0442 \u0434\u043d\u0435\u0432\u043d\u044b\u0445 \u0441\u0432\u0435\u0447\u0435\u0439 Binance"
-P_CLOSE = "{mark} \u0417\u0430\u043a\u0440\u044b\u043b {side} {symbol} \u043f\u043e {px} \u00b7 \u0432 \u043f\u043e\u0437\u0438\u0446\u0438\u0438 \U0001f55a {held}."
-MLN, THS = "\u043c\u043b\u043d", "\u0442\u044b\u0441."
-P_COPY = ("\u041a\u043e\u043f\u0438\u044f: \u043e\u0431\u044a\u0451\u043c `{size}` USDT \u00b7 \u043c\u0430\u0440\u0436\u0430 `{margin}` \u043f\u0440\u0438 {lev}x \u00b7 \u0434\u043e \u0441\u0442\u043e\u043f\u0430 \u2212{risk} USDT ({pct}% \u043e\u0442 {capital})"
-          " \u00b7 {side}: {n}-\u044f \u0438\u0437 {cap}")
-P_SKIP_SIDE = "\u041a\u043e\u043f\u0438\u044f: \u043f\u0440\u043e\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u2014 \u0432 {side} \u0443\u0436\u0435 {n} \u0438\u0437 {cap}, \u044d\u0442\u043e {pct}% \u0434\u0435\u043f\u043e\u0437\u0438\u0442\u0430"
-P_SKIP_BOOK = "\u041a\u043e\u043f\u0438\u044f: \u043f\u0440\u043e\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u2014 \u043e\u0442\u043a\u0440\u044b\u0442\u043e \u0443\u0436\u0435 {n} \u0438\u0437 {cap}, \u044d\u0442\u043e {pct}% \u0434\u0435\u043f\u043e\u0437\u0438\u0442\u0430"
 COPY_LEV = 3   # TZ-78: the owner's lowest leverage, his statement of 06.11.2026; a copy's loss does not depend on it
-P_LEV = "{lev}x (\u0432\u0435\u0441\u044c \u0441\u0447\u0451\u0442 {acct}x)"
-P_LEV_NONE = "\u043d/\u0434"
-SIDE_DOT = {1: "\U0001f7e2", -1: "\U0001f534"}
-MARK_GAIN, MARK_LOSS = "\u274e", "\u274c"
 N_START = ("\u0411\u0443\u043c\u0430\u0436\u043d\u044b\u0439 \u0442\u0435\u0441\u0442 \u043a\u043e\u043f\u0438\u0440"
            "\u043e\u0432\u0430\u043d\u0438\u044f \u043d\u0430\u0447\u0430\u0442: \u043e\u0442\u043e\u0431\u0440\u0430"
            "\u043d\u043e \u0441\u0447\u0435\u0442\u043e\u0432 Hyperliquid \u2014 {k}, \u043e\u043a\u043d\u043e 13 "
@@ -150,8 +129,6 @@ N_RESCAN_NONE = "\u0411\u0443\u043c\u0430\u0436\u043d\u044b\u0439 \u0442\u0435\u
 N_RUN_ON = "\u0411\u0443\u043c\u0430\u0436\u043d\u044b\u0439 \u0442\u0435\u0441\u0442 \u043a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u044f: \u0441\u0434\u0435\u043b\u043e\u043a \u043a\u0438\u0442\u043e\u0432 \u0437\u0430 13 \u043d\u0435\u0434\u0435\u043b\u044c \u2014 {n} \u0438\u0437 30 \u043d\u0443\u0436\u043d\u044b\u0445, \u043e\u043a\u043d\u043e \u043f\u0440\u043e\u0434\u043b\u0435\u043d\u043e \u0434\u043e 30-\u0439, \u043d\u043e \u043d\u0435 \u0434\u043e\u043b\u044c\u0448\u0435 {date}."
 N_END_SET = "\u0411\u0443\u043c\u0430\u0436\u043d\u044b\u0439 \u0442\u0435\u0441\u0442 \u043a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u044f: \u0443\u0447\u0442\u0451\u043d\u043d\u044b\u0445 \u0441\u0434\u0435\u043b\u043e\u043a \u043a\u0438\u0442\u043e\u0432 \u2014 {n} \u0438\u0437 30 \u043d\u0443\u0436\u043d\u044b\u0445, \u043e\u043a\u043d\u043e \u0437\u0430\u043a\u0440\u043e\u0435\u0442\u0441\u044f {date}."
 N_CLOSED_RUN_ON = "\u0411\u0443\u043c\u0430\u0436\u043d\u044b\u0439 \u0442\u0435\u0441\u0442 \u043a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u044f: \u043e\u043a\u043d\u043e \u0437\u0430\u043a\u0440\u044b\u0442\u043e {date}, \u043e\u043f\u043e\u0432\u0435\u0449\u0435\u043d\u0438\u044f \u043e\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u044b. \u0418\u0442\u043e\u0433 \u2014 \u043f\u043e\u0441\u043b\u0435 \u043f\u0443\u0431\u043b\u0438\u043a\u0430\u0446\u0438\u0438 \u0434\u0430\u043d\u043d\u044b\u0445 Binance."
-MINUTES = "\u043c\u0438\u043d"
-HOURS = "\u0447"
 
 
 class Transport(Exception):
@@ -300,33 +277,72 @@ def info(body, limiter):
     return doc
 
 
-def iter_fills(addr, start_ms, limiter, end_ms=None):
+def position_after(fill):
+    """The position a fill leaves: its startPosition plus a buy's size, or less a sell's."""
+    start, size = Decimal(fill["startPosition"]), Decimal(fill["sz"])
+    return start + size if fill["side"] == "B" else start - size
+
+
+def in_position_order(fills, before=None):
+    """TZ-90: the fills of one coin in one millisecond in the order the position moved through them, each fill's
+    startPosition the position the one before it left. One order sweeping the book fills at one instant and the API
+    lists those fills by trade id, which is not that order: a sweep through zero read by trade id loses its episode.
+    The chain starts at the position before the group where it is known and one fill starts there, else at the one
+    fill no other fill leads to; a set that does not chain into one line keeps its sells by falling startPosition and
+    its buys by rising."""
+    fills = list(fills)
+    starts = [Decimal(f["startPosition"]) for f in fills]
+    afters = [position_after(f) for f in fills]
+    heads = [i for i in range(len(fills)) if before is not None and starts[i] == before]
+    if len(heads) != 1:
+        heads = [i for i in range(len(fills)) if starts[i] not in afters]
+    if len(heads) == 1:
+        order, left = [heads[0]], set(range(len(fills))) - {heads[0]}
+        while left:
+            nxt = [i for i in left if starts[i] == afters[order[-1]]]
+            if len(nxt) != 1:
+                break
+            order.append(nxt[0])
+            left.discard(nxt[0])
+        if not left:
+            return [fills[i] for i in order]
+    return sorted(fills, key=lambda f: (f["side"], -Decimal(f["startPosition"]) if f["side"] == "A"
+                                        else Decimal(f["startPosition"])))
+
+
+def iter_fills(addr, start_ms, limiter, end_ms=None, position_order=True):
     """Every fill of addr from start_ms (inclusive; to end_ms inclusive when given) the API returns,
     ascending, each tid once, holding only FILL_KEYS and one page at a time: an account with a
-    hundred thousand fills never sits in memory whole. Pages of FILLS_PAGE continue from the last
-    page's last time, which the API repeats; a full page inside one millisecond cannot advance and
-    raises."""
-    t, tids_at_t = start_ms, set()
+    hundred thousand fills never sits in memory whole. One coin's fills of one millisecond come in
+    position order (TZ-90), the selection's reading -- the rule as T0 applied it -- in trade-id order.
+    A full page's last millisecond is held back and read whole from the next page, which starts at it;
+    a full page inside one millisecond cannot advance and raises."""
+    t, tids_at_t, asked, held = start_ms, set(), start_ms, {}
     while True:
-        asked = t
-        body = {"type": "userFillsByTime", "user": addr, "startTime": t}
+        body = {"type": "userFillsByTime", "user": addr, "startTime": asked}
         if end_ms is not None:
             body["endTime"] = end_ms
         page = info(body, limiter)
         if not isinstance(page, list):
             raise ValueError("fills: not a list")
-        for f in sorted(page, key=lambda f: (int(f["time"]), int(f["tid"]))):
-            ft = int(f["time"])
-            if ft < t or (ft == t and f["tid"] in tids_at_t):
-                continue
-            if ft > t:
-                t, tids_at_t = ft, set()
-            tids_at_t.add(f["tid"])
-            yield {k: f.get(k) if k == "oid" else f[k] for k in FILL_KEYS}   # an answer naming no order: oid None
-        if len(page) < FILLS_PAGE:
-            return
-        if t == asked:
+        full = len(page) >= FILLS_PAGE
+        last = max((int(f["time"]) for f in page), default=asked)
+        if full and last == asked:
             raise ValueError("fills: a full page inside one millisecond")
+        rows = [f for f in page if (int(f["time"]) > t or (int(f["time"]) == t and f["tid"] not in tids_at_t))
+                and not (full and int(f["time"]) == last)]
+        rows.sort(key=lambda f: (int(f["time"]), f["coin"], int(f["tid"])))
+        for (_, coin), group in groupby(rows, key=lambda f: (int(f["time"]), f["coin"])):
+            for f in in_position_order(group, held.get(coin)) if position_order else group:
+                held[coin] = position_after(f)
+                ft = int(f["time"])
+                if ft > t:
+                    t, tids_at_t = ft, set()
+                tids_at_t.add(f["tid"])
+                yield {k: f.get(k) if k == "oid" else f[k] for k in FILL_KEYS}   # an answer naming no order: oid None
+        if not full:
+            return
+        asked = last
 
 
 def fills_since(addr, start_ms, limiter, end_ms=None):
@@ -1009,7 +1025,8 @@ def select(state_dir, rule, limiter, clock=now_ms, work="selection-work.jsonl", 
         if addr not in checked:
             start = t0 - WINDOW_DAYS * DAY_MS
             try:
-                found = retrying(lambda: copyability(iter_fills(addr, start, limiter, t0 - 1), symbol_set, start, t0),
+                found = retrying(lambda: copyability(iter_fills(addr, start, limiter, t0 - 1, position_order=False),
+                                                     symbol_set, start, t0),
                                  give_up=True)
                 checked[addr] = found if found is not None else {"unreadable": "transport", "copyable": False}
             except (KeyError, TypeError, ValueError, ArithmeticError):
@@ -1056,23 +1073,6 @@ def addr_short(addr):
     return addr[:6] + "\u2026" + addr[-4:]
 
 
-def side_word(side):
-    return "LONG" if side > 0 else "SHORT"
-
-
-def decimals(px):
-    return len(px.split(".", 1)[1]) if "." in px else 0
-
-
-def hhmm(ms):
-    return datetime.fromtimestamp(ms / 1000, tz=announce.TBILISI).strftime("%H:%M")
-
-
-def held_text(ms):
-    minutes = ms / 60000
-    return ("%d " % round(minutes) + MINUTES) if minutes < 60 else ("%.1f " % (minutes / 60) + HOURS)
-
-
 def sigma_for(inputs, sym, t_open):
     """sigma of the 31 daily closes of days D-32 ... D-2, D the opening day: every one is published
     by the time any episode of day D opens."""
@@ -1100,84 +1100,6 @@ def leverage_in(doc, coin):
     return (lev, ntl / value), pos, value
 
 
-def read_whale(addr, coin, limiter):
-    """TZ-78: the whale's own position in coin as his account answers at the signal -- its side, leverage as
-    leverage_in reads it, his average entry, the position's value and its share of his account -- and his
-    resting exits in it, each price as he placed it, in the order they would trigger: stops (Stop triggers on the
-    closing side) and targets (Take Profit triggers and reduce-only limits on the closing side), an order waiting
-    on a resting parent excluded; both None when his open orders cannot be read. None when the position cannot
-    be. Never raises."""
-    try:
-        lev, pos, account = leverage_in(info({"type": "clearinghouseState", "user": addr}, limiter), coin)
-        size, entry, value = float(pos["szi"]), float(pos["entryPx"]), float(pos["positionValue"])
-        if size == 0 or not (entry > 0 and math.isfinite(entry) and value >= 0 and math.isfinite(value)):
-            raise ValueError("position")
-        side = 1 if size > 0 else -1
-        out = {"side": side, "lev": lev, "entry": pos["entryPx"], "value": value, "share": value / account}
-    except READ_FAILED:
-        return None
-    try:
-        orders = info({"type": "frontendOpenOrders", "user": addr}, limiter)
-        waiting = {c["oid"] for o in orders for c in o.get("children") or ()}
-        stops, targets = [], []
-        for o in orders:
-            if o["coin"] != coin or o["side"] != ("A" if side > 0 else "B") or o["oid"] in waiting:
-                continue
-            px = o["triggerPx"] if o["isTrigger"] else o["limitPx"]
-            if not (float(px) > 0 and math.isfinite(float(px))):
-                continue
-            if o["isTrigger"] and o["orderType"].startswith("Stop"):
-                stops.append(px)
-            elif (o["orderType"].startswith("Take Profit") if o["isTrigger"]
-                  else o["reduceOnly"] and o["orderType"] == "Limit"):
-                targets.append(px)
-        out["stops"] = sorted(stops, key=lambda p: -side * float(p))
-        out["targets"] = sorted(targets, key=lambda p: side * float(p))
-    except READ_FAILED:
-        out["stops"] = out["targets"] = None
-    return out
-
-
-def lev_text(lev):
-    return P_LEV_NONE if lev is None else P_LEV.format(lev=lev[0], acct="%.1f" % lev[1])
-
-
-def money(usdt):
-    """A position's value in millions or thousands of USDT, one decimal."""
-    if usdt >= 1e6:
-        return "%.1f %s USDT" % (usdt / 1e6, MLN)
-    if usdt >= 1e3:
-        return "%.1f %s USDT" % (usdt / 1e3, THS)
-    return "%d USDT" % round(usdt)
-
-
-def grouped(n):
-    """A whole number with a space between thousands: 1 850."""
-    return "{:,}".format(int(round(n))).replace(",", " ")
-
-
-def price_text(px, nd):
-    """A computed price: the decimals of the price it derives from, and never fewer than five significant digits --
-    a fill's price string drops its trailing zeros."""
-    return "%.*f" % (max(nd, 4 - int(math.floor(math.log10(px)))), px)
-
-
-def share_text(share):
-    """A position's share of the account, in percent: one decimal, two below 0.1."""
-    pct = 100 * share
-    return "%.1f" % pct if pct >= 0.1 else "%.2f" % pct if pct >= 0.01 else "<0.01"
-
-
-def exit_text(prices, entry, side):
-    """The first of a side's resting exits to trigger, as the whale placed it, with its result from his entry, and
-    how many more; or none."""
-    if not prices:
-        return P_NO
-    pct = 100 * result(side, prices[0], entry)
-    text = P_EXIT.format(px=prices[0], pct=("\u2212" if pct < 0 else "+") + "%.1f" % abs(pct))
-    return text + (P_MORE.format(n=len(prices) - 1) if len(prices) > 1 else "")
-
-
 def ceilings(own):
     """TZ-80: how many trades at the owner's medium risk his side ceiling and his book ceiling each hold -- the
     copy line's and the book alert's alike (inv. 38)."""
@@ -1197,66 +1119,6 @@ def copy_size(own, dist):
     risk = risk_usdt(own["capital_usdt"], own["risk_pct"] / 100)
     lev = copy_lev(dist)
     return risk / dist, risk / dist / lev, lev, risk
-
-
-def copy_text(own, dist, side, sides):
-    """TZ-78: the copy line -- sized as the test sizes, the owner's capital at his medium risk to the copy's stop; or
-    a skip, where the open signals on its side or in all, this one counted, would pass his side or book ceiling,
-    each holding as many copies as its ceiling holds his medium risk."""
-    name, n_side, n_all = side_word(side), list(sides).count(side), len(sides)
-    cap_side, cap_all = ceilings(own)
-    if n_side > cap_side:
-        return P_SKIP_SIDE.format(side=name, n=n_side - 1, cap=cap_side, pct="%g" % own["side_max_pct"])
-    if n_all > cap_all:
-        return P_SKIP_BOOK.format(n=n_all - 1, cap=cap_all, pct="%g" % own["book_max_pct"])
-    size, margin, lev, risk = copy_size(own, dist)
-    return P_COPY.format(size="%d" % round(size), margin="%d" % round(margin), lev=lev,
-                         risk=grouped(risk), pct="%g" % own["risk_pct"], capital=grouped(own["capital_usdt"]),
-                         side=name, n=n_side, cap=cap_side)
-
-
-def alert_open(ep, rank, rule, sigma, whale=None, own=None, sides=()):
-    """TZ-78: the signal of a pick's new position -- the whale's own entry, leverage, position, and resting stop
-    and target as his account answers at the signal; the copy's stop, the test's 2 sigma; and, with the owner's book,
-    the copy line over sides, the open signals' sides with this one. A whale read of another side than the fill's
-    is no read."""
-    side = ep["side"]
-    w = whale if whale is not None and whale.get("side") == side else None
-    nd = decimals(ep["px_open"])
-    px = ep["px_open"] if w is None else w["entry"]
-    entry = float(px)
-    lines = [P_NEW.format(hhmm=hhmm(ep["t_open"]), num=number(rank), addr=addr_short(ep["a"]))
-             + P_OPEN_LINE.format(side=side_word(side), dot=SIDE_DOT[side], symbol=ep["symbol"]),
-             P_ENTRY.format(px=px, lev=lev_text(None if w is None else w["lev"]), pos="" if w is None else P_POS.format(
-                 value=money(w["value"]), share=share_text(w["share"])))]
-    if w is None or w["stops"] is None:
-        lines.append(P_EXITS_NONE)
-    else:
-        lines.append(P_EXITS.format(sl=exit_text(w["stops"], entry, side), tp=exit_text(w["targets"], entry, side)))
-    dist = rule["inv_floor_sd"] * sigma if sigma is not None and sigma > 0 else None
-    if dist is None or float(ep["px_open"]) * (1 - side * dist) <= 0:
-        lines.append(P_GUARD_NONE)
-        return "\n".join(lines)
-    lines.append(P_GUARD.format(stop=price_text(float(ep["px_open"]) * (1 - side * dist), nd), dist="%.1f" % (dist * 100)))
-    if own is not None:
-        lines.append(copy_text(own, dist, side, sides))
-    return "\n".join(lines)
-
-
-def result(side, px, entry):
-    """A side's move from entry to px, as a fraction: positive is a gain."""
-    return side * (float(px) / float(entry) - 1)
-
-
-def gained(ep, rule):
-    """The copy's move from the account's opening price to its closing price beats the taker fee both ways."""
-    return result(ep["side"], ep["px_close"], ep["px_open"]) > 2 * rule["fee_taker"]
-
-
-def alert_close(ep, rank, rule):
-    return P_SIGNAL.format(hhmm=hhmm(ep["t_close"]), num=number(rank), addr=addr_short(ep["a"])) + P_CLOSE.format(
-        mark=MARK_GAIN if gained(ep, rule) else MARK_LOSS, side=side_word(ep["side"]), symbol=ep["symbol"],
-        px=ep["px_close"], held=held_text(ep["t_close"] - ep["t_open"]))
 
 
 def pick_joins(state, sel):
@@ -1295,6 +1157,11 @@ def tbilisi_date(ms):
     return datetime.fromtimestamp(ms / 1000, tz=announce.TBILISI).strftime("%d.%m.%Y")
 
 
+def notify(text):
+    """A notice of the test to the owner, through the copy bot's outbox (TZ-90)."""
+    common.write_outbox("notice", text, common.COPY_OUTBOX)
+
+
 def adopt(state, state_dir, sel, res, n, now):
     """Rescan n's picks join as picks from now, numbered after the last; the record, written once; a notice per
     whale added, or one notice that none was."""
@@ -1311,10 +1178,10 @@ def adopt(state, state_dir, sel, res, n, now):
            "rejected": res["rejected"], "fp": fingerprint()}
     write_record(state, state_dir, "rescan/%s.json" % utc_date(res["t0_ms"]), doc=doc)
     for row in added:
-        common.write_outbox("notice", N_ADDED.format(num=number(row["rank"]), addr=addr_short(row["address"]),
+        notify(N_ADDED.format(num=number(row["rank"]), addr=addr_short(row["address"]),
                                                      date=tbilisi_date(res["t0_ms"]), end=tbilisi_date(sel["window_end_ms"])))
     if not added:
-        common.write_outbox("notice", N_RESCAN_NONE.format(date=tbilisi_date(res["t0_ms"]), r12=res["counts"]["r12"],
+        notify(N_RESCAN_NONE.format(date=tbilisi_date(res["t0_ms"]), r12=res["counts"]["r12"],
                                                            eligible=res["counts"]["eligible"]))
 
 
@@ -1335,30 +1202,19 @@ def new_state(sel):
             "next_publish_ms": 0, "closed_notice": False}
 
 
-def poll(addr, acct, sel, symbols, limiter, now, rule, inputs_for, others=()):
-    """New fills since the account's last time, through apply_fill; alerts for a pick's fresh events.
-    The account's state changes only when the whole poll succeeded."""
+def poll(addr, acct, sel, symbols, limiter, now):
+    """New fills since the account's last time, through apply_fill. The account's state changes only when the
+    whole poll succeeded."""
     fills = fills_since(addr, acct["last_ms"], limiter)
     work = json.loads(json.dumps(acct))
-    _apply(addr, work, fills, sel, symbols, now, rule, inputs_for, lambda coin: read_whale(addr, coin, limiter),
-           owner_now, others)
+    _apply(addr, work, fills, sel, symbols, now)
     acct.clear()
     acct.update(work)
 
 
-def closes_later(fills, i, ep):
-    """TZ-78: whether the poll's later fills on ep's coin, applied by apply_fill to a scratch copy holding ep alone,
-    close or lose it -- the whale's account then answers for another position than the signal's, so the signal
-    reads none of it."""
-    scratch = {ep["coin"]: ep}
-    return any(kind != "open" for g in fills[i + 1:] if g["coin"] == ep["coin"]
-               for kind, _ in apply_fill(scratch, g, ep["symbol"]))
-
-
-def _apply(addr, acct, fills, sel, symbols, now, rule, inputs_for, whale_for=lambda coin: None, own_for=lambda: None,
-           others=()):
+def _apply(addr, acct, fills, sel, symbols, now):
     window_end = sel["window_end_ms"]
-    for i, f in enumerate(fills):
+    for f in fills:
         t = int(f["time"])
         if (t == acct["last_ms"] and f["tid"] in acct["last_tids"]) or t >= window_end:
             continue
@@ -1370,23 +1226,11 @@ def _apply(addr, acct, fills, sel, symbols, now, rule, inputs_for, whale_for=lam
         for kind, ep in apply_fill(acct["coins"], f, sym):
             if kind == "lost":
                 acct["lost"][day] = acct["lost"].get(day, 0) + 1
-                continue
-            if kind == "open":
+            elif kind == "open":
                 ep.update(a=addr, role=acct["role"], rank=acct["rank"], seen_open_ms=now)
             else:
                 ep.update(seen_close_ms=now, cut=False)
                 acct["closed_buffer"] = acct.get("closed_buffer", []) + [ep]
-            if acct["role"] == "pick" and now - t <= ALERT_MAX_AGE_S * 1000 and now < window_end:
-                if kind == "open":
-                    try:
-                        sigma = sigma_for(inputs_for(), sym, t)
-                    except (NotReady, Absent, Transport, ValueError, ZeroDivisionError):
-                        sigma = None
-                    whale = None if closes_later(fills, i, ep) else whale_for(f["coin"])
-                    sides = list(others) + [e["side"] for e in acct["coins"].values() if e is not None]
-                    common.write_outbox("alert", alert_open(ep, acct["rank"], rule, sigma, whale, own_for(), sides))
-                else:
-                    common.write_outbox("alert", alert_close(ep, acct["rank"], rule))
     kept = [f for f in fills if int(f["time"]) < window_end]   # TZ-77 (1): a fill past the end as it stands stays
     if kept:                                                     # unread, so a window that runs on applies it
         acct["last_ms"] = max(acct["last_ms"], max(int(f["time"]) for f in kept))
@@ -1397,6 +1241,91 @@ def _apply(addr, acct, fills, sel, symbols, now, rule, inputs_for, whale_for=lam
 def gather_closed(state):
     for acct in state["accounts"].values():
         state["closed"] += acct.pop("closed_buffer", [])
+
+
+# --- TZ-90: the episodes the fill order lost, restored once -----------------------------------------------------
+def recorded_episodes(state, state_dir, sel):
+    """Per account, (coin, t_open) -> t_close, None while open, of every episode the record holds: the written
+    episode files, the closed not yet written and the open."""
+    root = os.path.join(state_dir, "records", RECORD_DIR)
+    held = {a: {} for a in state["accounts"]}
+    if state["written"]["episodes"] is not None:
+        for day in days_between(utc_date(sel["follow_from_ms"]), state["written"]["episodes"]):
+            for e in read_jsonl(os.path.join(root, "episodes", day + ".jsonl")):
+                if e["k"] == "ep":
+                    held.setdefault(e["a"], {})[(e["coin"], e["t_open"])] = e["t_close"]
+    for e in state["closed"]:
+        held.setdefault(e["a"], {})[(e["coin"], e["t_open"])] = e["t_close"]
+    for a, acct in state["accounts"].items():
+        for e in acct["coins"].values():
+            if e is not None:
+                held[a][(e["coin"], e["t_open"])] = None
+    return held
+
+
+def restore_plan(state, state_dir, sel, symbols, limiter):
+    """Each account that lost an episode, replayed in position order from its join to its last poll, against what
+    the record holds: the closed episodes it lacks, the open ones where it follows none, the count of episodes it
+    holds otherwise -- left as they stand -- and whether the replay read every fill the recorder counted. Reads
+    only."""
+    joins = pick_joins(state, sel)[1]
+    held = recorded_episodes(state, state_dir, sel)
+    plan = {}
+    for addr, acct in sorted(state["accounts"].items()):
+        if not sum(acct["lost"].values()):
+            continue
+        if sum(acct["fills"].values()) > RESTORE_FILLS_MAX:
+            plan[addr] = {"role": acct["role"], "lost": sum(acct["lost"].values()), "first_ms": None, "complete": False,
+                          "closed": [], "open": {}, "differ": 0}
+            continue
+        coins, closed, counts, first = {}, [], {}, None
+        for f in iter_fills(addr, joins.get(addr, sel["follow_from_ms"]), limiter, acct["last_ms"]):
+            t, sym = int(f["time"]), symbol_for(f["coin"], symbols)
+            if t >= sel["window_end_ms"] or sym is None:
+                continue
+            first = t if first is None else first
+            counts[utc_date(t)] = counts.get(utc_date(t), 0) + 1
+            closed += [ep for kind, ep in apply_fill(coins, f, sym) if kind == "close"]
+        mine, tag = held.get(addr, {}), {"a": addr, "role": acct["role"], "rank": acct["rank"], "restored": True}
+        add_closed = [dict(ep, seen_open_ms=None, seen_close_ms=None, cut=False, **tag) for ep in closed
+                      if (ep["coin"], ep["t_open"]) not in mine]
+        add_open = {c: dict(ep, seen_open_ms=None, **tag) for c, ep in sorted(coins.items()) if ep is not None
+                    and acct["coins"].get(c) is None and (c, ep["t_open"]) not in mine}
+        differ = sum(1 for ep in closed if mine.get((ep["coin"], ep["t_open"]), ep["t_close"]) != ep["t_close"])
+        differ += sum(1 for c, ep in coins.items() if ep is not None and c not in add_open
+                      and (acct["coins"].get(c) or {}).get("t_open") != ep["t_open"])
+        plan[addr] = {"role": acct["role"], "lost": sum(acct["lost"].values()), "first_ms": first,
+                      "complete": all(counts.get(d, 0) == acct["fills"].get(d, 0) for d in set(counts) | set(acct["fills"])),
+                      "closed": add_closed, "open": add_open, "differ": differ}
+    return plan
+
+
+def restore(state, state_dir, sel, symbols, limiter, now):
+    """Once: restore_plan applied to every account whose replay read every fill the recorder counted -- its closed
+    episodes join the closed, written into the next episode file and booked as any other; its open ones are followed
+    from here -- and paper/restore.json written with every account's plan, applied or not. An account replayed in
+    part is left whole as it was recorded, so no account is copied two ways."""
+    plan = restore_plan(state, state_dir, sel, symbols, limiter)
+    for addr, p in plan.items():
+        if p["complete"]:
+            state["closed"] += p["closed"]
+            state["accounts"][addr]["coins"].update(p["open"])
+    write_record(state, state_dir, "restore.json", doc={
+        "v": 1, "k": "paper-restore", "at": iso(now), "at_ms": now, "fp": fingerprint(), "accounts": {
+            a: {"role": p["role"], "lost": p["lost"], "complete": p["complete"], "applied": p["complete"],
+                "differ": p["differ"],
+                "first": iso(p["first_ms"]) if p["first_ms"] is not None else None,
+                "closed": [[e["coin"], e["t_open"], e["t_close"]] for e in p["closed"]],
+                "open": [[c, e["t_open"]] for c, e in sorted(p["open"].items())]} for a, p in plan.items()}})
+    state["restored"] = now
+    return plan
+
+
+def restore_line(plan):
+    done = [p for p in plan.values() if p["complete"]]
+    return "accounts=%d applied=%d closed=%d open=%d differ=%d" % (
+        len(plan), len(done), sum(len(p["closed"]) for p in done), sum(len(p["open"]) for p in done),
+        sum(p["differ"] for p in done))
 
 
 def cut_open(state, sel):
@@ -1562,6 +1491,7 @@ def produce_verdict(state, state_dir, sel, rule):
                                                  "p95": nearest_rank(lags, 0.95)}, "fp": fingerprint(),
            "window": state.get("window"), "rebooked": rebooked, "api": api}
     doc.update(verdict)
+    doc["null_values"] = {"%d/stop" % d: {a: results[a][d]["stop"] for a in null} for d in DECIDING_S}   # TZ-90
     write_record(state, state_dir, "verdict.json", doc=doc)
     state["verdict"] = True
     return True
@@ -1577,20 +1507,56 @@ def window_view(state, sel):
     return dict(sel, window_end_ms=w["end_ms"], window_end=iso(w["end_ms"]))
 
 
-def pick_book(state, state_dir, sel, picks):
-    """The written book of the picks' episodes, rebooks applied: (booked at READABLE_AT_S, unbookable for good)."""
+def pick_book_lines(state, state_dir, sel, picks):
+    """The written book's lines of the picks' episodes, rebooks applied."""
     root = os.path.join(state_dir, "records", RECORD_DIR)
-    booked = final = 0
     if state["written"]["book"] is not None:
         for day in days_between(utc_date(sel["follow_from_ms"]), state["written"]["book"]):
             for b in book_lines(root, day):
-                if b["a"] not in picks:
-                    continue
-                if booked_at(b, READABLE_AT_S) is not None:
-                    booked += 1
-                elif "unbookable" in b and not awaits_rebook(b):
-                    final += 1
+                if b["a"] in picks:
+                    yield b
+
+
+def pick_book(state, state_dir, sel, picks):
+    """The written book of the picks' episodes, rebooks applied: (booked at READABLE_AT_S, unbookable for good)."""
+    booked = final = 0
+    for b in pick_book_lines(state, state_dir, sel, picks):
+        if booked_at(b, READABLE_AT_S) is not None:
+            booked += 1
+        elif "unbookable" in b and not awaits_rebook(b):
+            final += 1
     return booked, final
+
+
+def pick_booked(state, state_dir, sel):
+    """TZ-90: per pick, its written book's episodes booked at READABLE_AT_S, rebooks applied."""
+    picks = pick_joins(state, sel)[0]
+    booked = dict.fromkeys(picks, 0)
+    for b in pick_book_lines(state, state_dir, sel, picks):
+        booked[b["a"]] += booked_at(b, READABLE_AT_S) is not None
+    return booked
+
+
+def view_doc(state, sel, booked, verdict=None):
+    """TZ-90: the picks as the whale feed reads them -- number, address, join, episodes booked at READABLE_AT_S and
+    each open episode's coin, side and opening -- with the window as it stands and the verdict once written."""
+    picks, joins = pick_joins(state, sel)
+    return {"v": 1, "follow_from_ms": sel["follow_from_ms"], "window_end_ms": sel["window_end_ms"],
+            "cap_ms": sel["follow_from_ms"] + RUN_ON_MAX_DAYS * DAY_MS, "episodes_min": EPISODES_MIN,
+            "window": state.get("window"), "cut": state["cut"], "verdict": verdict,
+            "picks": [{"address": a, "rank": state["accounts"][a]["rank"], "join_ms": joins[a], "booked": booked.get(a, 0),
+                       "open": sorted([c, e["side"], e["t_open"]] for c, e in state["accounts"][a]["coins"].items()
+                                      if e is not None)} for a in picks]}
+
+
+def verdict_view(state_dir):
+    """TZ-90: the written verdict as the feed prints it: readable, passed, and at each deciding delay on the stop
+    variant every pick's result, the null subsets' median and every null account's result."""
+    with open(os.path.join(state_dir, "records", RECORD_DIR, "verdict.json"), encoding="utf-8") as fh:
+        doc = json.load(fh)
+    cells = {"%d/stop" % d: dict(doc["cells"]["%d/stop" % d], null=doc.get("null_values", {}).get("%d/stop" % d))
+             for d in DECIDING_S}
+    return {"readable": doc["readable"], "passed": doc["passed"], "cells": cells}
 
 
 def seen_pick_episodes(state, state_dir, sel, picks):
@@ -1623,7 +1589,7 @@ def at_window_end(state, state_dir, sel, now):
         return True
     cap = sel["follow_from_ms"] + RUN_ON_MAX_DAYS * DAY_MS
     state["window"] = dict(w, run_on=True, end_ms=cap, fixed=False)
-    common.write_outbox("notice", N_RUN_ON.format(n=seen - final, date=tbilisi_date(cap)))
+    notify(N_RUN_ON.format(n=seen - final, date=tbilisi_date(cap)))
     return False
 
 
@@ -1640,7 +1606,7 @@ def fix_end(state, state_dir, sel, now):
     e0 = w["weeks13_ms"]
     end = min(e0 + ((now - e0) // DAY_MS + 1) * DAY_MS, w["end_ms"])
     w.update(end_ms=end, fixed=True, booked=booked, fixed_ms=now)
-    common.write_outbox("notice", N_END_SET.format(n=booked, date=tbilisi_date(end)))
+    notify(N_END_SET.format(n=booked, date=tbilisi_date(end)))
     return True
 
 
@@ -1783,7 +1749,7 @@ def service(state_dir, tree):
         state = new_state(sel)
         write_record(state, state_dir, "selection.json", doc=sel)
         end = datetime.fromtimestamp(sel["window_end_ms"] / 1000, tz=announce.TBILISI).strftime("%d.%m.%Y")
-        common.write_outbox("notice", N_START.format(k=len(sel["picks"]), date=end) if starts(sel) else N_NONE)
+        notify(N_START.format(k=len(sel["picks"]), date=end) if starts(sel) else N_NONE)
         common.atomic_write(state_path, state, mode=0o640)
         common.log("paper: selection done picks=%d null=%d" % (len(sel["picks"]), len(sel["null"])))
     rule = sel["rule"]    # frozen at the selection: a later change of owner.json moves nothing here
@@ -1793,6 +1759,7 @@ def service(state_dir, tree):
     state["written"].setdefault("orders", None)
     box, thread = {}, None
     written, window_failed = None, False
+    restore_due, view_text, view_due, verdict, booked = 0, None, 0, None, (None, {})
     symbols = set(sel["symbols"])
     inputs_box = {}
 
@@ -1805,15 +1772,20 @@ def service(state_dir, tree):
     while True:
         now = now_ms()
         view = window_view(state, sel)   # TZ-77 (1): every step below reads the window as it stands
+        if starts(sel) and not state["cut"] and "restored" not in state and now >= restore_due:   # TZ-90, once
+            try:
+                common.log("paper: restore " + restore_line(restore(state, state_dir, view, symbols, limiter, now)))
+            except (Transport, OSError, KeyError, TypeError, ValueError, ArithmeticError) as exc:
+                restore_due = now_ms() + WORK_EVERY_S * 1000
+                common.log("paper: restore failed (%s), resumes later" % exc.__class__.__name__)
+            now = now_ms()   # the replay held the loop: every stamp below is the clock's as it stands
         if starts(sel) and not state["cut"]:
             for addr, acct in state["accounts"].items():
                 if now < acct["due_ms"]:
                     continue
                 acct["due_ms"] = now + 1000 * (PICK_POLL_S if acct["role"] == "pick" else NULL_POLL_S)
                 try:
-                    others = [e["side"] for a, other in state["accounts"].items() if a != addr and other["role"] == "pick"
-                              for e in other["coins"].values() if e is not None]   # TZ-78: the copy line's ceilings
-                    poll(addr, acct, view, symbols, limiter, now, rule, inputs_for, others)
+                    poll(addr, acct, view, symbols, limiter, now)
                     if acct["failing"]:
                         common.log("paper: poll %s answered again" % addr_short(addr))
                     acct["failing"] = False
@@ -1858,7 +1830,7 @@ def service(state_dir, tree):
                 elif closes:
                     cut_open(state, view)
                     if not state["closed_notice"]:
-                        common.write_outbox("notice", N_CLOSED if not state["window"]["run_on"] else
+                        notify(N_CLOSED if not state["window"]["run_on"] else
                                             N_CLOSED_RUN_ON.format(date=tbilisi_date(end)))
                         state["closed_notice"] = True
                 else:
@@ -1880,7 +1852,7 @@ def service(state_dir, tree):
                     produce_books(state, state_dir, view, rule, inputs_for())
                     produce_funding(state, state_dir, view, inputs_for())
                     if produce_verdict(state, state_dir, view, rule):
-                        common.write_outbox("notice", N_VERDICT)
+                        notify(N_VERDICT)
                 except NotReady:
                     pass
                 except (Transport, OSError, ValueError, KeyError, ArithmeticError) as exc:
@@ -1895,6 +1867,21 @@ def service(state_dir, tree):
                     produce_readout(state, state_dir, window_view(state, sel), rule)
                 except (Transport, OSError, ValueError, KeyError, TypeError, ArithmeticError) as exc:
                     common.log("paper: orders failed (%s)" % exc.__class__.__name__)
+        if starts(sel):   # TZ-90: the view the whale feed reads, written when it changes and every PUBLISH_EVERY_S
+            try:
+                if state["verdict"] and verdict is None:
+                    verdict = verdict_view(state_dir)
+                if booked[0] != (state["written"]["book"], len(state["accounts"])):   # the book read when it grows
+                    booked = ((state["written"]["book"], len(state["accounts"])), pick_booked(state, state_dir, sel))
+                doc = view_doc(state, window_view(state, sel), booked[1], verdict)
+                text = json.dumps(doc, sort_keys=True)
+                if text != view_text or now >= view_due:
+                    common.atomic_write(common.COPY_VIEW, dict(doc, written_ms=now), mode=0o640)
+                    view_text, view_due = text, now + PUBLISH_EVERY_S * 1000
+            except (OSError, ValueError, KeyError) as exc:
+                if view_due != -1:
+                    common.log("paper: view failed (%s)" % exc.__class__.__name__)
+                view_due = -1
         if state["pending"] and now >= state["next_publish_ms"]:
             state["next_publish_ms"] = now + PUBLISH_EVERY_S * 1000
             common.log("paper: publish " + publish(state, state_dir, tree))
@@ -1952,14 +1939,46 @@ def probe():
     return 0 if ok else 1
 
 
+def restore_report(state_dir, tree):
+    """TZ-90: restore_plan on the state as it stands, at PLAN_WEIGHT_PER_MIN, one line per account and the total;
+    writes nothing. Exit 0 when it read the state and every account it replays."""
+    sel = stored_selection(state_dir, tree)
+    if sel is None:
+        common.log("paper: restore-plan no selection")
+        return 1
+    try:
+        with open(os.path.join(state_dir, "state.json"), encoding="utf-8") as fh:
+            state = json.load(fh)
+    except (OSError, ValueError) as exc:
+        common.log("paper: restore-plan state unread (%s)" % exc.__class__.__name__)
+        return 1
+    if "restored" in state:
+        common.log("paper: restore-plan restored at %s" % iso(state["restored"]))
+        return 0
+    try:
+        plan = restore_plan(state, state_dir, window_view(state, sel), set(sel["symbols"]), Limiter(PLAN_WEIGHT_PER_MIN))
+    except READ_FAILED as exc:
+        common.log("paper: restore-plan failed (%s)" % exc.__class__.__name__)
+        return 1
+    for a, p in plan.items():
+        common.log("paper: restore-plan %s role=%s lost=%d complete=%s first=%s closed=%d open=%d differ=%d" % (
+            addr_short(a), p["role"], p["lost"], "yes" if p["complete"] else "no",
+            iso(p["first_ms"]) if p["first_ms"] is not None else "-", len(p["closed"]), len(p["open"]), p["differ"]))
+    common.log("paper: restore-plan " + restore_line(plan))
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="the copy-trading paper test")
     parser.add_argument("--state-dir", default=STATE_DIR)
     parser.add_argument("--tree", default=TREE)
     parser.add_argument("--probe", action="store_true")
+    parser.add_argument("--restore-plan", action="store_true")
     args = parser.parse_args(argv)
     if args.probe:
         return probe()
+    if args.restore_plan:
+        return restore_report(args.state_dir, args.tree)
     return service(args.state_dir, args.tree)
 
 

@@ -33,6 +33,7 @@ import urllib.error
 import urllib.parse
 import zipfile
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -51,6 +52,7 @@ import radar  # noqa: E402
 import run  # noqa: E402
 import score  # noqa: E402
 import stop  # noqa: E402
+import whales  # noqa: E402
 import writer  # noqa: E402
 
 MiB = common.MiB
@@ -1598,129 +1600,11 @@ def section_w(s):
         paper.TRANSPORT_WAIT_S = saved_wait
     s.check("nearest_rank: median 3, p95 5 of 1..5",
             paper.nearest_rank([5, 1, 3, 2, 4], 0.5) == 3 and paper.nearest_rank([5, 1, 3, 2, 4], 0.95) == 5)
-    # W11. the alert texts (TZ-75 A)
-    rule = {"capital_usdt": 10000.0, "risk_pct": 0.5, "inv_floor_sd": 2.0, "fee_taker": 0.0005}
-    t_open = int(datetime(2026, 10, 16, 10, 5, tzinfo=timezone.utc).timestamp() * 1000)
-    ep = {"a": "0xf97ad6704baec104d00b88e0c157e2b7b3a1ddd1", "coin": "HYPE", "symbol": "HYPEUSDT", "side": 1,
-          "t_open": t_open, "px_open": "80.021"}
-    head = "**(SIGNAL)** 14:05 \u0422\u0431\u0438\u043b\u0438\u0441\u0438 \u00b7 "   # TZ-78: the close's first word
-    new_head = "**(NEW SIGNAL)** 14:05 \u0422\u0431\u0438\u043b\u0438\u0441\u0438 \u00b7 "   # TZ-78: a new position's first word
-    whale = "\U0001f40b1\ufe0f\u20e3 0xf97a\u2026ddd1 "
-    read = {"side": 1, "lev": (20, 3.04), "entry": "80.021", "value": 1260000.0, "share": 0.125, "stops": ["76.5"],
-            "targets": ["85", "90"]}
-    own = {"capital_usdt": 30000.0, "risk_pct": 0.5, "side_max_pct": 3.0, "book_max_pct": 5.0}
-    opened = "\u043e\u0442\u043a\u0440\u044b\u043b LONG \U0001f7e2 HYPEUSDT\n\u0412\u0445\u043e\u0434 \u043a\u0438\u0442\u0430: `80.021` \u00b7 \u043f\u043b\u0435\u0447\u043e "
-    copy = "\u041a\u043e\u043f\u0438\u044f: \u043e\u0431\u044a\u0451\u043c `3750` USDT \u00b7 \u043c\u0430\u0440\u0436\u0430 `1250` \u043f\u0440\u0438 3x \u00b7 \u0434\u043e \u0441\u0442\u043e\u043f\u0430 \u2212150 USDT (0.5% \u043e\u0442 30 000) \u00b7 "
-    full = paper.alert_open(ep, 1, rule, 0.02, read, own, [1])
-    s.check("the open signal, character for character: the whale's facts and the copy sized at 0.5% of 30 000", full == new_head + whale + opened + (
-        "20x (\u0432\u0435\u0441\u044c \u0441\u0447\u0451\u0442 3.0x) \u00b7 \u043f\u043e\u0437\u0438\u0446\u0438\u044f 1.3 \u043c\u043b\u043d USDT = 12.5% \u0441\u0447\u0451\u0442\u0430 \u043a\u0438\u0442\u0430\n"
-        "\u0421\u0442\u043e\u043f \u043a\u0438\u0442\u0430: `76.5` (\u22124.4%) \u00b7 \u0442\u0435\u0439\u043a \u043a\u0438\u0442\u0430: `85` (+6.2%) \u0438 \u0435\u0449\u0451 1\n"
-        "\u0421\u0442\u043e\u043f \u043a\u043e\u043f\u0438\u0438: `76.820` (\u22124.0%)\n" + copy + "LONG: 1-\u044f \u0438\u0437 6"))
-    s.check("no owner book: no copy line", paper.alert_open(ep, 1, rule, 0.02, read) == full.rsplit("\n", 1)[0])
-    s.check("the open signal without a sigma or a whale read: no stop, no copy", paper.alert_open(ep, 1, rule, None, None, own, [1])
-            == new_head + whale + opened + ("\u043d/\u0434\n\u0421\u0442\u043e\u043f \u0438 \u0442\u0435\u0439\u043a \u043a\u0438\u0442\u0430: \u043d/\u0434\n"
-                                            "\u0421\u0442\u043e\u043f \u043a\u043e\u043f\u0438\u0438: \u043d\u0435 \u0440\u0430\u0441\u0441\u0447\u0438\u0442\u0430\u043d \u2014 \u043d\u0435\u0442 \u0434\u043d\u0435\u0432\u043d\u044b\u0445 \u0441\u0432\u0435\u0447\u0435\u0439 Binance"))
-    s.check("the short open: red dot, the copy's stop above, whale 2, a short copy",
-            paper.alert_open(dict(ep, side=-1), 2, rule, 0.02, None, own, [-1]) == new_head + (
-                "\U0001f40b2\ufe0f\u20e3 0xf97a\u2026ddd1 \u043e\u0442\u043a\u0440\u044b\u043b SHORT \U0001f534 HYPEUSDT\n\u0412\u0445\u043e\u0434 \u043a\u0438\u0442\u0430: `80.021` \u00b7 \u043f\u043b\u0435\u0447\u043e \u043d/\u0434\n"
-                "\u0421\u0442\u043e\u043f \u0438 \u0442\u0435\u0439\u043a \u043a\u0438\u0442\u0430: \u043d/\u0434\n\u0421\u0442\u043e\u043f \u043a\u043e\u043f\u0438\u0438: `83.222` (\u22124.0%)\n" + copy + "SHORT: 1-\u044f \u0438\u0437 6"))
-    s.check("no stop of the whale: the copy's stop alone",
-            paper.alert_open(ep, 1, rule, 0.02, dict(read, lev=(3, 0.2), stops=[], targets=[])).endswith(
-                "\u0421\u0442\u043e\u043f \u043a\u0438\u0442\u0430: \u043d\u0435\u0442 \u00b7 \u0442\u0435\u0439\u043a \u043a\u0438\u0442\u0430: \u043d\u0435\u0442\n\u0421\u0442\u043e\u043f \u043a\u043e\u043f\u0438\u0438: `76.820` (\u22124.0%)"))
-    ena = dict(ep, symbol="ENAUSDT", px_open="0.17419")
-    s.check("a 10.7% stop sizes the copy at 1402 USDT, the third LONG of six",
-            paper.alert_open(ena, 1, rule, 0.0535, dict(read, lev=(5, 2.8), entry="0.17419", stops=[], targets=[]), own,
-                             [1, 1, 1]).endswith(
-                "\u0421\u0442\u043e\u043f \u043a\u043e\u043f\u0438\u0438: `0.15555` (\u221210.7%)\n"
-                "\u041a\u043e\u043f\u0438\u044f: \u043e\u0431\u044a\u0451\u043c `1402` USDT \u00b7 \u043c\u0430\u0440\u0436\u0430 `467` \u043f\u0440\u0438 3x \u00b7 \u0434\u043e \u0441\u0442\u043e\u043f\u0430 \u2212150 USDT (0.5% \u043e\u0442 30 000) \u00b7 LONG: 3-\u044f \u0438\u0437 6"))
-    s.check("six open LONG signals already: the seventh is a skip",
-            paper.alert_open(ep, 1, rule, 0.02, None, own, [1] * 7).endswith(
-                "\u041a\u043e\u043f\u0438\u044f: \u043f\u0440\u043e\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u2014 \u0432 LONG \u0443\u0436\u0435 6 \u0438\u0437 6, \u044d\u0442\u043e 3% \u0434\u0435\u043f\u043e\u0437\u0438\u0442\u0430"))
-    s.check("ten open signals already: the eleventh is a skip whatever its side",
-            paper.alert_open(ep, 1, rule, 0.02, None, own, [1] * 5 + [-1] * 6).endswith(
-                "\u041a\u043e\u043f\u0438\u044f: \u043f\u0440\u043e\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u2014 \u043e\u0442\u043a\u0440\u044b\u0442\u043e \u0443\u0436\u0435 10 \u0438\u0437 10, \u044d\u0442\u043e 5% \u0434\u0435\u043f\u043e\u0437\u0438\u0442\u0430"))
-    s.check("a full LONG side leaves a SHORT copy open",
-            paper.alert_open(dict(ep, side=-1), 2, rule, 0.02, None, own, [1] * 6 + [-1]).endswith(copy + "SHORT: 1-\u044f \u0438\u0437 6"))
-    s.check("a short's stop above and target below, each a result from the entry",
-            paper.alert_open(dict(ep, side=-1), 2, rule, 0.02, dict(read, side=-1, stops=["82", "84"], targets=["78"]))
-            .split("\n")[2] == "\u0421\u0442\u043e\u043f \u043a\u0438\u0442\u0430: `82` (\u22122.5%) \u0438 \u0435\u0449\u0451 1 \u00b7 \u0442\u0435\u0439\u043a \u043a\u0438\u0442\u0430: `78` (+2.5%)")
-    s.check("a computed stop keeps five significant digits when the fill's price string is short",
-            paper.alert_open(dict(ep, px_open="0.44"), 1, rule, 0.03).endswith("`0.41360` (\u22126.0%)")
-            and paper.price_text(76.82016, 3) == "76.820" and paper.price_text(74708.31, 1) == "74708.3")
-    s.check("a long's stop beyond its price is no stop and no copy", paper.alert_open(ep, 1, rule, 0.6, None, own, [1]).endswith(
-        "\u0421\u0442\u043e\u043f \u043a\u043e\u043f\u0438\u0438: \u043d\u0435 \u0440\u0430\u0441\u0441\u0447\u0438\u0442\u0430\u043d \u2014 \u043d\u0435\u0442 \u0434\u043d\u0435\u0432\u043d\u044b\u0445 \u0441\u0432\u0435\u0447\u0435\u0439 Binance"))
-    s.check("a whale read of the other side is no read", paper.alert_open(ep, 1, rule, 0.02, dict(read, side=-1), own, [1])
-            == paper.alert_open(ep, 1, rule, 0.02, None, own, [1]))
-    s.check("money and grouped", (paper.money(1260000.0), paper.money(23794.87), paper.money(950.4), paper.grouped(1850.4),
-                                  paper.grouped(12345678)) == ("1.3 \u043c\u043b\u043d USDT", "23.8 \u0442\u044b\u0441. USDT", "950 USDT", "1 850", "12 345 678"))
-    s.check("share_text: one decimal, two below 0.1, then a floor",
-            [paper.share_text(x) for x in (0.125, 0.00145, 0.00034, 0.00004)] == ["12.5", "0.1", "0.03", "<0.01"])
+    # W11. the notices' words (TZ-75 A); the alerts' texts left with the alerts (TZ-90)
     s.check("a new whale's notice: its number beside the whale",
             "\u043a\u0438\u0442 \U0001f40b{num} {addr} \u2014" in paper.N_ADDED and "\u2022" not in paper.N_ADDED)
-    closed = dict(ep, t_close=t_open + (6 * 60 + 12) * 60000, px_close="82.10")
-    s.check("the close signal in gain after 6 h 12 min: green cross", paper.alert_close(closed, 1, rule) == (
-        head.replace("14:05", "20:17") + whale + "\u274e \u0417\u0430\u043a\u0440\u044b\u043b LONG HYPEUSDT \u043f\u043e 82.10 \u00b7 \u0432 \u043f\u043e\u0437\u0438\u0446\u0438\u0438 \U0001f55a 6.2 \u0447."))
-    s.check("a move inside the fee both ways is a loss: red cross",
-            paper.alert_close(dict(closed, px_close="80.090"), 1, rule) == head.replace("14:05", "20:17") + whale + (
-                "\u274c \u0417\u0430\u043a\u0440\u044b\u043b LONG HYPEUSDT \u043f\u043e 80.090 \u00b7 \u0432 \u043f\u043e\u0437\u0438\u0446\u0438\u0438 \U0001f55a 6.2 \u0447."))
-    s.check("a short closed lower is a gain: green cross",
-            paper.alert_close(dict(closed, side=-1, px_close="79.90"), 1, rule).endswith("\u274e \u0417\u0430\u043a\u0440\u044b\u043b SHORT HYPEUSDT \u043f\u043e 79.90 \u00b7 \u0432 \u043f\u043e\u0437\u0438\u0446\u0438\u0438 \U0001f55a 6.2 \u0447."))
-    s.check("held 45 min", paper.held_text(45 * 60000) == "45 \u043c\u0438\u043d")
     s.check("number: keycaps 1 to 9, then #10", paper.number(1) == "1\ufe0f\u20e3" and paper.number(9) == "9\ufe0f\u20e3"
             and paper.number(10) == "#10")
-    s.check("lev_text: both numbers, or n/a", paper.lev_text((7, 1.5)) == "7x (\u0432\u0435\u0441\u044c \u0441\u0447\u0451\u0442 1.5x)" and paper.lev_text(None) == "\u043d/\u0434")
-    saved_info = paper.info
-    try:
-        state_doc = {"marginSummary": {"accountValue": "1000000.0", "totalNtlPos": "3000000.0"},
-                     "assetPositions": [{"type": "oneWay", "position": {"coin": "LIT", "szi": "10.0", "entryPx": "3.10",
-                                                                        "positionValue": "31.0",
-                                                                        "leverage": {"type": "isolated", "value": 4}}}]}
-
-        def order(coin, side, kind, px, ro, trig, oid, children=()):
-            return {"coin": coin, "side": side, "orderType": kind, "limitPx": "0.0" if trig else px, "oid": oid,
-                    "triggerPx": px if trig else "0.0", "isTrigger": trig, "reduceOnly": ro, "children": list(children)}
-        waiting = order("LIT", "A", "Stop Market", "2.7", True, True, 8)
-        orders = [order("LIT", "A", "Stop Market", "2.9", True, True, 1),
-                  order("LIT", "A", "Take Profit Market", "3.6", True, True, 2), order("LIT", "A", "Limit", "3.5", True, False, 3),
-                  order("LIT", "A", "Limit", "3.7", False, False, 4), order("LIT", "B", "Limit", "3.0", True, False, 5),
-                  order("BTC", "A", "Limit", "99000.0", True, False, 6), order("LIT", "B", "Limit", "3.05", False, False, 7, [waiting]),
-                  waiting, order("LIT", "A", "Stop Market", "2.95", True, True, 9)]
-
-        def answers(body, limiter):
-            return {"clearinghouseState": state_doc, "frontendOpenOrders": orders}[body["type"]]
-        paper.info = answers
-        want = {"side": 1, "lev": (4, 3.0), "entry": "3.10", "value": 31.0, "share": 31.0 / 1000000.0,
-                "stops": ["2.95", "2.9"], "targets": ["3.5", "3.6"]}
-        s.check("read_whale: the position, and the closing side's stops and targets in trigger order; an opening order "
-                "and one waiting on a resting parent out", paper.read_whale("0xa", "LIT", None) == want)
-        short_doc = json.loads(json.dumps(state_doc))
-        short_doc["assetPositions"][0]["position"]["szi"] = "-10.0"
-        short_orders = [order("LIT", "B", "Stop Market", "3.4", True, True, 11),
-                        order("LIT", "B", "Take Profit Market", "2.8", True, True, 12),
-                        order("LIT", "B", "Limit", "2.9", True, False, 13), order("LIT", "B", "Stop Market", "3.3", True, True, 14),
-                        order("LIT", "A", "Limit", "3.6", True, False, 15)]
-        paper.info = lambda body, limiter: {"clearinghouseState": short_doc, "frontendOpenOrders": short_orders}[body["type"]]
-        s.check("read_whale: a short's exits on the buying side, in trigger order",
-                paper.read_whale("0xa", "LIT", None) == dict(want, side=-1, stops=["3.3", "3.4"], targets=["2.9", "2.8"]))
-
-        def orders_refused(body, limiter):
-            if body["type"] == "frontendOpenOrders":
-                raise paper.Transport("HTTP 429")
-            return state_doc
-        paper.info = orders_refused
-        s.check("read_whale: open orders refused, the position kept and its exits None",
-                paper.read_whale("0xa", "LIT", None) == dict(want, stops=None, targets=None))
-        paper.info = answers
-        s.check("read_whale: a coin with no position is None", paper.read_whale("0xa", "BTC", None) is None)
-        paper.info = lambda body, limiter: {"assetPositions": state_doc["assetPositions"]}
-        s.check("read_whale: an answer without marginSummary is None", paper.read_whale("0xa", "LIT", None) is None)
-
-        def refused(body, limiter):
-            raise paper.Transport("HTTP 429")
-        paper.info = refused
-        s.check("read_whale: a refused read is None, never raised", paper.read_whale("0xa", "LIT", None) is None)
-    finally:
-        paper.info = saved_info
     # W12. the constants cut from index.html
     page = "var INV_FLOOR_SD = 2.0;   // x\nvar FEE_TAKER   = 0.0005;\n"
     s.check("cut_number on a page", common.cut_number(page, "INV_FLOOR_SD") == 2.0
@@ -1801,11 +1685,11 @@ def w_rows(path):
 
 def section_w_flow(s):
     tmp = tempfile.mkdtemp(prefix="vps-selftest-w.")
-    saved = common.OUTBOX_DIR
+    saved = common.OUTBOX_DIR, common.COPY_OUTBOX
     try:
         outbox = os.path.join(tmp, "outbox")
         os.makedirs(outbox)
-        common.OUTBOX_DIR = outbox
+        common.OUTBOX_DIR = common.COPY_OUTBOX = outbox
         p, n = "0x" + "a" * 40, "0x" + "b" * 40
         ff = paper.day_start("2026-01-05") + 3600000
         we = ff + 2 * paper.DAY_MS
@@ -1815,53 +1699,15 @@ def section_w_flow(s):
         rule = {"capital_usdt": 10000.0, "risk_pct": 0.5, "inv_floor_sd": 2.0, "fee_taker": 0.0005}
         inputs = paper.Inputs(tmp, "2026-03-01", rows=w_rows)
         h = 3600000
-        # (account, fill, seen after): the pick's short is seen 601 s late and raises no alert; the
-        # fill after the window's end is never applied.
+        # (account, fill, seen after): the pick's short is seen 601 s late; the fill after the window's end is
+        # never applied.
         flow = ((p, w_fill(ff + h, 0, "B", 1), 10000), (p, w_fill(ff + 3 * h, 1, "A", 1), 10000),
                 (n, w_fill(ff + 25 * h, 0, "B", 1), 10000), (n, w_fill(ff + 27 * h, 1, "A", 1), 10000),
                 (p, w_fill(ff + 33 * h, 0, "A", 1), 601000), (p, w_fill(we + h, -1, "B", 1), 10000))
         for addr, f, late in flow:
-            paper._apply(addr, state["accounts"][addr], [f], sel, {"BTCUSDT"}, f["time"] + late, rule, lambda: inputs)
+            paper._apply(addr, state["accounts"][addr], [f], sel, {"BTCUSDT"}, f["time"] + late)
         paper.gather_closed(state)
-        alerts = sorted(x for x in os.listdir(outbox) if "-alert-" in x)
-        s.check("two fresh alerts for the pick, none for the null, none late", len(alerts) == 2)
-        texts = []
-        for name in alerts:
-            with open(os.path.join(outbox, name), encoding="utf-8") as fh:
-                texts.append(json.load(fh)["text"])
-        s.check("the flow's open signal: whale 1, no leverage without a reader", len(texts) == 2
-                and "\U0001f40b1\ufe0f\u20e3 " in texts[0] and "\u043f\u043b\u0435\u0447\u043e \u043d/\u0434" in texts[0])
-        s.check("the flow's close at the opening price: red cross", len(texts) == 2 and "\u274c \u0417\u0430\u043a\u0440\u044b\u043b" in texts[1])
-        asked, lone = [], paper.new_state(sel)
-        paper._apply(p, lone["accounts"][p], [w_fill(ff + h, 0, "B", 1, tid=1)], sel, {"BTCUSDT"}, ff + h + 10000,
-                     rule, lambda: inputs, lambda coin: asked.append(coin) or {"side": 1, "lev": (7, 1.5), "entry": "100.0",
-                                                                               "value": 25000.0, "share": 0.02, "stops": [],
-                                                                               "targets": []})
-        fresh = sorted(x for x in os.listdir(outbox) if "-alert-" in x and x not in alerts)
-        with open(os.path.join(outbox, fresh[-1]), encoding="utf-8") as fh:
-            lone_text = json.load(fh)["text"]
-        s.check("_apply asks the reader for the fill's coin and prints its answer",
-                asked == ["BTC"] and "\u043f\u043b\u0435\u0447\u043e 7x (\u0432\u0435\u0441\u044c \u0441\u0447\u0451\u0442 1.5x)" in lone_text)
-        mine = paper.new_state(sel)["accounts"][p]
-        mine["coins"]["ETH"] = {"coin": "ETH", "symbol": "ETHUSDT", "side": 1, "t_open": ff, "px_open": "2000.0", "n": 1}
-        before = set(os.listdir(outbox))
-        paper._apply(p, mine, [w_fill(ff + h, 0, "B", 1, tid=6)], sel, {"BTCUSDT"}, ff + h + 70000, rule, lambda: inputs,
-                     lambda coin: None, lambda: {"capital_usdt": 30000.0, "risk_pct": 0.5, "side_max_pct": 3.0,
-                                                 "book_max_pct": 5.0}, [1, -1])
-        made = sorted(set(os.listdir(outbox)) - before)
-        with open(os.path.join(outbox, made[-1]), encoding="utf-8") as fh:
-            counted = json.load(fh)["text"]
-        s.check("the copy line counts the account's open episodes, this one and the other picks'",
-                len(made) == 1 and counted.endswith("LONG: 3-\u044f \u0438\u0437 6"))
-        asked = []
-        paper._apply(p, paper.new_state(sel)["accounts"][p], [w_fill(ff + h, 0, "B", 1, tid=2), w_fill(ff + h + 60000, 1, "A", 1, tid=3)],
-                     sel, {"BTCUSDT"}, ff + h + 70000, rule, lambda: inputs, lambda coin: asked.append(coin))
-        s.check("closed later in the same poll: the signal reads no position", asked == [])
-        paper._apply(p, paper.new_state(sel)["accounts"][p], [w_fill(ff + h, 0, "B", 1, tid=4), w_fill(ff + h + 60000, 1, "B", 1, tid=5)],
-                     sel, {"BTCUSDT"}, ff + h + 70000, rule, lambda: inputs, lambda coin: asked.append(coin))
-        s.check("added to later in the same poll: the signal reads the position", asked == ["BTC"])
-        for name in [x for x in os.listdir(outbox) if "-alert-" in x and x not in alerts]:
-            os.remove(os.path.join(outbox, name))
+        s.check("the recorder alerts nobody: nothing in the outbox (TZ-90)", os.listdir(outbox) == [])
         for acct in state["accounts"].values():
             acct["polled_ms"] = we + paper.DAY_SETTLE_S * 1000
         paper.produce_days(state, tmp, sel, we)
@@ -1885,6 +1731,8 @@ def section_w_flow(s):
         s.check("the verdict: two pick episodes and one null episode booked at 1 800 s",
                 verdict["booked"]["1800"] == {"pick": 2, "null": 1})
         s.check("the verdict: unreadable, not passed", verdict["readable"] is False and verdict["passed"] is False)
+        s.check("the verdict keeps each null account's result at the deciding delays beside the subsets (TZ-90)",
+                sorted(verdict["null_values"]) == ["1800/stop", "7200/stop"] and list(verdict["null_values"]["1800/stop"]) == [n])
         s.check("the verdict: on a flat price every cell is the fees and funding, negative",
                 all(c["top"] < 0 for c in verdict["cells"].values()))
         s.check("ten records pending, each once", sorted(state["pending"]) == sorted(
@@ -1893,7 +1741,7 @@ def section_w_flow(s):
         paper.produce_days(state, tmp, sel, we)
         s.check("a second pass writes nothing", len(state["pending"]) == 10)
     finally:
-        common.OUTBOX_DIR = saved
+        common.OUTBOX_DIR, common.COPY_OUTBOX = saved
         shutil.rmtree(tmp, ignore_errors=True)
 
 
@@ -2598,6 +2446,7 @@ def section_aa(s):
 def section_w_rescan(s):
     tmp = tempfile.mkdtemp(prefix="vps-selftest-w16.")
     saved = (paper.info, paper.leaderboard_chunks, paper.fetch_exchange, common.OUTBOX_DIR)
+    copy_outbox = common.COPY_OUTBOX
     try:
         a1, a2, a3, a4 = ("0x%040d" % i for i in (1, 2, 3, 4))
         blob = json.dumps({"leaderboardRows": [{"ethAddress": a, "windowPerformances": [["allTime", {"vlm": "3e8"}]]}
@@ -2658,7 +2507,7 @@ def section_w_rescan(s):
         # the adoption
         outbox = os.path.join(tmp, "outbox")
         os.makedirs(outbox)
-        common.OUTBOX_DIR = outbox
+        common.OUTBOX_DIR = common.COPY_OUTBOX = outbox
         a5 = "0x" + "c" * 40
         found = {"t0": paper.iso(W_T0), "t0_ms": W_T0, "counts": {"r12": 5, "eligible": 40}, "ranked": [a1, a5],
                  "picks": [{"address": a5, "rank": 1, "sharpe": 0.4}], "rejected": []}
@@ -2688,6 +2537,7 @@ def section_w_rescan(s):
         s.check("no pick added when none was found", paper.pick_joins(none, sel)[0] == [a1, a2])
     finally:
         paper.info, paper.leaderboard_chunks, paper.fetch_exchange, common.OUTBOX_DIR = saved
+        common.COPY_OUTBOX = copy_outbox
         shutil.rmtree(tmp, ignore_errors=True)
 
 
@@ -2936,12 +2786,12 @@ def w19_write(root, sub, day, lines):
 
 def section_w_window(s):
     tmp = tempfile.mkdtemp(prefix="vps-selftest-w19.")
-    saved = (paper.EPISODES_MIN, common.OUTBOX_DIR)
+    saved = (paper.EPISODES_MIN, common.OUTBOX_DIR, common.COPY_OUTBOX)
     try:
         paper.EPISODES_MIN = 2
         outbox = os.path.join(tmp, "outbox")
         os.makedirs(outbox)
-        common.OUTBOX_DIR = outbox
+        common.OUTBOX_DIR = common.COPY_OUTBOX = outbox
         p, n, h = "0x" + "a" * 40, "0x" + "b" * 40, 3600000
         ff = paper.day_start("2026-01-05") + h
         we = ff + 2 * paper.DAY_MS
@@ -2988,14 +2838,12 @@ def section_w_window(s):
         acct = held["accounts"][p]
         last = acct["last_ms"]
         fill = w_fill(we + 1000, 0, "B", 1)
-        inputs = paper.Inputs(tmp, "2026-03-01", rows=w_rows)
         paper._apply(p, acct, [w_fill(we - 1000, 0, "B", 1, coin="ETH"), fill], sel, {"BTCUSDT", "ETHUSDT"},
-                     we + 2000, rule, lambda: inputs)
+                     we + 2000)
         s.check("a fill past the end is not applied and not passed: last_ms stays before the end",
                 acct["coins"].get("BTC") is None and acct["coins"]["ETH"]["t_open"] == we - 1000
                 and acct["last_ms"] == we - 1000 > last)
-        paper._apply(p, acct, [fill], dict(sel, window_end_ms=cap), {"BTCUSDT", "ETHUSDT"}, we + 2000, rule,
-                     lambda: inputs)
+        paper._apply(p, acct, [fill], dict(sel, window_end_ms=cap), {"BTCUSDT", "ETHUSDT"}, we + 2000)
         s.check("read again once the window runs on, it opens its episode", acct["coins"]["BTC"]["t_open"] == we + 1000)
         # the end fixed once the written book holds EPISODES_MIN pick episodes booked at 1 800 s
         root, state = world("sigma is zero")
@@ -3052,7 +2900,7 @@ def section_w_window(s):
                 len(days) == 6 and verdict["booked"]["1800"]["pick"] == 6 and verdict["window_end"] == paper.iso(we + 3 * paper.DAY_MS)
                 and verdict["window"]["run_on"] and verdict["window"]["booked"] == 2)
     finally:
-        paper.EPISODES_MIN, common.OUTBOX_DIR = saved
+        paper.EPISODES_MIN, common.OUTBOX_DIR, common.COPY_OUTBOX = saved
         shutil.rmtree(tmp, ignore_errors=True)
 
 
@@ -4054,9 +3902,6 @@ def section_ab(s):
     s.check("an entry whose stop stands 30 % away: 500 USDT, its margin 250 at 2x, since 3x would liquidate first",
             wide[1] == score.T_PLAN.format(target="40", tdist="\u221260.0")
             + score.T_PLAN_SIZE.format(notional="500", margin="250", lev=2))
-    s.check("the copy line's margin is the same function's: a copy whose stop is 30 % away is stated at 2x",
-            "`500` USDT" in paper.copy_text(AB_OWN, 0.30, -1, [-1]) and "`250`" in paper.copy_text(AB_OWN, 0.30, -1, [-1])
-            and "2x" in paper.copy_text(AB_OWN, 0.30, -1, [-1]) and "3x" in paper.copy_text(AB_OWN, 0.10, -1, [-1]))
     s.check("the default state is /var/lib/crypto-auto, the ledger score-ledger/ and the record score.json",
             common.STATE_DIR == "/var/lib/crypto-auto" and (score.LEDGER, score.RECORD) == ("score-ledger", "score.json")
             and (score.PLAN, score.FORMING, score.HELD) == ("score-plan", "score-forming", "score-held"))
@@ -6320,6 +6165,534 @@ def section_aj(s):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+# --- AK: TZ-90 in the paper test -- one millisecond's fills in position order, the restore, the feed's view ---------
+def ak_sweep(t, sizes=(1.0, 2.0, 3.5, 4.0, 2.5), start="6.5", coin="BTC", tids=(103, 100, 104, 101, 102)):
+    """One sell sweeping a long of 6.5 through zero to a short of 6.5: its fills in the order the position moved,
+    their trade ids in another order, as the API numbers a sweep."""
+    out, pos = [], Decimal(start)
+    for sz, tid in zip(sizes, tids):
+        out.append({"coin": coin, "px": "100", "sz": repr(sz), "side": "A", "time": t, "startPosition": str(pos),
+                    "tid": tid, "oid": 9})
+        pos -= Decimal(repr(sz))
+    return out
+
+
+def section_ak(s):
+    t = paper.day_start("2026-11-23") + 69493000
+    chain = ak_sweep(t)
+    by_tid = sorted(chain, key=lambda f: f["tid"])
+    s.check("in_position_order: a sweep the API lists by trade id comes back in the order the position moved",
+            [f["tid"] for f in paper.in_position_order(by_tid)] == [103, 100, 104, 101, 102])
+    cycle = [w_fill(t, 1, "A", 1, tid=1), w_fill(t, 0, "B", 1, tid=2)]
+    s.check("a buy and a sell back in one millisecond: the position before the group decides which came first",
+            [f["tid"] for f in paper.in_position_order(cycle, Decimal(0))] == [2, 1]
+            and [f["tid"] for f in paper.in_position_order(cycle, Decimal(1))] == [1, 2])
+    s.check("position_after: a sell takes its size from startPosition, a buy adds it",
+            paper.position_after(chain[0]) == Decimal("5.5")
+            and paper.position_after(dict(chain[0], side="B")) == Decimal("7.5"))
+    long_ep = {"coin": "BTC", "symbol": "BTCUSDT", "side": 1, "t_open": t - 18804000, "px_open": "100", "n": 1,
+               "oid_open": None}
+    coins = {"BTC": dict(long_ep)}
+    kinds = [k for f in by_tid for k, _ in paper.apply_fill(coins, f, "BTCUSDT")]
+    s.check("the defect, as on whale 2's BTC of 23.11.2026: read by trade id, the long is lost and the short never "
+            "followed", kinds.count("lost") == 2 and coins["BTC"] is None)
+    coins = {"BTC": dict(long_ep)}
+    kinds = [k for f in paper.in_position_order(by_tid) for k, _ in paper.apply_fill(coins, f, "BTCUSDT")]
+    s.check("in position order: the long closes at the sweep and the short opens", kinds == ["close", "open"]
+            and coins["BTC"]["side"] == -1 and coins["BTC"]["t_open"] == t)
+    twins = [dict(chain[1], tid=1), dict(chain[1], tid=2, sz="0.5")]
+    s.check("a set that does not chain keeps its sells by falling startPosition, never raising",
+            [f["tid"] for f in paper.in_position_order(twins)] == [1, 2] and paper.in_position_order([]) == [])
+    # iter_fills: the last millisecond of a full page held back and read whole from the next page
+    api = [w_fill(t, 0, "B", 1, coin="ETH", tid=1), w_fill(t + 1, 1, "B", 1, coin="ETH", tid=2)] + \
+        [dict(f, time=t + 2) for f in by_tid] + [w_fill(t + 3, 2, "B", 1, coin="ETH", tid=3)]
+    saved = paper.info, paper.FILLS_PAGE
+    asked = []
+    try:
+        paper.FILLS_PAGE = 6
+
+        def pages(body, limiter):
+            asked.append(body["startTime"])
+            return [f for f in api if f["time"] >= body["startTime"]][:paper.FILLS_PAGE]
+        paper.info = pages
+        got = [f["tid"] for f in paper.fills_since("a", t, None)]
+        s.check("iter_fills: pages of six, a sweep across the first page's end -- each fill once, the sweep in "
+                "position order, three pages asked", got == [1, 2, 103, 100, 104, 101, 102, 3]
+                and asked == [t, t + 2, t + 3])
+        s.check("the selection's reading keeps the trade-id order, the rule as T0 applied it",
+                [f["tid"] for f in paper.iter_fills("a", t, None, position_order=False)] == [1, 2, 100, 101, 102, 103, 104, 3])
+        paper.FILLS_PAGE = 4
+        try:
+            paper.fills_since("a", t + 2, None)
+            stuck = False
+        except ValueError:
+            stuck = True
+        s.check("a full page inside one millisecond still raises ValueError", stuck)
+    finally:
+        paper.info, paper.FILLS_PAGE = saved
+    # the restore: the recorder's state as the trade-id order left it, then replayed in position order
+    tmp = tempfile.mkdtemp(prefix="vps-selftest-ak.")
+    saved = paper.info
+    try:
+        p, n = "0x" + "a" * 40, "0x" + "b" * 40
+        ff = paper.day_start("2026-11-23") + 60000
+        we = ff + 20 * paper.DAY_MS
+        sel = {"picks": [{"address": p, "rank": 2}], "null": [{"address": n}], "follow_from_ms": ff, "window_end_ms": we,
+               "follow_from": paper.iso(ff), "window_end": paper.iso(we), "symbols": ["BTCUSDT", "ETHUSDT"]}
+        state = paper.new_state(sel)
+        t1, t2, t3 = ff + 3600000, t, t + 3600000
+        fills = [w_fill(t1, 0, "B", 6.5, tid=1)] + by_tid + [w_fill(t3, 0, "B", 1, coin="ETH", tid=2)]
+        day = paper.utc_date(t1)
+        eth = {"coin": "ETH", "symbol": "ETHUSDT", "side": 1, "t_open": t3, "px_open": "100", "n": 1, "oid_open": None,
+               "a": p, "role": "pick", "rank": 2, "seen_open_ms": t3 + 30000}
+        acct = state["accounts"][p]
+        acct.update(coins={"BTC": None, "ETH": dict(eth)}, lost={day: 2}, fills={day: 7}, last_ms=t3, last_tids=[2],
+                    polled_ms=t3 + 30000)
+        calls = []
+
+        def answers(body, limiter):
+            calls.append(body["user"])
+            if body["user"] != p:
+                return []
+            return [f for f in fills if f["time"] >= body["startTime"] and f["time"] <= body.get("endTime", 10 ** 15)]
+        paper.info = answers
+        plan = paper.restore_plan(state, tmp, sel, {"BTCUSDT", "ETHUSDT"}, None)
+        mine = plan.get(p, {})
+        s.check("restore_plan: only the account that lost an episode is replayed, from its join to its last poll",
+                calls == [p] and list(plan) == [p])
+        s.check("restore_plan: the long the sweep closed, restored closed, and the short it opened, restored open",
+                [(e["coin"], e["side"], e["t_open"], e["t_close"], e["restored"], e["seen_open_ms"]) for e in mine["closed"]]
+                == [("BTC", 1, t1, t2, True, None)]
+                and [(c, e["side"], e["t_open"]) for c, e in mine["open"].items()] == [("BTC", -1, t2)])
+        s.check("restore_plan: the episode the record holds is neither restored nor counted against it, the replay "
+                "read every fill the recorder counted", mine["differ"] == 0 and mine["complete"] is True
+                and mine["lost"] == 2)
+        acct["coins"]["ETH"]["t_open"] = t3 + 1
+        s.check("an episode the record holds otherwise is left as it stands and counted",
+                paper.restore_plan(state, tmp, sel, {"BTCUSDT", "ETHUSDT"}, None)[p]["differ"] == 1)
+        acct["coins"]["ETH"]["t_open"] = t3
+        acct["fills"][day] = 8
+        s.check("a replay that read fewer fills than the recorder counted says the history is incomplete",
+                paper.restore_plan(state, tmp, sel, {"BTCUSDT", "ETHUSDT"}, None)[p]["complete"] is False)
+        part = copy.deepcopy(state)
+        tmp2 = tempfile.mkdtemp(prefix="vps-selftest-ak2.")
+        try:
+            paper.restore(part, tmp2, sel, {"BTCUSDT", "ETHUSDT"}, None, t3 + 60000)
+            with open(os.path.join(tmp2, "records", paper.RECORD_DIR, "restore.json"), encoding="utf-8") as fh:
+                rec2 = json.load(fh)
+        finally:
+            shutil.rmtree(tmp2, ignore_errors=True)
+        s.check("an incomplete replay is recorded and not applied: the account stays as it was recorded",
+                part["closed"] == [] and part["accounts"][p]["coins"]["BTC"] is None and "restored" in part
+                and rec2["accounts"][p]["applied"] is False and rec2["accounts"][p]["closed"] == [["BTC", t1, t2]])
+        acct["fills"][day] = paper.RESTORE_FILLS_MAX + 1
+        calls.clear()
+        far = paper.restore_plan(state, tmp, sel, {"BTCUSDT", "ETHUSDT"}, None)[p]
+        s.check("an account the recorder counted more fills for than the API keeps is not read at all",
+                calls == [] and far["complete"] is False and far["closed"] == [] and far["open"] == {})
+        acct["fills"][day] = 7
+        paper.restore(state, tmp, sel, {"BTCUSDT", "ETHUSDT"}, None, t3 + 60000)
+        with open(os.path.join(tmp, "records", paper.RECORD_DIR, "restore.json"), encoding="utf-8") as fh:
+            rec = json.load(fh)
+        s.check("restore: the closed joins the closed, the short is followed, the record written once and marked",
+                [e["coin"] for e in state["closed"]] == ["BTC"] and acct["coins"]["BTC"]["side"] == -1
+                and state["restored"] == t3 + 60000 and "restore.json" in state["pending"]
+                and rec["accounts"][p]["closed"] == [["BTC", t1, t2]] and rec["accounts"][p]["open"] == [["BTC", t2]])
+        s.check("restore_plan after the restore: nothing left to restore",
+                paper.restore_plan(state, tmp, sel, {"BTCUSDT", "ETHUSDT"}, None)[p]["closed"] == []
+                and paper.restore_plan(state, tmp, sel, {"BTCUSDT", "ETHUSDT"}, None)[p]["open"] == {})
+        for a in state["accounts"].values():
+            a["polled_ms"] = paper.day_start(day) + paper.DAY_MS + paper.DAY_SETTLE_S * 1000
+        paper.produce_days(state, tmp, sel, t3 + 2 * paper.DAY_MS)
+        written = paper.read_jsonl(os.path.join(tmp, "records", paper.RECORD_DIR, "episodes", day + ".jsonl"))
+        s.check("the restored episode is written into the next episode file, as any other closed",
+                [(e["coin"], e.get("restored")) for e in written if e["k"] == "ep"] == [("BTC", True)])
+        # the view the feed reads
+        paper.write_record(state, tmp, "book/%s.jsonl" % day, [{"k": "day", "date": day}, {
+            "k": "book", "a": p, "coin": "BTC", "symbol": "BTCUSDT", "side": 1, "t_open": t1,
+            "d": {"1800": {"stop": {}}, "7200": None}}])
+        state["written"]["book"] = day
+        view = paper.view_doc(state, sel, paper.pick_booked(state, tmp, sel))
+        s.check("view_doc: the pick's number, join, booked count at 1 800 s and its open episodes",
+                view["picks"] == [{"address": p, "rank": 2, "join_ms": ff, "booked": 1,
+                                   "open": [["BTC", -1, t2], ["ETH", 1, t3]]}]
+                and view["cap_ms"] == ff + paper.RUN_ON_MAX_DAYS * paper.DAY_MS and view["verdict"] is None
+                and view["episodes_min"] == paper.EPISODES_MIN and view["window_end_ms"] == we)
+        s.check("pick_book reads the same lines: one booked, none unbookable", paper.pick_book(state, tmp, sel, [p]) == (1, 0))
+    finally:
+        paper.info = saved
+        shutil.rmtree(tmp, ignore_errors=True)
+    s.check("the recorder writes notices to the copy bot's outbox and its view beside them",
+            common.COPY_OUTBOX == "/var/spool/crypto-auto/copy/outbox" and common.COPY_VIEW == "/var/spool/crypto-auto/copy/view.json")
+
+
+# --- AL: the whale feed (TZ-90) on a stubbed Telegram and a stubbed info API ---------------------------------------
+class AlApi:
+    """The Bot API as the feed and bot.send_file call it: every call kept, a message id per message."""
+
+    def __init__(self):
+        self.calls, self.next_id, self.refuse_html = [], 500, False
+
+    def call(self, method, params, timeout=None):
+        self.calls.append((method, dict(params)))
+        if self.refuse_html and params.get("parse_mode") == "HTML":
+            return 400, {"ok": False, "description": "Bad Request: can't parse entities"}
+        if method == "sendMessage":
+            self.next_id += 1
+            return 200, {"ok": True, "result": {"message_id": self.next_id}}
+        return 200, {"ok": True, "result": True}
+
+    def send(self, chat_id, text, parse_mode=None, keyboard=False):
+        params = {"chat_id": chat_id, "text": text}
+        if parse_mode:
+            params["parse_mode"] = parse_mode
+        return self.call("sendMessage", params)
+
+    def texts(self, method="sendMessage"):
+        return [p["text"] for m, p in self.calls if m == method]
+
+
+AL_P1, AL_P2, AL_P3 = "0x" + "1" * 40, "0x" + "2" * 40, "0x" + "3" * 40
+
+
+def al_fill(t, start, side, sz, coin="BTC", px="100", tid=None, pnl="0.0", **extra):
+    return dict({"coin": coin, "px": px, "sz": str(sz), "side": side, "time": t, "startPosition": str(start),
+                 "tid": tid if tid is not None else t, "closedPnl": pnl, "fee": "0.5", "dir": "-", "oid": 1}, **extra)
+
+
+def al_state(t, rows, value="100000.0", ntl="150000.0"):
+    """A clearinghouseState: rows of (coin, szi, entry, value, lev type, lev, liq, margin, raw, funding)."""
+    aps = [{"type": "oneWay", "position": {
+        "coin": c, "szi": szi, "entryPx": entry, "positionValue": val, "unrealizedPnl": "0.0",
+        "leverage": dict({"type": kind, "value": lev}, **({"rawUsd": raw} if raw is not None else {})),
+        "liquidationPx": liq, "marginUsed": margin, "cumFunding": {"allTime": "0", "sinceOpen": fund, "sinceChange": fund}}}
+        for c, szi, entry, val, kind, lev, liq, margin, raw, fund in rows]
+    return {"marginSummary": {"accountValue": value, "totalNtlPos": ntl}, "assetPositions": aps, "time": t}
+
+
+def al_html_ok(text):
+    """Telegram's HTML as the feed uses it: b, i, code and expandable quotes closed in order, no code in a quote,
+    no bare angle bracket, at most 4 096 visible characters."""
+    stack, pos = [], 0
+    for m in re.finditer(r"<(/?)(b|i|code|blockquote)( expandable)?>", text):
+        if "<" in text[pos:m.start()] or ">" in text[pos:m.start()]:
+            return False
+        pos = m.end()
+        if m.group(1):
+            if not stack or stack.pop() != m.group(2):
+                return False
+        else:
+            if m.group(2) == "code" and "blockquote" in stack:
+                return False
+            stack.append(m.group(2))
+    return not stack and "<" not in text[pos:] and ">" not in text[pos:] and whales.visible(text) <= 4096
+
+
+def section_al(s):
+    with open(os.path.join(HERE, "whales.py"), "rb") as fh:
+        s.check("whales.py is ASCII: every Russian string an escape", all(b < 128 for b in fh.read()))
+    # the numbers as the owner reads them
+    nb, minus = "\u00a0", "\u2212"
+    s.check("price: five significant digits, no grouping, no trailing zero -- a price copied into an order",
+            [whales.price(x) for x in (61333.2, 1685.2, 397.108, 62.3761, 0.69986, 0.002812, 0.013, "0", None)]
+            == ["61333", "1685.2", "397.11", "62.376", "0.69986", "0.002812", "0.013", "\u043d/\u0434", "\u043d/\u0434"])
+    s.check("usd, qty, pct, part and share", (whales.usd(400529.6), whales.usd(-52.4, signed=True), whales.usd(37677, signed=True),
+                                              whales.qty(6.07966), whales.qty(556996), whales.qty(16966447), whales.pct(-0.3546),
+                                              whales.part(0.96), whales.part(0.045), whales.share(0.398), whales.share(0.0006))
+            == ("400" + nb + "530" + nb + "USDT", minus + "52" + nb + "USDT", "+37" + nb + "677" + nb + "USDT", "6.08",
+                "556" + nb + "996", "17.0" + nb + "\u043c\u043b\u043d", minus + "35.5" + nb + "%", "96" + nb + "%",
+                "4.5" + nb + "%", "39.8" + nb + "%", "&lt;0.1" + nb + "%"))
+    s.check("held and plural", (whales.held(43 * 60000), whales.held((5 * 60 + 13) * 60000), whales.held((10 * 1440 + 23 * 60) * 60000),
+                                whales.plural(1, whales.FILL_WORDS), whales.plural(3, whales.FILL_WORDS), whales.plural(11, whales.FILL_WORDS))
+            == ("43" + nb + "\u043c\u0438\u043d", "5" + nb + "\u0447 13" + nb + "\u043c\u0438\u043d",
+                "10" + nb + "\u0434\u043d 23" + nb + "\u0447", "\u0441\u0434\u0435\u043b\u043a\u0430",
+                "\u0441\u0434\u0435\u043b\u043a\u0438", "\u0441\u0434\u0435\u043b\u043e\u043a"))
+    # the whale's exits: TZ-78's reading of frontendOpenOrders, moved here with its fixture
+    def order(coin, side, kind, px, ro, trig, oid, children=()):
+        return {"coin": coin, "side": side, "orderType": kind, "limitPx": "0.0" if trig else px, "oid": oid,
+                "triggerPx": px if trig else "0.0", "isTrigger": trig, "reduceOnly": ro, "children": list(children)}
+    waiting = order("LIT", "A", "Stop Market", "2.7", True, True, 8)
+    orders = [order("LIT", "A", "Stop Market", "2.9", True, True, 1), order("LIT", "A", "Take Profit Market", "3.6", True, True, 2),
+              order("LIT", "A", "Limit", "3.5", True, False, 3), order("LIT", "A", "Limit", "3.7", False, False, 4),
+              order("LIT", "B", "Limit", "3.0", True, False, 5), order("BTC", "A", "Limit", "99000.0", True, False, 6),
+              order("LIT", "B", "Limit", "3.05", False, False, 7, [waiting]), waiting,
+              order("LIT", "A", "Stop Market", "2.95", True, True, 9)]
+    s.check("exits: a long's stops and targets on the selling side in trigger order; an opening order and one waiting "
+            "on a resting parent out", whales.exits(orders, "LIT", 1) == (["2.95", "2.9"], ["3.5", "3.6"]))
+    shorts = [order("LIT", "B", "Stop Market", "3.4", True, True, 11), order("LIT", "B", "Take Profit Market", "2.8", True, True, 12),
+              order("LIT", "B", "Limit", "2.9", True, False, 13), order("LIT", "B", "Stop Market", "3.3", True, True, 14),
+              order("LIT", "A", "Limit", "3.6", True, False, 15)]
+    s.check("exits: a short's on the buying side, in trigger order", whales.exits(shorts, "LIT", -1) == (["3.3", "3.4"], ["2.9", "2.8"]))
+    s.check("kind_of: open, add, trim, close, flip, and a liquidation over all",
+            [whales.kind_of(Decimal(a), Decimal(b), liq) for a, b, liq in (("0", "1", False), ("1", "2", False), ("-2", "-1", False),
+                                                                          ("1", "0", False), ("1", "-1", False), ("1", "0", True))]
+            == ["open", "add", "trim", "close", "flip", "liq"])
+    me = AL_P1
+    s.check("money_of: deposits, withdrawals, spot and sub-account transfers and vaults by their sign; the rest none",
+            [whales.money_of({"delta": d}, me) for d in (
+                {"type": "deposit", "usdc": "5000"}, {"type": "withdraw", "usdc": "700", "fee": "1"},
+                {"type": "accountClassTransfer", "usdc": "200", "toPerp": False},
+                {"type": "subAccountTransfer", "usdc": "9", "user": "0xother", "destination": me},
+                {"type": "vaultWithdraw", "netWithdrawnUsd": "125.5", "requestedUsd": "129"},
+                {"type": "send", "amount": "1"}, {"type": "deposit"})]
+            == [(5000.0, "deposit"), (-700.0, "withdraw"), (-200.0, "fromPerp"), (9.0, "subAccountTransfer"),
+                (125.5, "vaultWithdraw"), None, None])
+    tmp = tempfile.mkdtemp(prefix="vps-selftest-al.")
+    saved = (common.COPY_VIEW, common.COPY_OUTBOX, whales.SELECTION_PATH, whales.PERPETUALS_PATH, whales.EDIT_EVERY_S)
+    try:
+        common.COPY_VIEW, common.COPY_OUTBOX = os.path.join(tmp, "view.json"), os.path.join(tmp, "outbox")
+        whales.SELECTION_PATH, whales.PERPETUALS_PATH = os.path.join(tmp, "selection.json"), os.path.join(tmp, "perps.json")
+        whales.EDIT_EVERY_S = 0
+        os.makedirs(common.COPY_OUTBOX)
+        t0 = paper.day_start("2026-12-02") + 13 * 3600000
+        view = {"v": 1, "follow_from_ms": t0 - 46 * paper.DAY_MS, "window_end_ms": t0 + 45 * paper.DAY_MS,
+                "cap_ms": t0 + 136 * paper.DAY_MS, "episodes_min": 30, "window": None, "cut": False, "verdict": None,
+                "written_ms": t0, "picks": [{"address": AL_P1, "rank": 1, "join_ms": t0 - 46 * paper.DAY_MS, "booked": 5,
+                                              "open": [["SUI", -1, t0 + 5000]]},
+                                             {"address": AL_P2, "rank": 2, "join_ms": t0 - 46 * paper.DAY_MS, "booked": 7, "open": []}]}
+        common.atomic_write(common.COPY_VIEW, view)
+        common.atomic_write(whales.PERPETUALS_PATH, [{"base": c, "symbol": c + "USDT"} for c in ("BTC", "SUI", "LIT", "WLFI")])
+        api, box = AlApi(), {"now": t0}
+        infos = []
+
+        def info(body):
+            infos.append(body["type"])
+            if body["type"] == "frontendOpenOrders":
+                return [order("SUI", "B", "Stop Market", "0.80", True, True, 1)]
+            if body["type"] == "userFillsByTime":
+                return box.get("history", {}).get(body["user"], [])
+            if body["type"] == "clearinghouseState":
+                return al_state(box["now"], [("SUI", "-1000.0", "0.70", "700.0", "cross", 10, "4.2", "70.0", None, "0")])
+            raise paper.Transport("HTTP 429")
+        feed = whales.Feed(api, 4242, info=info, clock=lambda: box["now"], sleep=lambda x: None,
+                           state_path=os.path.join(tmp, "whales.json"))
+        feed.reload_view()
+        feed.reload_symbols()
+        s.check("the whales are the view's picks, the symbols the exchange's perpetuals",
+                sorted(feed.whales) == [AL_P1, AL_P2] and feed.symbols == {"BTCUSDT", "SUIUSDT", "LITUSDT", "WLFIUSDT"})
+        s.check("the keyboard: a button per whale, then the test's",
+                feed.keyboard()["keyboard"] == [[{"text": "\U0001f40b1\ufe0f\u20e3"}, {"text": "\U0001f40b2\ufe0f\u20e3"}],
+                                                [{"text": "\U0001f9ea \u0422\u0415\u0421\u0422"}]]
+                and feed.keyboard()["is_persistent"] is True)
+        feed.tick()
+        feed.tick()
+        hello = [p for m, p in api.calls if m == "sendMessage" and p["text"] == whales.T_HELLO]
+        s.check("the first tick sends the welcome with the keyboard once", len(hello) == 1 and "reply_markup" in hello[0])
+        feed.handle(("up", None, None))
+        s.check("the first connection reads no history: the cursor starts now",
+                feed.mine(AL_P1)["cursor"] == t0 and "userFillsByTime" not in infos)
+        feed.handle(("state", AL_P1, {"dex": "", "clearinghouseState": al_state(t0, [])}))
+        api.calls.clear()
+        # a new short in two orders 20 s apart: one message, sent at once and edited
+        feed.handle(("fills", AL_P1, {"fills": [al_fill(t0 + 5000, 0, "A", 600, coin="SUI", px="0.70", tid=11)]}))
+        box["now"] = t0 + 6000
+        feed.handle(("state", AL_P1, {"dex": "", "clearinghouseState": al_state(t0 + 5500, [
+            ("SUI", "-600.0", "0.70", "420.0", "cross", 10, "4.2", "42.0", None, "0")])}))
+        feed.tick()
+        feed.handle(("fills", AL_P1, {"fills": [al_fill(t0 + 25000, -600, "A", 400, coin="SUI", px="0.70", tid=12)]}))
+        box["now"] = t0 + 30000
+        feed.handle(("state", AL_P1, {"dex": "", "clearinghouseState": al_state(t0 + 26000, [
+            ("SUI", "-1000.0", "0.70", "700.0", "cross", 10, "4.2", "70.0", None, "0")])}))
+        feed.tick()
+        sends, edits = api.texts(), api.texts("editMessageText")
+        s.check("a new position: one message at once, its later order and the state's answer edits it",
+                len(sends) == 1 and len(edits) >= 1 and sends[0].startswith(
+                    "<b>\U0001f195 \u041d\u041e\u0412\u0410\u042f \u041f\u041e\u0417\u0418\u0426\u0418\u042f \u00b7 \U0001f40b1\ufe0f\u20e3</b>\n"
+                    "<b>\U0001f534 SHORT SUI</b>\n"))
+        last = edits[-1]
+        s.check("its last text: the whole size, the whale's stop from his orders, the test's mark from the view",
+                "1" + nb + "000 SUI" in last and "<code>0.8</code>" in last and whales.T_IN_TEST in last
+                and "2 \u0441\u0434\u0435\u043b\u043a\u0438" in last and al_html_ok(last))
+        feed.handle(("fills", AL_P1, {"fills": [al_fill(t0 + 25000, -600, "A", 400, coin="SUI", px="0.70", tid=12)]}))
+        feed.handle(("fills", AL_P1, {"isSnapshot": True, "fills": [al_fill(t0 + 1000, 0, "B", 5, coin="BTC", tid=99)]}))
+        s.check("a fill seen once and a snapshot's fills make no message", len(api.texts()) == 1)
+        feed.handle(("fills", AL_P1, {"fills": [al_fill(t0 + 26000, 0, "B", 5, coin="xyz:BB", tid=13)]}))
+        s.check("a coin Binance does not list makes no message", len(api.texts()) == 1)
+        box["now"] = t0 + 100000
+        feed.tick()
+        s.check("past the gap the message is done and the panel's last 24 hours hold it",
+                feed.whales[AL_P1]["bursts"] == {} and len(feed.mine(AL_P1)["log"]) == 1
+                and feed.mine(AL_P1)["log"][0]["line"].startswith("\U0001f195 SHORT SUI"))
+        # a trim, then the close: two messages, the close told with the whole position's result
+        feed.handle(("fills", AL_P1, {"fills": [al_fill(t0 + 101000, -1000, "B", 400, coin="SUI", px="0.65", tid=14, pnl="20.0")]}))
+        feed.handle(("fills", AL_P1, {"fills": [al_fill(t0 + 111000, -600, "B", 600, coin="SUI", px="0.60", tid=15, pnl="60.0")]}))
+        sends = api.texts()
+        s.check("a trim and then the close: two more messages, the close a message of its own",
+                len(sends) == 3 and "\u2796 \u0427\u0410\u0421\u0422\u0418\u0427\u041d\u041e \u0417\u0410\u041a\u0420\u042b\u041b" in sends[1]
+                and sends[2].startswith("<b>\u2705 \u0417\u0410\u041a\u0420\u042b\u041b \u0412 \u041f\u041b\u042e\u0421"))
+        s.check("the close: from the whale's average entry to his exit, the whole position's result, held, in the test",
+                "<code>0.7</code> \u2192 \u0432\u044b\u0445\u043e\u0434 <code>0.6</code>" in sends[2] and "+80" + nb + "USDT" in sends[2]
+                and "\u0412 \u043f\u043e\u0437\u0438\u0446\u0438\u0438 1" + nb + "\u043c\u0438\u043d" in sends[2]
+                and whales.T_IN_TEST in sends[2] and al_html_ok(sends[2]) and al_html_ok(sends[1]))
+        # a sweep through zero: one flip message
+        box["now"] = t0 + 300000
+        feed.handle(("fills", AL_P2, {"fills": [dict(f, time=t0 + 290000, tid=200 + i, closedPnl="-10.0", fee="0.1")
+                                                for i, f in enumerate(by_tid_flip())]}))
+        flips = [x for x in api.texts() if x.startswith("<b>\U0001f501")]
+        s.check("a sweep through zero, listed out of order: one flip message, the old side closed and the new opened",
+                len(flips) == 1 and "\U0001f7e2 LONG \u2192 \U0001f534 SHORT BTC" in flips[0]
+                and "\u274c LONG \u0437\u0430\u043a\u0440\u044b\u0442" in flips[0] and "6.5 BTC" in flips[0] and al_html_ok(flips[0]))
+        # an isolated position's margin: moved without a fill, told; funding alone and a small move, not
+        before = len(api.texts())
+        rows = lambda raw, fund, liq: [("LIT", "-15000.0", "2.39622", "42000.0", "isolated", 5, liq, "6900.0", raw, fund)]  # noqa: E731
+        feed.handle(("state", AL_P2, {"dex": "", "clearinghouseState": al_state(t0 + 300000, rows("49226.0", "0.0", "2.95"))}))
+        feed.handle(("state", AL_P2, {"dex": "", "clearinghouseState": al_state(t0 + 305000, rows("49200.0", "26.0", "2.95"))}))
+        feed.handle(("state", AL_P2, {"dex": "", "clearinghouseState": al_state(t0 + 310000, rows("49250.0", "26.0", "2.96"))}))
+        s.check("the funding the exchange took from the margin, and a move under the threshold: no message",
+                len(api.texts()) == before)
+        feed.handle(("state", AL_P2, {"dex": "", "clearinghouseState": al_state(t0 + 315000, rows("53250.0", "26.0", "3.2258"))}))
+        margin = api.texts()[before:]
+        s.check("4 000 USDT moved into the isolated margin: one message, the liquidation's move with it",
+                len(margin) == 1 and margin[0].startswith("<b>\U0001f4b0 \u0414\u041e\u0411\u0410\u0412\u0418\u041b \u041c\u0410\u0420\u0416\u0423")
+                and "+4" + nb + "000" + nb + "USDT" in margin[0] and "<code>2.96</code> \u2192 <code>3.2258</code>" in margin[0]
+                and al_html_ok(margin[0]))
+        feed.handle(("state", AL_P2, {"dex": "xyz", "clearinghouseState": al_state(t0 + 316000, [])}))
+        s.check("a builder dex's state does not replace the main one", "LIT" in feed.whales[AL_P2]["snaps"][-1][1])
+        before = len(api.texts())
+        feed.handle(("ledger", AL_P2, {"nonFundingLedgerUpdates": [
+            {"time": t0 + 316000, "delta": {"type": "deposit", "usdc": "50000.0"}},
+            {"time": t0 + 316000, "delta": {"type": "deposit", "usdc": "500.0"}}]}))
+        feed.handle(("ledger", AL_P2, {"isSnapshot": True, "nonFundingLedgerUpdates": [
+            {"time": t0, "delta": {"type": "withdraw", "usdc": "90000.0"}}]}))
+        money = api.texts()[before:]
+        s.check("a deposit of 50 000 USDT told, one of 500 and the ledger's snapshot not",
+                len(money) == 1 and "\U0001f4b0 \u041f\u041e\u041f\u041e\u041b\u041d\u0418\u041b \u0421\u0427\u0401\u0422" in money[0]
+                and "+50" + nb + "000" + nb + "USDT" in money[0])
+        # the owner's buttons
+        feed.tick()
+        before = len(api.calls)
+        now_s = int(time.time())
+
+        def press(text, chat=4242, kind="private", date=None):
+            feed.answer({"update_id": 1, "message": {"chat": {"id": chat, "type": kind}, "date": date or now_s, "text": text}})
+        press("\U0001f40b1\ufe0f\u20e3", chat=1)
+        press("\U0001f40b1\ufe0f\u20e3", date=now_s - 3600)
+        s.check("another chat and an old press are not answered", len(api.calls) == before)
+        press("\U0001f40b1\ufe0f\u20e3")
+        panel = api.texts()[-1]
+        s.check("the whale's button: his panel with the keyboard -- the position, its stop, the test's mark, the last "
+                "24 hours", panel.startswith("<b>\U0001f40b1\ufe0f\u20e3 \u041a\u0418\u0422 \u21161 \u00b7 0x1111\u20261111</b>")
+                and "<b>\U0001f534 SHORT SUI</b>" in panel and "\U0001f9ea" in panel and "\u0441\u0442\u043e\u043f <code>0.8</code>" in panel
+                and "\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044f \u0437\u0430 24 \u0447: 3" in panel
+                and "reply_markup" in api.calls[-1][1] and al_html_ok(panel))
+        press("\U0001f9ea \u0422\u0415\u0421\u0422")
+        test = api.texts()[-1]
+        s.check("the test's button: day, booked per whale against thirty, open now, the end",
+                "\u0414\u0435\u043d\u044c 47 \u0438\u0437 92" in test and "<b>\u0412 \u0437\u0430\u0447\u0451\u0442\u0435: 12 \u0438\u0437 30 \u0441\u0434\u0435\u043b\u043e\u043a</b>" in test
+                and "\U0001f40b1\ufe0f\u20e3 5 \u00b7 \U0001f40b2\ufe0f\u20e3 7" in test and al_html_ok(test))
+        press("hello")
+        s.check("any other text: the welcome", api.texts()[-1] == whales.T_HELLO)
+        # a whale a rescan adds: the keyboard sent again with its button
+        view["picks"].append({"address": AL_P3, "rank": 3, "join_ms": t0 - paper.DAY_MS, "booked": 0, "open": []})
+        common.atomic_write(common.COPY_VIEW, view)
+        box["now"] += whales.VIEW_EVERY_S * 1000 + 1
+        feed.tick()
+        s.check("a third whale: the welcome again, its keyboard holding three whales",
+                api.calls[-1][1].get("reply_markup", {}).get("keyboard", [[]])[0][-1] == {"text": "\U0001f40b3\ufe0f\u20e3"}
+                and feed.wanted() == {AL_P1, AL_P2, AL_P3})
+        # after an outage: the fills since the cursor, each told late
+        box["history"] = {AL_P3: [al_fill(box["now"] - 600000, 0, "B", 2, coin="BTC", px="60000", tid=300)]}
+        feed.mine(AL_P3)["cursor"] = box["now"] - 900000
+        before = len(api.texts())
+        feed.handle(("up", None, None))
+        late = api.texts()[before:]
+        s.check("after a reconnect the missed fill is told, marked late",
+                len(late) == 1 and "\u23f1" in late[0] and "\U0001f7e2 LONG BTC" in late[0])
+        # the test's notices through the copy bot
+        common.write_outbox("notice", "notice one", common.COPY_OUTBOX)
+        feed.due["notices"] = 0
+        feed.tick()
+        s.check("a notice of the paper test is delivered and its file removed",
+                "notice one" in api.texts() and os.listdir(common.COPY_OUTBOX) == [])
+        feed.save()
+        with open(os.path.join(tmp, "whales.json"), encoding="utf-8") as fh:
+            kept = json.load(fh)
+        s.check("the state kept: cursors, the last 24 hours, the keyboard sent",
+                kept["keyboard"] == [1, 2, 3] and kept["whales"][AL_P1]["cursor"] >= t0 + 111000
+                and len(kept["whales"][AL_P1]["log"]) >= 2)
+        # a restart: the state's cursor and its trade ids, so the last fills are not told again
+        box["history"] = {AL_P1: [al_fill(t0 + 111000, -600, "B", 600, coin="SUI", px="0.60", tid=15, pnl="60.0")]}
+        again = whales.Feed(api, 4242, info=info, clock=lambda: box["now"], sleep=lambda x: None,
+                            state_path=os.path.join(tmp, "whales.json"))
+        again.load()
+        again.reload_view()
+        before = len(api.texts())
+        again.handle(("up", None, None))
+        s.check("after a restart the fill at the cursor is not told again", len(api.texts()) == before)
+        # a partial liquidation, then the close: the whole position's result carries the liquidation's loss
+        tb = box["now"] + 1000
+        feed.handle(("fills", AL_P1, {"fills": [al_fill(tb, 0, "B", 4, coin="BTC", px="60000", tid=401)]}))
+        feed.handle(("fills", AL_P1, {"fills": [al_fill(tb + 200000, 4, "A", 2, coin="BTC", px="55000", tid=402, pnl="-500.0",
+                                                        liquidation={"liquidatedUser": AL_P1, "markPx": "55000", "method": "market"})]}))
+        feed.handle(("fills", AL_P1, {"fills": [al_fill(tb + 400000, 2, "A", 2, coin="BTC", px="60050", tid=403, pnl="100.0")]}))
+        told = api.texts()[-2:]
+        s.check("the exchange's liquidation told as such, and the close carrying its loss: a loss of 400 USDT",
+                told[0].startswith("<b>\u26a0\ufe0f \u041b\u0418\u041a\u0412\u0418\u0414\u0410\u0426\u0418\u042f")
+                and told[1].startswith("<b>\u274c \u0417\u0410\u041a\u0420\u042b\u041b \u0412 \u041c\u0418\u041d\u0423\u0421")
+                and minus + "400" + nb + "USDT" in told[1] and al_html_ok(told[0]))
+        # a growing message's position is frozen at the first state after its last fill: one edit, not one a state
+        tw = tb + 500000
+        box["now"] = tw
+        feed.handle(("fills", AL_P1, {"fills": [al_fill(tw, 0, "A", 1000, coin="WLFI", px="0.013", tid=501)]}))
+        edits = len(api.texts("editMessageText"))
+        for k in range(1, 6):
+            feed.handle(("state", AL_P1, {"dex": "", "clearinghouseState": al_state(tw + 1000 * k, [
+                ("WLFI", "-1000.0", "0.013", "%.1f" % (13.0 + k), "cross", 5, None, "2.6", None, "0")],
+                value="%.1f" % (100000.0 + k))}))
+            box["now"] = tw + 1000 * k
+            feed.tick()
+        s.check("five states after the fill, each with other prices: one edit", len(api.texts("editMessageText")) - edits == 1)
+        api.refuse_html = True
+        feed.send("<b>x</b> &amp; y")
+        s.check("markup refused: the same text once more as plain text", api.calls[-1][1]["text"] == "x & y"
+                and "parse_mode" not in api.calls[-1][1])
+        api.refuse_html = False
+    finally:
+        common.COPY_VIEW, common.COPY_OUTBOX, whales.SELECTION_PATH, whales.PERPETUALS_PATH, whales.EDIT_EVERY_S = saved
+        shutil.rmtree(tmp, ignore_errors=True)
+    # the panel of a whale with fifty positions stays one message
+    many = {"C%02d" % i: {"szi": Decimal(-1), "side": -1, "entry": 1.0, "value": 1000.0 - i, "mark": 0.9, "upnl": 1.0,
+                          "lev": ("cross", 3), "liq": None, "margin": 1.0, "raw": None, "funding": 0.0} for i in range(60)}
+    big = whales.panel(1, AL_P1, many, {"value": 1e6, "ntl": 5e4}, [], {"C%02dUSDT" % i for i in range(55)}, {}, [], 0, 0)
+    s.check("sixty positions: five in full, forty folded, ten counted, five off Binance named, one message",
+            al_html_ok(big) and "\u2026\u0438 \u0435\u0449\u0451 10" in big and "C55, C56, C57, C58, C59" in big)
+    with_verdict = dict(view, verdict={"readable": True, "passed": False, "cells": {
+        "1800/stop": {"top": 0.001, "null_median": 0.002, "picks": {AL_P1: 0.0012, AL_P2: 0.0008},
+                      "null": {"n%d" % i: i / 10000.0 for i in range(30)}},
+        "7200/stop": {"top": -0.001, "null_median": 0.001, "picks": {AL_P1: -0.0005, AL_P2: -0.0015}, "null": {}}}})
+    text = whales.test_panel(with_verdict, t0)
+    s.check("the verdict on the test's button: not passed, each whale's result and how many random accounts it beat",
+            "\u043d\u0435 \u043f\u0440\u043e\u0439\u0434\u0435\u043d \u274c" in text and "\U0001f40b1\ufe0f\u20e3 30 \u043c\u0438\u043d: +0.12" + nb + "%" in text
+            and "\u043b\u0443\u0447\u0448\u0435 12 \u0438\u0437 30" in text and al_html_ok(text))
+    # the unit, the paper test's unit and the manifest
+    service = unit_lines("crypto-whales.service")
+    s.check("crypto-whales.service: cryptoauto, exactly the copy bot's two credentials, its program, always restarted",
+            [x for x in service if x.startswith(("Type=", "User=", "Group=", "ExecStart", "LoadCredential", "Restart="))]
+            == ["Type=exec", "User=cryptoauto", "Group=cryptoauto", "ExecStart=/usr/bin/python3 /srv/crypto-auto/vps/whales.py",
+                "LoadCredential=copy-bot-token:/etc/crypto-auto/credentials/copy-bot-token",
+                "LoadCredential=copy-owner-chat-id:/etc/crypto-auto/credentials/copy-owner-chat-id", "Restart=always"]
+            and "WantedBy=multi-user.target" in service)
+    s.check("crypto-whales.service: its sandbox, writing the copy spool and the state directory, MemoryMax=128M",
+            all(x in service for x in ("NoNewPrivileges=yes", "CapabilityBoundingSet=", "ProtectSystem=strict", "ProtectHome=yes",
+                                       "PrivateTmp=yes", "ReadWritePaths=/var/spool/crypto-auto/copy /var/lib/crypto-auto",
+                                       "MemoryMax=128M")))
+    s.check("crypto-paper.service writes its home and the copy spool, no longer the first bot's outbox",
+            "ReadWritePaths=/var/lib/cryptopaper /var/spool/crypto-auto/copy" in unit_lines("crypto-paper.service"))
+    with open(os.path.join(HERE, "manifest"), encoding="utf-8") as fh:
+        listed = [line.strip() for line in fh if line.strip() and not line.startswith("#")]
+    s.check("the manifest lists crypto-whales.service once", listed.count("crypto-whales.service") == 1)
+    s.check("install.sh makes the copy spool and its outbox for cryptoauto, setgid like the first",
+            all(x in install_text() for x in ("dir_as 2770 cryptoauto cryptoauto /var/spool/crypto-auto/copy\n",
+                                              "dir_as 2770 cryptoauto cryptoauto /var/spool/crypto-auto/copy/outbox\n")))
+    s.check("the copy bot's binding sits beside the first bot's", common.COPY_OWNER_BINDING ==
+            "/etc/crypto-auto/credentials/copy-owner-chat-id" and whales.OWNER == "copy-owner-chat-id")
+
+
+def by_tid_flip():
+    """AK's sweep as the API lists it, by trade id."""
+    return sorted(ak_sweep(0), key=lambda f: f["tid"])
+
+
 SECTIONS = (("A", section_a), ("B", section_b), ("C", section_c), ("D", section_d), ("E", section_e),
             ("F", section_f), ("G", section_g), ("H", section_h), ("I", section_i), ("J", section_j),
             ("K", section_k), ("L", section_l), ("M", section_m), ("N", section_n), ("O", section_o),
@@ -6327,7 +6700,7 @@ SECTIONS = (("A", section_a), ("B", section_b), ("C", section_c), ("D", section_
             ("T", section_t), ("U", section_u), ("V", section_v), ("W", section_w), ("X", section_x),
             ("Y", section_y), ("Z", section_z), ("AA", section_aa), ("AB", section_ab), ("AC", section_ac),
             ("AD", section_ad), ("AE", section_ae), ("AF", section_af), ("AG", section_ag), ("AH", section_ah),
-            ("AI", section_ai), ("AJ", section_aj))
+            ("AI", section_ai), ("AJ", section_aj), ("AK", section_ak), ("AL", section_al))
 
 
 def main():

@@ -1,0 +1,27 @@
+[Unit]
+Description=Crypto assistant: the whale feed, the copy-trading test's whales to the owner's copy bot
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+User=cryptoauto
+Group=cryptoauto
+ExecStart=/usr/bin/python3 /srv/crypto-auto/vps/whales.py
+LoadCredential=copy-bot-token:/etc/crypto-auto/credentials/copy-bot-token
+LoadCredential=copy-owner-chat-id:/etc/crypto-auto/credentials/copy-owner-chat-id
+Environment=PYTHONDONTWRITEBYTECODE=1
+Restart=always
+RestartSec=30
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/spool/crypto-auto/copy /var/lib/crypto-auto
+MemoryAccounting=yes
+MemoryMax=128M
+Nice=5
+
+[Install]
+WantedBy=multi-user.target
