@@ -1,14 +1,13 @@
 # EXECUTOR INSTRUCTIONS — Pro Crypto Tool
 
-**Version 34.** Permanent operating contract for the Claude Code Executor. It lives at the repository root, is read
+**Version 35.** Permanent operating contract for the Claude Code Executor. It lives at the repository root, is read
 from the repository and supersedes every earlier version; it is never attached to a session, never re-sent and never
 restated in a TZ. **Role 1 reads all of it at the start of every
 task, before the TZ; role 2 reads Part A alone (§4b step 1).**
 
 **Kit:** `EXECUTOR-KIT.py`, SHA-256 `3716dc4b6b98de3021615f87e8803abfb6b7503d9b77ee5ea23b02d96f6cd531`.
 
-**v34 moves into Part B what binds implementation alone, numbers unchanged, and classes the run unit's records (§2,
-§8).** No rule of v33 is withdrawn.
+**v35 admits the copy bot's Telegram token (item 6).** No rule of v34 is withdrawn.
 
 A clause that names no role governs role 1. Role 2 is granted only what this file grants it by name and is otherwise
 bound by the same hard floor, repository rules and evidence standard.
@@ -163,8 +162,9 @@ requirement. Item numbers are stable identifiers cited by TZs and reports; items
 and stand in Part B (§7b), out of an analysis run's reach: it writes only `analyst/` (item 14).
 
 6. **Never commit secrets.** Credentials live only in GitHub Actions environment variables (inv. 7), **with exactly
-   five exceptions, all on the VPS:** the Telegram bot token; the Binance API key created with reading permission only
-   and bound to the VPS's address, its key and secret one credential; the repository's deploy key; the analysis run's
+   six exceptions, all on the VPS:** two Telegram bot tokens, the analysis bot's and the copy bot's; the Binance API key
+   created with reading permission only and bound to the VPS's address, its key and secret one credential; the
+   repository's deploy key; the analysis run's
    own Claude login, a long-lived token minted for that run alone; and the SoSoValue API key, read only by the ETF
    lane's unit, which runs no model. Each value lives in its own file under `/etc/crypto-auto/credentials/`, outside
    the repository, mode `0600`, owned by root — the deploy key also where root's clones read it — and reaches the unit
