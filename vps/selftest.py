@@ -6417,12 +6417,12 @@ def al_width(line):
 
 
 def al_lines(text):
-    """(visible line, inside a fold) for every line of a message."""
-    out, inside = [], False
+    """(visible line, kind) for every line of a message: "pre" in a table, "quote" in a quote, else "main"."""
+    out, inq, inpre = [], False, False
     for raw in text.split("\n"):
-        inside = inside or "<blockquote" in raw
-        out.append((html.unescape(re.sub(r"<[^>]*>", "", raw)), inside))
-        inside = inside and "</blockquote>" not in raw
+        inq, inpre = inq or "<blockquote" in raw, inpre or "<pre>" in raw
+        out.append((html.unescape(re.sub(r"<[^>]*>", "", raw)), "pre" if inpre else "quote" if inq else "main"))
+        inq, inpre = inq and "</blockquote>" not in raw, inpre and "</pre>" not in raw
     return out
 
 
@@ -6501,17 +6501,17 @@ class AlMarksApi(AlApi):
         return 200, {"ok": True, "result": True}
 
 
-def al_card_pos(side, entry, mark, value, lev=("cross", 10), liq=None):
-    return {"szi": Decimal(side), "side": side, "entry": entry, "mark": mark, "value": value, "upnl": 0.0, "lev": lev,
+def al_card_pos(side, entry, mark, value, lev=("cross", 10), liq=None, upnl=0.0):
+    return {"szi": Decimal(side), "side": side, "entry": entry, "mark": mark, "value": value, "upnl": upnl, "lev": lev,
             "liq": liq, "margin": value / lev[1], "raw": None, "funding": 0.0}
 
 
 def al_html_ok(text):
-    """Telegram's HTML as the feed uses it: b, i, code, expandable quotes and the marks' custom emoji closed in order,
-    no code in a quote, a custom emoji holding one emoji and nothing in code, no bare angle bracket, at most 4 096
-    visible characters."""
+    """Telegram's HTML as the feed uses it: b, i, code, pre, quotes and the marks' custom emoji closed in order --
+    nothing inside code or pre, no code, pre, custom emoji or quote inside a quote (the Bot API's rules on nesting), a
+    custom emoji holding one emoji --, no bare angle bracket, at most 4 096 visible characters."""
     stack, pos = [], 0
-    for m in re.finditer(r'<(/?)(b|i|code|blockquote|tg-emoji)( expandable| emoji-id="\d+")?>', text):
+    for m in re.finditer(r'<(/?)(b|i|code|pre|blockquote|tg-emoji)( expandable| emoji-id="\d+")?>', text):
         if "<" in text[pos:m.start()] or ">" in text[pos:m.start()]:
             return False
         pos = m.end()
@@ -6519,7 +6519,8 @@ def al_html_ok(text):
             if not stack or stack.pop() != m.group(2):
                 return False
         else:
-            if (m.group(2) == "code" and "blockquote" in stack) or "code" in stack:
+            if "code" in stack or "pre" in stack or (
+                    m.group(2) in ("code", "pre", "tg-emoji", "blockquote") and "blockquote" in stack):
                 return False
             if m.group(2) == "tg-emoji" and not (m.group(3) and text.startswith(
                     ("\U0001f4c8</tg-emoji>", "\U0001f4c9</tg-emoji>"), m.end())):
@@ -6663,7 +6664,7 @@ def section_al(s):
                 and sends[2].startswith("<b>\u2705 \u0417\u0410\u041a\u0420\u042b\u041b \u0412 \u041f\u041b\u042e\u0421"))
         s.check("the close: from the whale's average entry to his exit, the whole position's result, held, in the test",
                 "<code>0.7</code>" + nb + "\u2192 \U0001f4c9" + nb + "<code>0.6</code>" in sends[2] and "+80" + nb + "USDT" in sends[2]
-                and "\u0412 \u043f\u043e\u0437\u0438\u0446\u0438\u0438" + nb + "1" + nb + "\u043c\u0438\u043d" in sends[2]
+                and "\u0412 \u0441\u0434\u0435\u043b\u043a\u0435" + nb + "1" + nb + "\u043c\u0438\u043d" in sends[2]
                 and whales.T_IN_TEST in sends[2] and al_html_ok(sends[2]) and al_html_ok(sends[1]))
         # a sweep through zero: one flip message
         box["now"] = t0 + 300000
@@ -6710,14 +6711,32 @@ def section_al(s):
         press("\U0001f40b1\ufe0f\u20e3", chat=1)
         press("\U0001f40b1\ufe0f\u20e3", date=now_s - 3600)
         s.check("another chat and an old press are not answered", len(api.calls) == before)
+        n_sent = sum(1 for m, p in api.calls if m == "sendMessage")
         press("\U0001f40b1\ufe0f\u20e3")
-        panel = api.texts()[-1]
-        s.check("the whale's button: his panel with the keyboard -- the position, its stop, the test's mark, the last "
-                "24 hours", panel.startswith("<b>\U0001f40b1\ufe0f\u20e3" + nb + "\u041a\u0418\u0422" + nb + "\u21161" + nb + "\u00b7 0x1111\u20261111</b>")
-                and "<b>\U0001f534" + nb + "SHORT" + nb + "SUI</b>" in panel and "\U0001f9ea" in panel
-                and "\u0421\u0442\u043e\u043f" + nb + "<code>0.8</code>" in panel
-                and "\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044f \u0437\u0430" + nb + "24" + nb + "\u0447:" + nb + "3</b>" in panel
-                and "reply_markup" in api.calls[-1][1] and al_html_ok(panel))
+        sent1 = [p for m, p in api.calls if m == "sendMessage"][n_sent:]
+        got1 = [p["text"] for p in sent1]
+        s.check("the whale's button: whale 1's panel in the guard bot's style -- the summary, the position's card with "
+                "its liquidation, stop, time in the trade and the test's mark, then the last 24 hours, the keyboard on "
+                "the last message", len(got1) == 2
+                and got1[0].startswith("<b>\U0001f40b1\ufe0f\u20e3" + nb + "\u041a\u0418\u0422" + nb + "\u21161" + nb
+                                       + "\u00b7 0x1111\u20261111</b>\n<pre>")
+                and "<b>\U0001f534" + nb + "SUI" + nb + "\u00b7 SHORT" + nb + "\u00d710</b>" in got1[0] and "\U0001f9ea" in got1[0]
+                and "\n\u041b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u044f 4.2 \u00b7 500.0 %\n" in got1[0]
+                and "\n\u0421\u0442\u043e\u043f       0.8\n\u0412 \u0441\u0434\u0435\u043b\u043a\u0435   " in got1[0]
+                and got1[1].startswith("<b>\U0001f552" + nb + "\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044f \u0437\u0430"
+                                       + nb + "24" + nb + "\u0447" + nb + "\u00b7 3</b>\n<pre>")
+                and ["reply_markup" in p for p in sent1] == [False, True] and all(al_html_ok(t) for t in got1))
+        n_sent = sum(1 for m, p in api.calls if m == "sendMessage")
+        press("\U0001f40b2\ufe0f\u20e3")
+        sent2 = [p for m, p in api.calls if m == "sendMessage"][n_sent:]
+        got2 = [p["text"] for p in sent2]
+        s.check("whale 2's button: the feed's own style -- the position's card, its price with its mark above a quote "
+                "with the liquidation and its distance, then the last 24 hours",
+                len(got2) == 2 and "<b>\U0001f534" + nb + "SHORT" + nb + "LIT</b>" in got2[0] and "<blockquote>" in got2[0]
+                and "\u043b\u0438\u043a\u0432." + nb + "3.2258" + nb + "\u00b7" + nb + "15.2" + nb + "%" in got2[0]
+                and "<pre>" not in got2[0] and got2[1].startswith("<b>\U0001f552")
+                and ["reply_markup" in p for p in sent2] == [False, True] and all(al_html_ok(t) for t in got2))
+        panels = got1 + got2
         press("\U0001f9ea \u0422\u0415\u0421\u0422")
         test = api.texts()[-1]
         s.check("the test's button: day, booked per whale against thirty, open now, the end",
@@ -6790,12 +6809,12 @@ def section_al(s):
         s.check("markup refused: the same text once more as plain text", api.calls[-1][1]["text"] == "x & y"
                 and "parse_mode" not in api.calls[-1][1])
         api.refuse_html = False
-        feed_texts = [last, sends[1], sends[2], flips[0], margin[0], money[0], panel, late[0]] + told
+        feed_texts = [last, sends[1], sends[2], flips[0], margin[0], money[0], late[0]] + told
     finally:
         common.COPY_VIEW, common.COPY_OUTBOX, whales.SELECTION_PATH, whales.PERPETUALS_PATH, whales.EDIT_EVERY_S = saved
         shutil.rmtree(tmp, ignore_errors=True)
-    # TZ-92: the layout -- the owner's figures of 03.12.2026, a coin under a cent among them
-    nb_, sq = "\u00a0", ("\U0001f7e9", "\U0001f7e5")
+    # TZ-92 and TZ-93: the layout -- the owner's figures of 03.12.2026, a coin under a cent among them
+    nb_, sq = " ", ("\U0001f7e9", "\U0001f7e5")
     ids92 = {"up-gain": "5000000000000000001", "up-loss": "5000000000000000002", "down-gain": "5000000000000000003",
              "down-loss": "5000000000000000004"}
 
@@ -6804,7 +6823,7 @@ def section_al(s):
     saved_marks, whales.MARKS = whales.MARKS, dict(ids92)
     t92 = paper.day_start("2026-12-03") + 16 * 3600000
     acct92 = {"value": 482181.0, "ntl": 771490.0}
-    pos92 = {"ETH": al_card_pos(-1, 1602.5, 1609.3, 150235.0, ("cross", 20), 1690.4),
+    pos92 = {"ETH": al_card_pos(-1, 1602.5, 1609.3, 150235.0, ("cross", 20), 1690.4, upnl=-637.0),
              "SOL": al_card_pos(1, 66.041, 66.52, 109980.0),
              "REZ": al_card_pos(1, 0.002812, 0.0028491, 48120.0, ("isolated", 3), 0.0019234),
              "NEAR": al_card_pos(1, 3.2979, 3.4035, 45810.0, ("cross", 5)),
@@ -6824,22 +6843,28 @@ def section_al(s):
                      "late": False, "exits": None, "in_test": False, "opened_ms": None, "symbol": coin + "USDT"}, **extra)
     log92 = [{"t": t92 - k * 600000, "line": whales.log_line(b92("open", "C%02d" % k, "0", "-10", "10", 1.5))}
              for k in range(12)]
-    log92.append({"t": t92 - 250000, "line": "\U0001f195 SHORT OLD \u043f\u043e 1.5 \u00b7 15 USDT"})
+    log92.append({"t": t92 - 250000, "line": "\U0001f195 SHORT OLD по 1.5 · 15 USDT"})
     syms92 = {c + "USDT" for c in pos92}
-    panel92 = whales.panel(1, AL_P1, pos92, acct92, orders92, syms92, {"ETH": -1, "SOL": 1}, log92, t92, t92)
+    opened92 = {"ETH": t92 - (3 * 60 + 12) * 60000}
+    guard92 = whales.panel(1, AL_P1, pos92, acct92, orders92, syms92, {"ETH": -1, "SOL": 1}, log92, t92, t92, opened=opened92)
+    quote92 = whales.panel(2, AL_P1, pos92, acct92, orders92, syms92, {"ETH": -1, "SOL": 1}, log92, t92, t92, opened=opened92)
+    third92 = whales.panel(3, AL_P1, pos92, acct92, orders92, syms92, {}, [], t92, t92)
     trim92 = whales.render(b92("trim", "0G", "-48295", "-47958", "337", 0.097543, 142.0, entry_before=0.52023), 1,
                            al_card_pos(-1, 0.52023, 0.0975, 4678.0, ("cross", 3)), acct92, t92)
     open92 = whales.render(b92("open", "REZ", "0", "17113000", "17113000", 0.002812, exits=([], ["0.005865"])), 1,
                            pos92["REZ"], acct92, t92)
     close92 = whales.render(b92("close", "ETH", "-60", "0", "60", 1555.7, 1009.0, realized=1009.0, entry_before=1572.6,
                                 opened_ms=t92 - (5 * 60 + 13) * 60000), 1, None, acct92, t92)
+    free92 = whales.render(b92("open", "SOL", "0", "1665.3", "1665.3", 66.041, exits=([], [])), 1, pos92["SOL"], acct92, t92)
+    far92 = whales.render(b92("add", "NEAR", "10000", "13477", "3477", 3.2979, entry_before=3.2979, exits=([], [])), 1,
+                          dict(pos92["NEAR"], liq=0.41), acct92, t92)
     whales.MARKS = saved_marks
-    alerts = [x for x in feed_texts if x is not panel] + [trim92, open92, close92]
-    every = [(v, q) for t in alerts + [panel, panel92] for v, q in al_lines(t)]
-    s.check("TZ-92: every line of every message within the owner's screen -- 36, in a fold 40, an emoji two",
-            all(al_width(v) <= (40 if q else 36) for v, q in every))
-    s.check("TZ-92: a number never parts from its label or its unit -- a line breaks only after a dot, an arrow, a dash "
-            "or a comma", all(al_glued(v) for v, q in every if " OLD " not in v))     # OLD: written before TZ-92
+    alerts = [x for x in feed_texts if x not in panels] + [trim92, open92, close92, free92, far92]
+    every = [(v, k) for t in alerts + panels + guard92 + quote92 + third92 for v, k in al_lines(t)]
+    s.check("TZ-92: every line of every message within the owner's screen -- 36, in a quote 40, in a table 32, an emoji "
+            "two", all(al_width(v) <= {"main": 36, "quote": 40, "pre": 32}[k] for v, k in every))
+    s.check("TZ-92: a number never parts from its label or its unit -- outside a table a line breaks only after a dot, "
+            "an arrow, a dash or a comma", all(al_glued(v) for v, k in every if k != "pre"))
     s.check("TZ-92: an action's message carries no fold", not any("<blockquote" in t for t in alerts))
     pngs = [al_png(whales.mark_png(k.startswith("up"), k.endswith("gain"))) for k in whales.MARK_KEYS]
 
@@ -6923,24 +6948,71 @@ def section_al(s):
     finally:
         whales.MARKS = saved_marks
         shutil.rmtree(mtmp, ignore_errors=True)
-    card = ("<b>\U0001f534" + nb_ + "SHORT" + nb_ + "ETH</b>" + nb_ + "\u00b7 31.2" + nb_ + "%" + nb_ + "\u00b7 \U0001f9ea\n"
-            "\u0412\u0445\u043e\u0434" + nb_ + "<code>1602.5</code>" + nb_ + "\u2192 " + tg92("up-loss") + nb_ + "<code>1609.3</code>\n"
-            "\u041f\u043e\u0437\u0438\u0446\u0438\u044f" + nb_ + "=" + nb_ + "150" + nb_ + "235" + nb_ + "USDT" + nb_ + "\u00b7 \u00d720\n"
-            "\U0001f7e5" + nb_ + minus + "0.4" + nb_ + "%" + nb_ + "\u00b7 \u043b\u0438\u043a\u0432." + nb_ + "<code>1690.4</code>"
-            + nb_ + "\u00b7" + nb_ + "5.0" + nb_ + "%\n"
-            "\u0422\u0435\u0439\u043a" + nb_ + "<code>1585</code>" + nb_ + "\u00b7 \u0441\u0442\u043e\u043f" + nb_ + "<code>1650</code>\n")
-    s.check("TZ-92: a card -- entry and price, the position and its leverage, the result, the liquidation and its "
-            "distance, take and stop", card in panel92 and tg92("up-gain") + nb_ + "<code>0.0028491</code>" in panel92
-            and "\u00d73" + nb_ + "\u0438\u0437\u043e\u043b." in panel92 and al_html_ok(panel92))
-    acts = panel92[panel92.index("<b>\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044f"):]
-    heads = re.findall(r"\n(\d\d:\d\d)" + nb_ + "\U0001f195" + nb_ + "SHORT" + nb_ + r"(C\d\d)" + "\n\u21b3" + nb_, acts)
-    s.check("TZ-92: the panel's last actions -- ten of thirteen, newest first, a head and a line under it each; a "
-            "one-line entry written before TZ-92 shown as it was",
-            acts.startswith("<b>\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044f \u0437\u0430" + nb_ + "24" + nb_ + "\u0447:"
-                            + nb_ + "13" + nb_ + "\u00b7 \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0438\u0435" + nb_ + "10</b>")
-            and [c for h, c in heads] == ["C%02d" % k for k in range(9)]
-            and re.search(r"\n\d\d:\d\d" + nb_ + re.escape("\U0001f195 SHORT OLD \u043f\u043e 1.5 \u00b7 15 USDT") + r"\n\d\d:\d\d",
-                          acts) is not None)
+    quote_card = ("<b>\U0001f534" + nb_ + "SHORT" + nb_ + "ETH</b>" + nb_ + "\u00b7 31.2" + nb_ + "%" + nb_ + "\u00b7 \U0001f9ea\n"
+                  "\u0412\u0445\u043e\u0434" + nb_ + "<code>1602.5</code>" + nb_ + "\u2192 " + tg92("up-loss") + nb_
+                  + "<code>1609.3</code>\n<blockquote>\U0001f7e5" + nb_ + minus + "0.4" + nb_ + "%" + nb_ + "\u00b7 \u043b\u0438\u043a\u0432."
+                  + nb_ + "1690.4" + nb_ + "\u00b7" + nb_ + "5.0" + nb_ + "%\n\u041f\u043e\u0437\u0438\u0446\u0438\u044f" + nb_ + "=" + nb_
+                  + "150" + nb_ + "235" + nb_ + "USDT" + nb_ + "\u00b7 \u00d720\n\u0422\u0435\u0439\u043a" + nb_ + "1585" + nb_
+                  + "\u00b7 \u0441\u0442\u043e\u043f" + nb_ + "1650\n\u0412 \u0441\u0434\u0435\u043b\u043a\u0435" + nb_ + "3" + nb_
+                  + "\u0447" + nb_ + "12" + nb_ + "\u043c\u0438\u043d</blockquote>")
+    s.check("TZ-93: the feed's own card -- title, entry and price with its mark, then a quote: the result with the "
+            "liquidation and its distance, the position and its leverage, take and stop, the time in the trade",
+            quote_card in quote92[0] and "\U0001f7e9" + nb_ + "+0.7" + nb_ + "%" + nb_ + "\u00b7 \u043b\u0438\u043a\u0432." + nb_
+            + "\u043d\u0435" + nb_ + "\u0433\u0440\u043e\u0437\u0438\u0442\n" in quote92[0] and all(al_html_ok(t) for t in quote92))
+    guard_card = ("<b>\U0001f534" + nb_ + "ETH" + nb_ + "\u00b7 SHORT" + nb_ + "\u00d720</b>\n\U0001f7e5" + nb_ + minus + "0.4"
+                  + nb_ + "%" + nb_ + "\u00b7 31.2" + nb_ + "%" + nb_ + "\u0441\u0447\u0451\u0442\u0430" + nb_ + "\u00b7 \U0001f9ea\n"
+                  "<pre>\u0412\u0445\u043e\u0434       1602.5\n\u0426\u0435\u043d\u0430       1609.3\n"
+                  "\u041b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u044f 1690.4 \u00b7 5.0 %\n"
+                  "\u041f\u043e\u0437\u0438\u0446\u0438\u044f    150 235 USDT\nPnL        " + minus + "637 USDT\nROE        " + minus
+                  + "8.5 %\n\u0422\u0435\u0439\u043a       1585\n\u0421\u0442\u043e\u043f       1650\n"
+                  "\u0412 \u0441\u0434\u0435\u043b\u043a\u0435   3 \u0447 12 \u043c\u0438\u043d</pre>")
+    s.check("TZ-93: the guard bot's card -- title, the result in colour with the share and the test's mark, a table of "
+            "entry, price, liquidation and its distance, position, PnL, ROE, take, stop and time in the trade",
+            guard_card in guard92[0] and "\u041b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u044f \u043d\u0435 \u0433\u0440\u043e\u0437\u0438\u0442\n"
+            in guard92[0] and guard92[0].startswith("<b>\U0001f40b1\ufe0f\u20e3" + nb_ + "\u041a\u0418\u0422" + nb_ + "\u21161"
+                                                    + nb_ + "\u00b7 0x1111\u20261111</b>\n<pre>\u0421\u0447\u0451\u0442      ")
+            and all(al_html_ok(t) for t in guard92))
+
+    def card_title(c, guard):
+        short = pos92[c]["side"] < 0
+        if guard:
+            return "<b>" + ("\U0001f534" if short else "\U0001f7e2") + nb_ + c + nb_ + "\u00b7 " + ("SHORT" if short else "LONG")
+        return "<b>" + ("\U0001f534" + nb_ + "SHORT" if short else "\U0001f7e2" + nb_ + "LONG") + nb_ + c + "</b>"
+
+    def carded(texts, guard):
+        return [sum(t.count(card_title(c, guard)) for t in texts) for c in sorted(pos92)]
+    s.check("TZ-93: whale 1 in the guard bot's style, whales 2 and 3 in the feed's own -- every position a card, none "
+            "folded, the actions a message of their own after them",
+            whales.PANEL_STYLE == {1: "island"} and carded(guard92[:-1], True) == [1] * len(pos92)
+            == carded(quote92[:-1], False) == carded(third92[:-1], False) and "<pre>" in guard92[0] and "<blockquote>" not in "".join(guard92)
+            and "<blockquote>" in quote92[0] and "<pre>" not in "".join(quote92 + third92)
+            and not any("\u0415\u0449\u0451" in t for t in guard92 + quote92)
+            and guard92[-1].startswith("<b>\U0001f552") and quote92[-1].startswith("<b>\U0001f552")
+            and third92[-1] == whales.T_ACTIONS_NONE)
+    yday = t92 - 21 * 3600000      # 23:00 in Tbilisi the day before
+    log93 = log92[:3] + [{"t": yday, "line": "\u2705 SHORT ETH \u0437\u0430\u043a\u0440\u044b\u0442 \u043f\u043e 1574.8 \u00b7 "
+                                        "\U0001f7e9 +1" + nb_ + "669" + nb_ + "USDT"}]
+    acts_g, acts_q = whales.actions_block(log92, t92, True), whales.actions_block(log92, t92, False)
+    yday_g, yday_q = whales.actions_block(log93, t92, True), whales.actions_block(log93, t92, False)
+    s.check("TZ-93: the last actions -- ten of thirteen, newest first; in the guard's style one table, time and head, "
+            "price and money under them; in the feed's own a head in bold and a line under it each, an empty line "
+            "between; an entry written before TZ-92 cut before its price; yesterday's after a mark",
+            acts_g.startswith("<b>\U0001f552" + nb_ + "\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044f \u0437\u0430" + nb_ + "24"
+                              + nb_ + "\u0447" + nb_ + "\u00b7 10" + nb_ + "\u0438\u0437" + nb_ + "13</b>\n<pre>")
+            and re.findall(r"\d\d:\d\d \U0001f195 SHORT (C\d\d|OLD)\n {6}1\.5 \u00b7 ", acts_g)
+            == ["C00", "OLD"] + ["C%02d" % k for k in range(1, 9)]
+            and re.findall(r"\n\n<b>\d\d:\d\d" + nb_ + "\u00b7 \U0001f195" + nb_ + "SHORT" + nb_ + r"(C\d\d|OLD)</b>\n\u21b3"
+                           + nb_ + "\u043f\u043e" + nb_ + "1.5" + nb_ + "\u00b7 ", acts_q)
+            == ["C00", "OLD"] + ["C%02d" % k for k in range(1, 9)]
+            and "\n\u0432\u0447\u0435\u0440\u0430\n" in yday_g and "\n\n<i>\u0432\u0447\u0435\u0440\u0430</i>\n\n<b>" in yday_q
+            and "\u2705 SHORT ETH \u0437\u0430\u043a\u0440\u044b\u0442\n      1574.8 \u00b7 \U0001f7e9 +1 669 USDT" in yday_g
+            and yday_g.count("\u0432\u0447\u0435\u0440\u0430") == 1
+            and all(al_html_ok(t) for t in (acts_g, acts_q, yday_g, yday_q)))
+    s.check("TZ-93: the liquidation in every action's message where the position is read -- far away as near, «не "
+            "грозит» where Hyperliquid names no price",
+            "\u041b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u044f:" + nb_ + "\u043d\u0435" + nb_ + "\u0433\u0440\u043e\u0437\u0438\u0442" in free92
+            and "\u041b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u044f" + nb_ + "<code>0.41</code>" + nb_ + "\u00b7 \u0434\u043e \u043d\u0435\u0451"
+            + nb_ + "88.0" + nb_ + "%" in far92)
     trim_text = ("<b>\u2796 \u0427\u0410\u0421\u0422\u0418\u0427\u041d\u041e \u0417\u0410\u041a\u0420\u042b\u041b" + nb_
                  + "\u00b7 \U0001f40b1\ufe0f\u20e3</b>\n<b>\U0001f534" + nb_ + "SHORT" + nb_ + "0G</b>" + nb_ + "\u00b7 1.0" + nb_
                  + "%" + nb_ + "\u0441\u0447\u0451\u0442\u0430\n\u0417\u0430\u043a\u0440\u044b\u043b" + nb_ + "\U0001f449"
@@ -6952,12 +7024,19 @@ def section_al(s):
                  "\u0435 \u0442\u0435\u0441\u0442\u0430")
     s.check("TZ-92: the trim of 0G as the owner drew it -- closed, entry to exit, fixed, the rest in the trade",
             trim92 == trim_text)
-    # the panel of a whale with fifty positions stays one message
+    # the panel of a whale with sixty positions: every card, in as many messages as Telegram's length needs
     many = {"C%02d" % i: {"szi": Decimal(-1), "side": -1, "entry": 1.0, "value": 1000.0 - i, "mark": 0.9, "upnl": 1.0,
                           "lev": ("cross", 3), "liq": None, "margin": 1.0, "raw": None, "funding": 0.0} for i in range(60)}
-    big = whales.panel(1, AL_P1, many, {"value": 1e6, "ntl": 5e4}, [], {"C%02dUSDT" % i for i in range(55)}, {}, [], 0, 0)
-    s.check("sixty positions: five in full, forty folded, ten counted, five off Binance named, one message",
-            al_html_ok(big) and "\u2026\u0438 \u0435\u0449\u0451" + nb + "10" in big and "C55, C56, C57, C58, C59" in big)
+    syms60 = {"C%02dUSDT" % i for i in range(55)}
+    big = {r: whales.panel(r, AL_P1, many, {"value": 1e6, "ntl": 5e4}, [], syms60, {}, [], 0, 0) for r in (1, 2)}
+    titles = {1: lambda c: "<b>\U0001f534" + nb + c + nb + "\u00b7 SHORT", 2: lambda c: "<b>\U0001f534" + nb + "SHORT" + nb + c + "</b>"}
+    s.check("sixty positions: each of the 55 on Binance a card once in both styles, in as many messages as Telegram's "
+            "length needs, the next ones titled as a continuation, the five off Binance named, the actions last",
+            all(len(b) >= 3 and all(al_html_ok(t) for t in b)
+                and [sum(t.count(titles[r]("C%02d" % i)) for t in b[:-1]) for i in range(60)] == [1] * 55 + [0] * 5
+                and b[1].startswith("<b>" + whales.tag(r) + nb + "\u041a\u0418\u0422" + nb + "\u2116%d" % r + nb
+                                    + "\u00b7 \u043f\u0440\u043e\u0434\u043e\u043b\u0436\u0435\u043d\u0438\u0435</b>\n\n")
+                and "C55, C56, C57, C58, C59" in b[-2] and b[-1] == whales.T_ACTIONS_NONE for r, b in big.items()))
     with_verdict = dict(view, verdict={"readable": True, "passed": False, "cells": {
         "1800/stop": {"top": 0.001, "null_median": 0.002, "picks": {AL_P1: 0.0012, AL_P2: 0.0008},
                       "null": {"n%d" % i: i / 10000.0 for i in range(30)}},
