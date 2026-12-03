@@ -1,15 +1,15 @@
 # ANALYST INSTRUCTIONS — Crypto Market Analysis Engine
 
-**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-12-03-a.**
+**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-12-03-b.**
 
 **Authority.** Authoritative in GitHub and read there alone, written by the Architect and uploaded whole by the Boss;
 the analyst never edits it (`EXECUTOR-INSTRUCTIONS.md` §7 item 14). A rule not here is not in force, a rule here is
 repeated nowhere else, and where it and the contract touch the contract wins. English; Russian labels («…») verbatim.
 
-**`2026-12-03-a` takes the tracked whales out of the answer** — their own bot carries every action, the owner's
-decision of 03.12.2026 (§2) — and gives `press.py scale` the pair (§4), on `2026-11-27-b`: every number of a run is
-`vps/press.py`'s (§4a), the trader reads under 20 000 tokens in at most fifteen turns, and two hunters share the hunt
-(§16). **§6 and §6a do not move, `sec6_md5` stays.**
+**`2026-12-03-b` hunts where a card can stand** — the list coins whose book state can carry one, and the systemic
+classes, crypto's news before the freeze among them (§16) — and prints the BTC range's upper quartile (§2): every
+number is `vps/press.py`'s (§4a), the trader reads under 20 000 tokens in fifteen turns, and the whales have their
+bot (§2). **§6 and §6a do not move, `sec6_md5` stays.**
 
 **Who reads what:** the trader §15, then its one command (§15); each hunter §16 and what it names; the sheriff §17
 alone; §4a is the press's, read by code and the Architect and by no model.
@@ -98,7 +98,7 @@ and wording change only by his decision. A message ends at the break line: one l
 🔎 Проверено: N монет списка + M вне списка · событий на 7 дней: K
 ⁣
 # ₿ BTC — ПРОГНОЗ НА 24–48 ЧАСОВ
-⚪ **НЕЙТРАЛЬНО** · ожидаемый ход **±X.X%**
+⚪ **НЕЙТРАЛЬНО** · обычный ход **±X.X%** · каждый 4-й раз больше **±Y.Y%**
 ```
  XX XXX ┐ сопротивление 2
  XX XXX ┘
@@ -241,8 +241,8 @@ most, each a «┐»/«┘» pair and a zone of one price a «─» line naming 
 a side with none prints «нет — цена у максимума / минимума месяца $X», and under a GAP the map does not print. **The
 word is never a distance to a level or a touch probability:** it names the scenario the evidence favours — where the
 price stands in the map, how BTC reached it, a print it answered, the positioning classes, the ETF days — and is
-`НЕЙТРАЛЬНО` where they disagree, «Почему» then naming the cancel price that decides. «ожидаемый ход» is the brief's
-two-day scale signed by the word.
+`НЕЙТРАЛЬНО` where they disagree, «Почему» then naming the cancel price that decides. «обычный ход» is the brief's
+two-day median and «каждый 4-й раз больше» its upper quartile, both signed by the word.
 
 **`# РЫНОК`.** The brief's verdict, gauge, regime word and BTC and list lines — «Альткоины списка» the median
 24-hour change of the list's coins without BTC; the quote one line per indicator in
@@ -560,9 +560,8 @@ carries no band of its own, and the trader alone reads it, against §8.
 **No numeral here is a threshold on the answer** (map inv. 49): every band is the coin's own month, computed
 in this run from these reads, a zero is a sign and no band, and the quartile is the cut §4 already measures
 a verdict's range with. **What a class is WORTH is measured on the exchange's own archive of the same
-series** — `data.binance.vision` keeps, per perpetual and per day, a `metrics` file of five-minute rows
-carrying the open interest and both ratios, back to 2020 for BTC — and until that reading exists no class
-claims an edge (map §10, inv. 32).
+series** (`data.binance.vision`'s daily `metrics` files), and until that reading exists no class claims an edge (map
+§10, inv. 32).
 
 **The derivatives read of BTC — the owner's request of 18.11.2026**, each request once, keyless, a refusal recorded once
 and never retried (§6):
@@ -1517,7 +1516,7 @@ trader's checks are §14's.
     «Not acted on» is not one of its three states.
 32. **No lane's `sec6_md5` was written by a run that did not read the lane** (§6a), and
     every lane not read this run is named in the appendix with its previous read date.
-63. **Every coin of `tokens[]` has a `sweeps.coins` entry read from its own row of §6a's
+63. **Every coin of «Turnover order» has a `sweeps.coins` entry read from its own row of §6a's
     channel table, and every LANE that table gives it** (§6) — the top-level five for its
     first row, `c2` for its second and `c3` for its third — or is named in the appendix with the
     reason and the lane that is short. A lane whose `host` is not that row's `Answers from` was
@@ -1525,12 +1524,12 @@ trader's checks are §14's.
     fails it on the others rather than passing on the first. A universe swept for event TYPES
     has not been swept for its own coins, and a count taken per coin AND per lane is the
     only form in which that gap is visible.
-72. **Every coin of `tokens[]`, every book lane and every systemic lane carries THIS run's
+72. **Every coin of «Turnover order», every book lane and every systemic lane carries THIS run's
     discovery search** (§6) — query and count in the appendix and in `sweeps.discovery` — and every
     dated hit inside the holding window was followed to its publisher and classed, or discarded by a
     named reason. A run without a discovery search has not hunted, whatever its lanes returned, and a
     search an earlier run made is not this run's.
-90. **Lane coverage is measured for every coin whose `coverage` record does not carry this run's
+90. **Lane coverage is measured for every coin of «Turnover order» whose `coverage` record lacks this run's
     `sec6_md5`, by §6a's three named parts** — the move, `carried`, the status — and every
     `охвачена` names the lane's record that ANNOUNCED the change, by its title and date: **a coin
     passed on records merely dated inside the window fails this item.** Every coin left
@@ -1541,13 +1540,13 @@ trader's checks are §14's.
     as a measurement skipped, and re-tried on every run.
 91. **`# СОБЫТИЯ` ends with «⚠️ Поиск событий неполный: …» exactly when `analyst/state.json`, as this run
     wrote it, shows a lane stale by date or by `sec6_md5` — the two exchange lanes by their `ts` and the
-    unlock lane by each coin's `d` (§6a) — a coin, book or systemic lane without this
+    unlock lane by each coin's `d` (§6a) — a coin of «Turnover order», a book or systemic lane without this
     run's discovery search, or a coin item 90 required, COULD measure and did not** (§2) — a coin at
     `неизмерима` is not one — **and the line names what is short:** the coins, at most six and «и ещё N», and «часть
     монет вне списка» for a book or forward row (the owner's request of 16.11.2026). The audit reads the state and
     the answer side by side, and a disagreement fails this item in either direction.
-98. **The three largest movers of `x` passing §3B's four filters, and the three coins of the list
-    whose 24-hour change in `c` lies furthest from the median of `c`, carry a line in the
+98. **The three largest movers of `x` passing §3B's four filters, and the three coins of «Turnover order»
+    whose 24-hour change in `c` lies furthest from the list's median of `c`, carry a line in the
     appendix** — computed by the press and carried in the hunters' prompt (§15), the hunters never opening the
     payload — the move, and the event this run's hunt held for the coin or the search pair run
     after it (§5 step 5, §12). **Where the hunt held nothing, the search is RUN: «nothing in the
@@ -1566,8 +1565,7 @@ trader's checks are §14's.
     finds is placed by §6's rules, and a state change or a partnership with
     its reaction in the payload prints under `УЖЕ БЫЛО СЕГОДНЯ`. A mover whose primary-dated event
     lay inside the window and was not in the hunt is a coverage gap named for the Architect, never
-    printed (§1): a forward search that finds nothing while the alts move is a failure to
-    investigate, and this line is where the investigation starts.
+    printed (§1).
 99. **The exchange's two reads were taken THIS run, first — the stream record and `exchangeInfo` — and
     every line naming a symbol of `c` or of a filtered row of `x`, and every listing or delivery date of
     such a symbol inside the window, went somewhere** (§6a) — an item, a forward candidate, the `Почему` of a
@@ -1577,7 +1575,7 @@ trader's checks are §14's.
     it returned.
 100. **The hunt ran in §5 step 5's order, each hunter its own part** — every step completed, or named as the step
     the hunter stopped in — and no read of a later step of a part was made while an earlier one of it was incomplete.
-    A forum or a stale lane read before every list coin's discovery search, and a vector read before every list coin's
+    A forum or a stale lane read before every discovery search of «Turnover order», and a vector read before its
     stale lanes and item 90's coverage, fail this item; the BOOK hunter starts once the LIST hunter has returned.
 102. **`sec6_md5` was computed by §6a's own command**, and the log carries the command verbatim
     beside its output.
@@ -1600,9 +1598,7 @@ trader's checks are §14's.
     thing the audit measures.
 125. **The hunt's macro search named no event it expected, its earnings and world searches ran, and every rate
     decision of the four central banks dated inside the window is an `ITEMS` line naming the outcome the market prices
-    or «priced outcome not found»** (§16). A macro query naming the events the store already holds fails this item —
-    measured 24.10.2026: «… FOMC GDP PCE» found the FOMC, GDP and PCE and missed the ECB, the Bank of Japan and three
-    mega-cap reports.
+    or «priced outcome not found»** (§16). A macro query naming the events the store already holds fails this item.
 **A number this list no longer carries is retired, or is one of §14's checks.**
 
 ---
@@ -1612,9 +1608,8 @@ trader's checks are §14's.
 **The templates of §2 fix the vocabulary;** there is no grade but «⭐ STRONG» and «📈 ПЕРСПЕКТИВНЫЕ», and «Почему» names
 the large players «киты набирают лонг / шорт».
 
-**⭐ STRONG is a pre-registered confluence** — the owner's decision of 18.11.2026, from his years on Binance that strong
-trades appear where a powerful catalyst, above all a collaboration with another project, meets the market. **A card is
-STRONG where all four hold at the freeze:**
+**⭐ STRONG is a pre-registered confluence** — the owner's decision of 18.11.2026. **A card is STRONG where all four
+hold at the freeze:**
 
 1. **Signal** — the book's own state on the card's side: an entry due today or a trigger within the week's reach
    (§4); the side is the program's, never the catalyst's.
@@ -1905,7 +1900,9 @@ complete, and the BOOK hunter starts once the LIST hunter has returned, whatever
 **The steps:**
 
 - **A — the catalyst hunt:** §5 step 5's steps of your part in order (below), under §6 and §6a unchanged. Its coins are
-  the list coins and the book rows of your prompt; its book coins for the unlock lane are those rows, the
+  your prompt's «Turnover order» — the list coins whose book state can carry a card (§4); a held coin's news reaches the
+  owner through the radar, and where §6, §6a and items 63, 90 and 98 say a list coin or `tokens[]`, read a coin of
+  «Turnover order» — and its book rows; its book coins for the unlock lane are those rows, the
   forward rows and every coin a hit dates a cliff for, looked up as §6a says. **A hit of steps 2 and 7 on an
   outside row of your prompt is a hit on a book coin** — its event, date and side go to `ITEMS` and `FORWARD` as
   a list coin's do, it is never set aside as outside the book, and your `COVERAGE` line's `outside` count is every
@@ -1931,6 +1928,8 @@ complete, and the BOOK hunter starts once the LIST hunter has returned, whatever
   lines: the one or two facts that moved markets in the 24 hours before the freeze, each in a sentence a non-specialist
   reads, from an outlet named on its own page — a wire service, a financial daily or a broadcaster — with the hit's
   publication time; never an aggregator, a blog, an opinion or a forecast, and never a fact published after the freeze.
+  **`sys|crypto` — «bitcoin crypto market news <D Month YYYY>», for the same two days — gives `WORLD` lines by the same
+  rules:** what moved crypto as a whole — an agency's or a government's statement, a hack, a venue's failure (map §10).
 - **S — the STRONG sweep — the owner's decision of 18.11.2026.** For every coin of your part — the list's «Signal
   coins» for the LIST hunter; the book and forward rows and the other «Signal coins» for the BOOK hunter — the coins a
   STRONG card can stand on (§8) — one search «<project> partnership OR integration OR listing OR mainnet OR upgrade»
@@ -1986,11 +1985,11 @@ refused and named — and each hunter's record records each step of its part and
    every coin it carries, `tokens[]` and the screen's candidates alike;
 3. **the horizon store's entries dated inside the holding window**, each re-read at its `src`
    (§11);
-4. **every list coin's discovery search** (§6) — first the coins no channel serves, a coin with no
+4. **every discovery search of «Turnover order»** (§6) — first the coins no channel serves, a coin with no
    row in §6a's channel table or one item 90 left `неохваченная`, because the search is their only
    eye; then the rest in descending 24-hour turnover of the coin's row of `c`; **then item 98's list movers**,
    each where the hunt so far holds nothing on it — the owner's moving coins are the head;
-5. **every list coin's stale lanes**, in step 4's order;
+5. **the stale lanes of «Turnover order»**, in step 4's order;
 6. **item 90's coverage measurement;**
 7. **§6's systemic searches, then its book searches**, every hit followed to its publisher — a cliff
    a book hit dates goes first to the unlock lane (§6a);
@@ -2000,8 +1999,7 @@ refused and named — and each hunter's record records each step of its part and
 9. **the owner's vectors** (§11), **then the stale type lanes.**
 
 **The order is the owner's: his own coins first, the rest of the market after them** — his decision of
-19.10.2026, because an event missed on a coin of his list is a loss on a coin he trades, and one missed
-outside it is a trade he was not going to take. Steps 1 to 3 are a few reads for the whole universe and
+19.10.2026. Steps 1 to 3 are a few reads for the whole universe and
 run first for that reason alone; from step 4 on, nothing outside the list is read before the LIST hunter has
 returned. **§6a's «(§5 step 4)» — the cliff a book hit dates — names step 7 of
 this order:** §6 and §6a keep their bytes until their next rule edit, because a byte moved there re-opens
