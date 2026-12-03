@@ -14,15 +14,21 @@ places no order and asks the info API for at most WEIGHT_PER_MIN.
 """
 import argparse
 import html
+import http.client
+import io
 import json
 import math
 import os
 import queue
 import re
 import resource
+import struct
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
+import zlib
 from datetime import datetime
 from decimal import Decimal
 from itertools import groupby
@@ -52,6 +58,12 @@ MONEY_MIN_USD = 1000.0        # an account's deposit, withdrawal or transfer bel
 LOG_KEEP_MS = paper.DAY_MS    # the panel's actions: the last 24 hours
 TEST_KEEP_MS = 15 * 60000     # a test position the view no longer lists stays marked this long for its close
 TOP_ROWS = 5
+LOG_ROWS = 10                 # TZ-92: the panel's last actions, newest first
+MARKS_NAME = "whalemarks"     # TZ-92: the copy bot's own set of price marks, <name>_by_<bot username>
+MARKS_TITLE = "Whale price marks"
+MARKS_RETRY_S = 3600          # a set not read or not created is tried again an hour later
+MARK_KEYS = ("up-gain", "up-loss", "down-gain", "down-loss")
+MARK_RGB = {True: (52, 199, 89), False: (255, 59, 48)}     # the whale's gain green, his loss red (iOS colours)
 REST_ROWS = 40
 LIQ_SHOWN = 0.5               # a cross liquidation price nearer than this share of the price is printed
 VIEW_EVERY_S = 30
@@ -68,13 +80,21 @@ SELECTION_PATH = os.path.join(common.DEPLOY_CLONE, paper.RECORD_DIR, "selection.
 TOKEN, OWNER = "copy-bot-token", "copy-owner-chat-id"
 NO_PREVIEW = {"is_disabled": True}
 
-# --- the texts, character for character (TZ-90 section 2) ------------------------------------------------------
+# --- the texts, character for character (TZ-90 section 2; TZ-92 the layout) ---------------------------------------
+# TZ-92: a line of a message fits the owner's screen, and one that still meets a narrower screen breaks only after a
+# list's dot, an arrow, a dash or a comma -- every number is glued to its label and its unit by a no-break space.
 NB = "\u00a0"
 MINUS = "\u2212"
+SEP = NB + "\u00b7 "               # a list's dot, glued to what stands before it: a line breaks only after it
+DOT = NB + "\u00b7" + NB           # the dot inside one unit, which no line break splits
+ARROW = NB + "\u2192 "             # entry to price: a line breaks only after the arrow
+SUB = "\u21b3" + NB                # the second line of the entry above it
 WHALE = "\U0001f40b"
-SIDE = {1: "\U0001f7e2 LONG", -1: "\U0001f534 SHORT"}
+SIDE = {1: "\U0001f7e2" + NB + "LONG", -1: "\U0001f534" + NB + "SHORT"}
 SIDE_WORD = {1: "LONG", -1: "SHORT"}
 GAIN, LOSS = "\U0001f7e9", "\U0001f7e5"
+POINT = "\U0001f449"
+MARK_ALT = {True: "\U0001f4c8", False: "\U0001f4c9"}   # a price mark's own emoji: where a custom one is not shown
 TEST_MARK = "\U0001f9ea"
 TEST_BUTTON = "\U0001f9ea \u0422\u0415\u0421\u0422"
 H_OPEN = "\U0001f195 \u041d\u041e\u0412\u0410\u042f \u041f\u041e\u0417\u0418\u0426\u0418\u042f"
@@ -86,83 +106,76 @@ H_LIQ = "\u26a0\ufe0f \u041b\u0418\u041a\u0412\u0418\u0414\u0410\u0426\u0418\u04
 H_MARGIN = {True: "\U0001f4b0 \u0414\u041e\u0411\u0410\u0412\u0418\u041b \u041c\u0410\u0420\u0416\u0423", False: "\U0001f4b8 \u0421\u041d\u042f\u041b \u041c\u0410\u0420\u0416\u0423"}
 H_MONEY = {True: "\U0001f4b0 \u041f\u041e\u041f\u041e\u041b\u041d\u0418\u041b \u0421\u0427\u0401\u0422", False: "\U0001f4b8 \u0412\u042b\u0412\u0415\u041b \u0421\u041e \u0421\u0427\u0401\u0422\u0410"}
 T_IN_TEST = "\U0001f9ea \u0412 \u0437\u0430\u0447\u0451\u0442\u0435 \u0442\u0435\u0441\u0442\u0430"
-T_LATE = "\u23f1 \u0421\u0434\u0435\u043b\u043a\u0430 \u0432 {hhmm} \u2014 \u0441\u043e\u043e\u0431\u0449\u0435\u043d\u0438\u0435 \u0441 \u043e\u043f\u043e\u0437\u0434\u0430\u043d\u0438\u0435\u043c"
-T_NA = "\u043d/\u0434"
-T_NONE = "\u043d\u0435\u0442"
-T_MLN = "\u043c\u043b\u043d"
-T_ACCOUNT = "\u0421\u0447\u0451\u0442 \u043a\u0438\u0442\u0430 {value} \u00b7 \u043f\u043b\u0435\u0447\u043e \u0441\u0447\u0451\u0442\u0430 \u00d7{lev}"
-T_FILLS = "{n} {word} \u0437\u0430 {sec} \u0441"
-FILL_WORDS = ("\u0441\u0434\u0435\u043b\u043a\u0430", "\u0441\u0434\u0435\u043b\u043a\u0438", "\u0441\u0434\u0435\u043b\u043e\u043a")
-T_EXITS = "\u0421\u0442\u043e\u043f \u043a\u0438\u0442\u0430: {sl} \u00b7 \u0442\u0435\u0439\u043a: {tp}"
-T_EXITS_NA = "\u0421\u0442\u043e\u043f \u0438 \u0442\u0435\u0439\u043a \u043a\u0438\u0442\u0430: \u043d/\u0434"
-T_EXIT = "<code>{px}</code> ({pct})"
-T_EXIT_PLAIN = "{px} ({pct})"
-T_MORE = " \u0438 \u0435\u0449\u0451 {n}"
-T_OPEN_ENTRY = "\u0412\u0445\u043e\u0434 \u043a\u0438\u0442\u0430 <code>{px}</code> \u00b7 {value}"
-T_OPEN_SHARE = "{approx}{share} \u0441\u0447\u0451\u0442\u0430 \u00b7 \u043f\u043b\u0435\u0447\u043e {lev}"
-T_OPEN_SHARE_NOLEV = "\u2248{share} \u0441\u0447\u0451\u0442\u0430"
-T_VOLUME = "\u041e\u0431\u044a\u0451\u043c: {qty} {coin} \u00b7 {fills}"
-T_LIQ_AT = "\u041b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u044f \u043a\u0438\u0442\u0430: {px}"
-T_BINANCE = "Binance: {symbol}"
-T_ADD_LINE = "\u0414\u043e\u0431\u0430\u0432\u0438\u043b {qty} {coin} \u043f\u043e <code>{px}</code> = {value}"
-T_ADD_POS = "\u041f\u043e\u0437\u0438\u0446\u0438\u044f +{grow} \u2192 {qty} {coin} \u00b7 {share} \u0441\u0447\u0451\u0442\u0430"
-T_ADD_POS_NOSHARE = "\u041f\u043e\u0437\u0438\u0446\u0438\u044f +{grow} \u2192 {qty} {coin}"
-T_AVG = "\u0421\u0440\u0435\u0434\u043d\u044f\u044f \u043a\u0438\u0442\u0430: <code>{was}</code> \u2192 <code>{now}</code>"
-T_WITH = "\u0414\u043e\u0431\u043e\u0440 \u043f\u043e \u0445\u043e\u0434\u0443 \u0441\u0434\u0435\u043b\u043a\u0438: \u043f\u043e\u0437\u0438\u0446\u0438\u044f \u0432 \u043f\u043b\u044e\u0441\u0435 \u043d\u0430 {pct}"
-T_AGAINST = "\u0423\u0441\u0440\u0435\u0434\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u043e\u0442\u0438\u0432 \u0445\u043e\u0434\u0430: \u043f\u043e\u0437\u0438\u0446\u0438\u044f \u0432 \u043c\u0438\u043d\u0443\u0441\u0435 \u043d\u0430 {pct}"
-T_LEV_LIQ = "\u041f\u043b\u0435\u0447\u043e {lev} \u00b7 \u043b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u044f {liq}"
-T_LEV_ONLY = "\u041f\u043b\u0435\u0447\u043e {lev}"
-T_TRIM_LINE = {1: "\u041f\u0440\u043e\u0434\u0430\u043b {qty} {coin} \u043f\u043e <code>{px}</code> \u2014 {part} \u043f\u043e\u0437\u0438\u0446\u0438\u0438",
-               -1: "\u041e\u0442\u043a\u0443\u043f\u0438\u043b {qty} {coin} \u043f\u043e <code>{px}</code> \u2014 {part} \u043f\u043e\u0437\u0438\u0446\u0438\u0438"}
-T_FIXED = "\u0417\u0430\u0444\u0438\u043a\u0441\u0438\u0440\u043e\u0432\u0430\u043b {mark} {pnl}"
-T_LEFT = "\u041e\u0441\u0442\u0430\u043b\u043e\u0441\u044c {qty} {coin} \u00b7 {share} \u0441\u0447\u0451\u0442\u0430"
-T_LEFT_NOSHARE = "\u041e\u0441\u0442\u0430\u043b\u043e\u0441\u044c {qty} {coin}"
 T_NOT_IN_TEST = "\u041d\u0435 \u0432 \u0437\u0430\u0447\u0451\u0442\u0435 \u0442\u0435\u0441\u0442\u0430"
-T_ENTRY_EXIT = "\u0421\u0440\u0435\u0434\u043d\u0438\u0439 \u0432\u0445\u043e\u0434 \u043a\u0438\u0442\u0430 {entry} \u2192 \u0432\u044b\u0445\u043e\u0434 {exit}: {pct}"
-T_FEE = " \u00b7 \u043a\u043e\u043c\u0438\u0441\u0441\u0438\u044f {fee}"
-T_CLOSE_MOVE = "\u0412\u0445\u043e\u0434 <code>{entry}</code> \u2192 \u0432\u044b\u0445\u043e\u0434 <code>{exit}</code> \u00b7 {mark} {pct}"
-T_CLOSE_EXIT = "\u0412\u044b\u0445\u043e\u0434 <code>{exit}</code>"
-T_RESULT = "\u0420\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442 \u043a\u0438\u0442\u0430: {mark} {pnl}"
-T_RESULT_LAST = "\u0420\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442 \u043d\u0430 \u0437\u0430\u043a\u0440\u044b\u0442\u0438\u0438 \u043e\u0441\u0442\u0430\u0442\u043a\u0430: {mark} {pnl}"
-T_HELD = "\u0412 \u043f\u043e\u0437\u0438\u0446\u0438\u0438 {held}"
-T_CLOSED_QTY = "\u0417\u0430\u043a\u0440\u044b\u0442\u043e {qty} {coin} = {value} \u00b7 {fills}"
-T_FLIP_SIDE = "<b>{was} \u2192 {now} {coin}</b>"
-T_FLIP_LINE = {1: "\u041a\u0443\u043f\u0438\u043b {qty} {coin} \u043f\u043e <code>{px}</code>", -1: "\u041f\u0440\u043e\u0434\u0430\u043b {qty} {coin} \u043f\u043e <code>{px}</code>"}
-T_FLIP_CLOSED = "\u274c {side} \u0437\u0430\u043a\u0440\u044b\u0442: {move}{result}"
-T_FLIP_CLOSED_WIN = "\u2705 {side} \u0437\u0430\u043a\u0440\u044b\u0442: {move}{result}"
-T_FLIP_OPENED = "\U0001f195 {side} \u043e\u0442\u043a\u0440\u044b\u0442: {qty} {coin} = {value}{share}{lev}"
-T_LIQ_LINE = "\u0411\u0438\u0440\u0436\u0430 \u0437\u0430\u043a\u0440\u044b\u043b\u0430 {qty} {coin} \u043f\u043e <code>{px}</code> \u2014 {part} \u043f\u043e\u0437\u0438\u0446\u0438\u0438"
-T_MARGIN_LINE = "{amount} \u0438\u0437\u043e\u043b\u0438\u0440\u043e\u0432\u0430\u043d\u043d\u043e\u0439 \u043c\u0430\u0440\u0436\u0438 \u2192 {margin}"
-T_MARGIN_LIQ = "\u041b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u044f \u043a\u0438\u0442\u0430: <code>{was}</code> \u2192 <code>{now}</code>"
-T_MARGIN_ROOM = "\u0417\u0430\u043f\u0430\u0441 \u0434\u043e \u043b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u0438: {was} \u2192 {now}"
-T_MONEY_LINE = "{amount} \u00b7 {source}"
+T_LATE = "\u23f1" + NB + "\u041e\u043f\u043e\u0437\u0434\u0430\u043d\u0438\u0435" + SEP + "\u0441\u0434\u0435\u043b\u043a\u0430" + NB + "{hhmm}"
+T_NA = "\u043d/\u0434"
+T_MLN = "\u043c\u043b\u043d"
+T_ISOLATED = "\u0438\u0437\u043e\u043b."
+T_YESTERDAY = "\u0432\u0447\u0435\u0440\u0430 "
+T_SIDE_LINE = "<b>{side}" + NB + "{coin}</b>"
+T_SHARE = SEP + "{share}" + NB + "\u0441\u0447\u0451\u0442\u0430"
+T_ENTRY = "\u0412\u0445\u043e\u0434" + NB + "<code>{px}</code>"
+T_EXIT = "\u0412\u044b\u0445\u043e\u0434" + NB + "<code>{px}</code>"
+T_MOVE = "\u0412\u0445\u043e\u0434" + NB + "<code>{entry}</code>" + ARROW + "{mark}" + NB + "<code>{now}</code>"
+T_SIZE = "\u041f\u043e\u0437\u0438\u0446\u0438\u044f" + NB + "=" + NB + "{value}"
+T_LEFT = "\u041e\u0441\u0442\u0430\u0442\u043e\u043a \u0432 \u0441\u0434\u0435\u043b\u043a\u0435" + NB + "=" + NB + "{value}"
+T_TAKE = "\u0422\u0435\u0439\u043a" + NB + "<code>{px}</code>" + SEP + "{pct}{more}"
+T_STOP = "\u0421\u0442\u043e\u043f" + NB + "<code>{px}</code>" + SEP + "{pct}{more}"
+T_TAKE_NONE = "\u0422\u0435\u0439\u043a" + NB + "\u043d\u0435\u0442"
+T_STOP_NONE = "\u0421\u0442\u043e\u043f" + NB + "\u043d\u0435\u0442"
+T_EXITS_NONE = "\u0422\u0435\u0439\u043a \u0438 \u0441\u0442\u043e\u043f:" + NB + "\u043d\u0435\u0442"
+T_EXITS_NA = "\u0422\u0435\u0439\u043a \u0438 \u0441\u0442\u043e\u043f:" + NB + "\u043d/\u0434"
+T_MORE = SEP + "\u0435\u0449\u0451" + NB + "{n}"
+T_LIQ_LINE = "\u041b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u044f" + NB + "<code>{px}</code>" + SEP + "\u0434\u043e \u043d\u0435\u0451" + NB + "{room}"
+T_ADD_LINE = "\u0414\u043e\u0431\u0430\u0432\u0438\u043b" + NB + POINT + NB + "{value} \u043f\u043e" + NB + "<code>{px}</code>"
+T_AVG = "\u0421\u0440\u0435\u0434\u043d\u0438\u0439 \u0432\u0445\u043e\u0434" + NB + "<code>{was}</code>" + ARROW + "<code>{now}</code>"
+T_WITH = GAIN + NB + "\u0414\u043e\u0431\u043e\u0440 \u0432 \u043f\u043b\u044e\u0441\u0435:" + NB + "{pct}"
+T_AGAINST = LOSS + NB + "\u0423\u0441\u0440\u0435\u0434\u043d\u0435\u043d\u0438\u0435 \u0432 \u043c\u0438\u043d\u0443\u0441\u0435:" + NB + "{pct}"
+T_TRIM_LINE = "\u0417\u0430\u043a\u0440\u044b\u043b" + NB + POINT + NB + "{value}" + SEP + "{part}" + NB + "\u043f\u043e\u0437\u0438\u0446\u0438\u0438"
+T_FIXED = "\u0417\u0430\u0444\u0438\u043a\u0441\u0438\u0440\u043e\u0432\u0430\u043b" + NB + "{mark}" + NB + "{pnl}"
+T_RESULT = "\u0420\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442 \u043a\u0438\u0442\u0430:" + NB + "{mark}" + NB + "{pnl}"
+T_RESULT_LAST = "\u0420\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442 \u043e\u0441\u0442\u0430\u0442\u043a\u0430:" + NB + "{mark}" + NB + "{pnl}"
+T_HELD = "\u0412 \u043f\u043e\u0437\u0438\u0446\u0438\u0438" + NB + "{held}"
+T_FLIP_SIDE = "<b>{was}" + ARROW + "{now}" + NB + "{coin}</b>"
+T_FLIP_CLOSED = "{icon}" + NB + "{side}" + NB + "\u0437\u0430\u043a\u0440\u044b\u0442" + SEP + "{mark}" + NB + "{pnl}"
+T_FLIP_OPENED = "\U0001f195" + NB + "{side}" + NB + "\u043f\u043e" + NB + "<code>{px}</code>{share}"
+T_LIQ_PART = "\u0411\u0438\u0440\u0436\u0430 \u0437\u0430\u043a\u0440\u044b\u043b\u0430" + NB + POINT + NB + "{part}" + NB + "\u043f\u043e\u0437\u0438\u0446\u0438\u0438"
+T_MARGIN_MOVE = {True: "\u0414\u043e\u0431\u0430\u0432\u0438\u043b" + NB + POINT + NB + "{amount}", False: "\u0421\u043d\u044f\u043b" + NB + POINT + NB + "{amount}"}
+T_MARGIN_NOW = "\u041c\u0430\u0440\u0436\u0430" + NB + "=" + NB + "{value}"
+T_MARGIN_LIQ = "\u041b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u044f" + NB + "<code>{was}</code>" + ARROW + "<code>{now}</code>"
+T_MARGIN_ROOM = "\u0414\u043e \u043b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u0438" + NB + "{was}" + ARROW + "{now}"
+T_MONEY_LINE = "{amount}" + SEP + "{source}"
 MONEY_SOURCE = {"deposit": "\u0434\u0435\u043f\u043e\u0437\u0438\u0442", "withdraw": "\u0432\u044b\u0432\u043e\u0434", "toPerp": "\u043f\u0435\u0440\u0435\u0432\u043e\u0434 \u0441\u043e \u0441\u043f\u043e\u0442\u0430", "fromPerp": "\u043f\u0435\u0440\u0435\u0432\u043e\u0434 \u043d\u0430 \u0441\u043f\u043e\u0442",
                 "subAccountTransfer": "\u043f\u0435\u0440\u0435\u0432\u043e\u0434 \u043c\u0435\u0436\u0434\u0443 \u0441\u0443\u0431\u0441\u0447\u0435\u0442\u0430\u043c\u0438", "vaultDeposit": "\u0432\u043b\u043e\u0436\u0435\u043d\u0438\u0435 \u0432 \u0445\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0435",
                 "vaultWithdraw": "\u0432\u044b\u0432\u043e\u0434 \u0438\u0437 \u0445\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0430"}
-T_PANEL_HEAD = "<b>{whale} \u041a\u0418\u0422 \u2116{rank} \u00b7 {addr}</b>"
-T_PANEL_ACCOUNT = "\u0421\u0447\u0451\u0442 {value} \u00b7 \u043f\u043b\u0435\u0447\u043e \u00d7{lev}"
-T_PANEL_COUNT = "{n} {word}: {sides}"
+T_ACCOUNT = "\u0421\u0447\u0451\u0442" + NB + "{value}" + SEP + "\u043f\u043b\u0435\u0447\u043e" + NB + "\u00d7{lev}"
+T_PANEL_HEAD = "<b>{whale}" + NB + "\u041a\u0418\u0422" + NB + "\u2116{rank}" + SEP + "{addr}</b>"
+T_PANEL_COUNT = "{n}" + NB + "{word}:" + NB + "{sides}"
+T_PANEL_SIDES = {1: "\U0001f7e2" + NB + "{n}" + NB + "LONG", -1: "\U0001f534" + NB + "{n}" + NB + "SHORT"}
 POSITION_WORDS = ("\u043f\u043e\u0437\u0438\u0446\u0438\u044f", "\u043f\u043e\u0437\u0438\u0446\u0438\u0438", "\u043f\u043e\u0437\u0438\u0446\u0438\u0439")
 T_PANEL_NONE = "\u041f\u043e\u0437\u0438\u0446\u0438\u0439 \u043d\u0435\u0442"
-T_PANEL_UPNL = "\u041e\u0442\u043a\u0440\u044b\u0442\u044b\u0439 \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442: {mark} {pnl}"
-T_PANEL_ROW1 = "<b>{side} {coin}</b> \u00b7 {share} \u00b7 {lev}{test}"
-T_PANEL_ROW2 = "<code>{entry}</code> \u2192 <code>{mark}</code> \u00b7 {pmark} {pct}{extra}"
-T_PANEL_REST = "<b>\u0415\u0449\u0451 {n} {word}</b>"
-T_PANEL_REST_ROW = "{side} {coin} \u00b7 {share} \u00b7 {pmark} {pct}{extra}{test}"
-T_PANEL_MORE = "\u2026\u0438 \u0435\u0449\u0451 {n}"
-T_PANEL_OFF = "\u0412\u043d\u0435 Binance Futures: {coins}"
-T_PANEL_OFF_NONE = "\u0412\u043d\u0435 Binance Futures: \u043d\u0435\u0442"
-T_PANEL_ACTIONS = "<b>\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044f \u0437\u0430 24 \u0447: {n}</b>"
-T_PANEL_ACTIONS_NONE = "\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u0439 \u0437\u0430 24 \u0447 \u043d\u0435\u0442"
-T_PANEL_TEST = "\U0001f9ea \u2014 \u0432 \u0437\u0430\u0447\u0451\u0442\u0435 \u0442\u0435\u0441\u0442\u0430: {n} \u0438\u0437 {total}"
-T_PANEL_AT = "<i>\u0414\u0430\u043d\u043d\u044b\u0435 \u043d\u0430 {hhmm} \u0422\u0431\u0438\u043b\u0438\u0441\u0438</i>"
+T_PANEL_UPNL = "\u041e\u0442\u043a\u0440\u044b\u0442\u044b\u0439 \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442:" + NB + "{mark}" + NB + "{pnl}"
+T_CARD_HEAD = "<b>{side}" + NB + "{coin}</b>" + SEP + "{share}{test}"
+T_CARD_RESULT = "{mark}" + NB + "{pct}"
+T_CARD_LIQ = SEP + "\u043b\u0438\u043a\u0432." + NB + "<code>{px}</code>" + DOT + "{room}"
+T_CARD_EXIT = {"take": "\u0442\u0435\u0439\u043a" + NB + "<code>{px}</code>", "stop": "\u0441\u0442\u043e\u043f" + NB + "<code>{px}</code>"}
+T_PANEL_REST = "<b>\u0415\u0449\u0451" + NB + "{n}" + NB + "{word}</b>"
+T_PANEL_REST_ROW = "{side}" + NB + "{coin}" + SEP + "{share}" + SEP + "{pmark}" + NB + "{pct}{test}"
+T_REST_EXIT = {"take": "\u0442\u0435\u0439\u043a" + NB + "{px}", "stop": "\u0441\u0442\u043e\u043f" + NB + "{px}"}
+T_REST_LIQ = "\u043b\u0438\u043a\u0432." + NB + "{px}" + DOT + "{room}"
+T_PANEL_MORE = "\u2026\u0438 \u0435\u0449\u0451" + NB + "{n}"
+T_PANEL_OFF = "\u0412\u043d\u0435 Binance Futures:" + NB + "{coins}"
+T_PANEL_ACTIONS = "<b>\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044f \u0437\u0430" + NB + "24" + NB + "\u0447:" + NB + "{n}{last}</b>"
+T_PANEL_LAST = SEP + "\u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0438\u0435" + NB + "{k}"
+T_PANEL_ACTIONS_NONE = "\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u0439 \u0437\u0430" + NB + "24" + NB + "\u0447 \u043d\u0435\u0442"
+T_PANEL_TEST = "\U0001f9ea" + NB + "=" + NB + "\u0432 \u0437\u0430\u0447\u0451\u0442\u0435 \u0442\u0435\u0441\u0442\u0430:" + NB + "{n}" + NB + "\u0438\u0437" + NB + "{total}"
+T_PANEL_AT = "<i>\u0414\u0430\u043d\u043d\u044b\u0435 \u043d\u0430" + NB + "{hhmm}" + NB + "\u0422\u0431\u0438\u043b\u0438\u0441\u0438</i>"
 T_PANEL_UNREAD = "\u0421\u0447\u0451\u0442 \u043a\u0438\u0442\u0430 \u0441\u0435\u0439\u0447\u0430\u0441 \u043d\u0435 \u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044f \u2014 Hyperliquid \u043d\u0435 \u043e\u0442\u0432\u0435\u0442\u0438\u043b. \u041d\u0430\u0436\u043c\u0438 \u043a\u043d\u043e\u043f\u043a\u0443 \u0435\u0449\u0451 \u0440\u0430\u0437 \u0447\u0435\u0440\u0435\u0437 \u043c\u0438\u043d\u0443\u0442\u0443."
-T_STOP = " \u00b7 \u0441\u0442\u043e\u043f <code>{px}</code>"
-T_TAKE = " \u00b7 \u0442\u0435\u0439\u043a <code>{px}</code>"
-T_LIQ = " \u00b7 \u043b\u0438\u043a\u0432. <code>{px}</code>"
-T_LIQ_PLAIN = " \u00b7 \u043b\u0438\u043a\u0432. {px}"
-T_ISOLATED = "\u0438\u0437\u043e\u043b\u0438\u0440."
-T_YESTERDAY = "\u0432\u0447\u0435\u0440\u0430 "
+T_LOG_HEAD = "{icon}" + NB + "{what}"
+T_LOG_SUB = "\u043f\u043e" + NB + "{px}" + SEP + "{money}"
+T_LOG_WORD = {"close": NB + "\u0437\u0430\u043a\u0440\u044b\u0442", "liq": NB + "\u043b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u044f", "margin": NB + "\u043c\u0430\u0440\u0436\u0430"}
+T_LOG_MONEY = {True: "\U0001f4b0" + NB + "\u0421\u0447\u0451\u0442 \u043f\u043e\u043f\u043e\u043b\u043d\u0435\u043d", False: "\U0001f4b8" + NB + "\u0412\u044b\u0432\u043e\u0434 \u0441\u043e \u0441\u0447\u0451\u0442\u0430"}
+LOG_ICON = {"open": "\U0001f195", "add": "\u2795", "trim": "\u2796", "flip": "\U0001f501", "liq": "\u26a0\ufe0f"}
 T_TEST_HEAD = "<b>\U0001f9ea \u0411\u0423\u041c\u0410\u0416\u041d\u042b\u0419 \u0422\u0415\u0421\u0422 \u041a\u041e\u041f\u0418\u0420\u041e\u0412\u0410\u041d\u0418\u042f</b>"
 T_TEST_DAY = "\u0414\u0435\u043d\u044c {day} \u0438\u0437 {days} \u00b7 \u0441\u0442\u0430\u0440\u0442 {start}"
 T_TEST_BOOKED = "<b>\u0412 \u0437\u0430\u0447\u0451\u0442\u0435: {n} \u0438\u0437 {need} \u0441\u0434\u0435\u043b\u043e\u043a</b>"
@@ -295,16 +308,10 @@ def tag(rank):
     return WHALE + paper.number(rank)
 
 
-def lev_text(lev, brief=False):
-    """The position's leverage setting: \u00d710 (cross), \u00d73 \u0438\u0437\u043e\u043b\u0438\u0440.; brief, a cross one as \u00d710 alone."""
+def lev_text(lev):
+    """The position's leverage setting: \u00d710 for cross, \u00d73 \u0438\u0437\u043e\u043b. for isolated."""
     kind, value = lev
-    if kind == "cross":
-        return "\u00d7%d" % value if brief else "\u00d7%d (cross)" % value
-    return "\u00d7%d %s" % (value, T_ISOLATED)
-
-
-def fills_text(n, ms):
-    return T_FILLS.format(n=n, word=plural(n, FILL_WORDS), sec="&lt;1" if ms < 1000 else str(int(round(ms / 1000))))
+    return "\u00d7%d" % value if kind == "cross" else "\u00d7%d%s%s" % (value, NB, T_ISOLATED)
 
 
 def visible(text):
@@ -422,31 +429,161 @@ def money_of(update, addr):
     return None
 
 
+# --- the price marks (TZ-92): four custom emoji the copy bot draws, uploads once and reads back ------------------
+MARKS = None      # MARK_KEYS -> custom emoji id, set by the feed once its set is read; None: the emoji MARK_ALT
+
+
+def mark_png(up, gain, size=100, sub=4):
+    """A 100\u00d7100 PNG, the size Telegram takes for a static emoji: a triangle with rounded corners, pointing up or
+    down, green or red, on transparency -- each pixel the share of its sub \u00d7 sub samples inside the shape."""
+    red, green, blue = MARK_RGB[gain]
+    top, bottom, half, mid, round_ = 0.25, 0.75, 0.29, 0.54, 0.05     # the inner triangle and its corner radius
+    pts = ((mid, top), (mid - half, bottom), (mid + half, bottom))
+
+    def dist(px, py):
+        """The distance from a point to the inner triangle, zero inside it."""
+        (ax, ay), (bx, by), (cx, cy) = pts
+        def side_of(x1, y1, x2, y2):
+            return (x2 - x1) * (py - y1) - (y2 - y1) * (px - x1)
+        d1, d2, d3 = side_of(ax, ay, bx, by), side_of(bx, by, cx, cy), side_of(cx, cy, ax, ay)
+        if (d1 >= 0 and d2 >= 0 and d3 >= 0) or (d1 <= 0 and d2 <= 0 and d3 <= 0):
+            return 0.0
+        best = 9.0
+        for (x1, y1), (x2, y2) in (((ax, ay), (bx, by)), ((bx, by), (cx, cy)), ((cx, cy), (ax, ay))):
+            dx, dy = x2 - x1, y2 - y1
+            t = max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy) / (dx * dx + dy * dy)))
+            best = min(best, math.hypot(px - x1 - t * dx, py - y1 - t * dy))
+        return best
+    raw = bytearray()
+    for y in range(size):
+        raw.append(0)
+        for x in range(size):
+            inside = 0
+            for sy in range(sub):
+                for sx in range(sub):
+                    py = (y + (sy + 0.5) / sub) / size
+                    inside += dist((x + (sx + 0.5) / sub) / size, py if up else 1 - py) <= round_
+            raw += bytes((red, green, blue, round(255 * inside / (sub * sub))))
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b""))
+
+
+def bare(text):
+    """The text with every custom emoji replaced by the emoji it stands for."""
+    return re.sub(r'<tg-emoji emoji-id="\d+">(.*?)</tg-emoji>', r"\1", text)
+
+
+def upload(token, method, params, files):
+    """One Bot API call as multipart/form-data -- the params as fields, lists and dicts as JSON, the files as PNGs
+    under their names; (status, doc), status 0 a network error, as bot.Api.call answers."""
+    boundary = "whales-%d" % int(time.time() * 1000)
+    body = io.BytesIO()
+    for key, value in params.items():
+        value = json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list, bool)) else str(value)
+        body.write(('--%s\r\nContent-Disposition: form-data; name="%s"\r\n\r\n' % (boundary, key)).encode("ascii"))
+        body.write(value.encode("utf-8") + b"\r\n")
+    for name, data in files.items():
+        body.write(('--%s\r\nContent-Disposition: form-data; name="%s"; filename="%s.png"\r\nContent-Type: image/png'
+                    '\r\n\r\n' % (boundary, name, name)).encode("ascii") + data + b"\r\n")
+    body.write(("--%s--\r\n" % boundary).encode("ascii"))
+    req = urllib.request.Request(bot.API % (token, method), data=body.getvalue(),
+                                 headers={"Content-Type": "multipart/form-data; boundary=" + boundary})
+    try:
+        with urllib.request.urlopen(req, timeout=common.HTTP_TIMEOUT_S) as resp:
+            return resp.status, json.loads(resp.read())
+    except urllib.error.HTTPError as exc:
+        try:
+            return exc.code, json.loads(exc.read())
+        except ValueError:
+            return exc.code, {}
+    except (OSError, ValueError, http.client.HTTPException) as exc:
+        return 0, {"description": common.redact(exc.__class__.__name__)}
+
+
 # --- the messages -------------------------------------------------------------------------------------------------
-def exit_text(prices, entry, side, code=True):
-    if not prices:
-        return T_NONE
-    move = pct(side * (float(prices[0]) / entry - 1))
-    text = (T_EXIT if code else T_EXIT_PLAIN).format(px=price(prices[0]), pct=move)
-    return text + (T_MORE.format(n=len(prices) - 1) if len(prices) > 1 else "")
-
-
-def exits_line(b, entry, code=True):
-    if b.get("exits") is None:
-        return T_EXITS_NA
-    stops, targets = b["exits"]
-    return T_EXITS.format(sl=exit_text(stops, entry, b["side"], code), tp=exit_text(targets, entry, b["side"], code))
+def glued(ms, now=None):
+    """hhmm with its own space glued, for a line that must not break inside the time."""
+    return hhmm(ms, now).replace(" ", NB)
 
 
 def quote(lines):
     return "<blockquote expandable>" + "\n".join(lines) + "</blockquote>"
 
 
-def head(title, rank, b, now):
-    lines = ["<b>%s \u00b7 %s</b>" % (title, tag(rank)), "<b>%s %s</b>" % (SIDE[b["side"]], esc(b["coin"]))]
+def share_of(value, acct, approx=False):
+    """A position's share of the account as a side line prints it; None when the account is not read."""
+    if not (acct and acct["value"] > 0):
+        return None
+    return ("\u2248" if approx else "") + share(value / acct["value"])
+
+
+def side_line(b, part_of=None):
+    return T_SIDE_LINE.format(side=SIDE[b["side"]], coin=esc(b["coin"])) + (T_SHARE.format(share=part_of) if part_of else "")
+
+
+def head(title, rank, b, now, part_of=None):
+    lines = ["<b>%s%s%s</b>" % (title, SEP, tag(rank)), side_line(b, part_of)]
     if b.get("late"):
-        lines.append(T_LATE.format(hhmm=hhmm(b["t0"], now)))
+        lines.append(T_LATE.format(hhmm=glued(b["t0"], now)))
     return lines
+
+
+def mark(up, gain):
+    """The price mark: a triangle the way the price went from the entry, green where it gains the whale, red where
+    it loses him -- the copy bot's own custom emoji once its set is read, else the emoji it stands for."""
+    key = ("up" if up else "down") + ("-gain" if gain else "-loss")
+    if MARKS and MARKS.get(key):
+        return '<tg-emoji emoji-id="%s">%s</tg-emoji>' % (MARKS[key], MARK_ALT[up])
+    return MARK_ALT[up]
+
+
+def move_line(entry, px, side, with_pct=True):
+    """\u0412\u0445\u043e\u0434 1602.5 \u2192 \u25b2 1609.3 \u00b7 \u22120.4 %: the price after the arrow carries its mark -- a short's price above the
+    entry a red triangle up, below it a green one down; a long's green up, red down."""
+    move = side * (px / entry - 1) if entry > 0 else 0.0
+    gain = move >= 0
+    text = T_MOVE.format(entry=price(entry), mark=mark(gain == (side > 0), gain), now=price(px))
+    return text + (SEP + pct(move) if with_pct else "")
+
+
+def size_line(value, lev=None):
+    return T_SIZE.format(value=usd(value)) + (SEP + lev_text(lev) if lev else "")
+
+
+def exit_lines(b, entry, side):
+    """The whale's resting take and stop, each with its distance from his entry; one line when he has neither."""
+    if b.get("exits") is None:
+        return [T_EXITS_NA]
+    stops, targets = b["exits"]
+    if not stops and not targets:
+        return [T_EXITS_NONE]
+
+    def one(tpl, none, prices):
+        if not prices:
+            return none
+        more = T_MORE.format(n=len(prices) - 1) if len(prices) > 1 else ""
+        return tpl.format(px=price(prices[0]), pct=pct(side * (float(prices[0]) / entry - 1)), more=more)
+    return [one(T_TAKE, T_TAKE_NONE, targets), one(T_STOP, T_STOP_NONE, stops)]
+
+
+def liq_near(p):
+    """An isolated position's liquidation, or a cross one nearer than LIQ_SHOWN of the price, is printed."""
+    return bool(p and p["liq"]) and (p["lev"][0] != "cross" or abs(p["liq"] / p["mark"] - 1) < LIQ_SHOWN)
+
+
+def room(p):
+    return pct(abs(p["liq"] / p["mark"] - 1), signed=False)
+
+
+def liq_line(pos):
+    return [T_LIQ_LINE.format(px=price(pos["liq"]), room=room(pos))] if liq_near(pos) else []
+
+
+def test_line(b, both=True):
+    return [T_IN_TEST] if b.get("in_test") else [T_NOT_IN_TEST] if both else []
 
 
 def render(b, rank, pos, acct, now):
@@ -468,69 +605,38 @@ def render(b, rank, pos, acct, now):
 def render_open(b, rank, pos, acct, now):
     entry = pos["entry"] if pos else b["notional"] / float(b["qty"])
     value = pos["value"] if pos else b["notional"]
-    lines = head(H_OPEN, rank, b, now)
-    lines.append(T_OPEN_ENTRY.format(px=price(entry), value=usd(value)))
-    if acct and acct["value"] > 0:
-        lines.append(T_OPEN_SHARE.format(approx="" if pos else "\u2248", share=share(value / acct["value"]),
-                                         lev=lev_text(pos["lev"])) if pos else
-                     T_OPEN_SHARE_NOLEV.format(share=share(value / acct["value"])))
-    lines.append(exits_line(b, entry))
-    if b.get("in_test"):
-        lines.append(T_IN_TEST)
-    q = [T_VOLUME.format(qty=qty(b["end"]), coin=esc(b["coin"]), fills=fills_text(b["n"], b["t_last"] - b["t0"]))]
-    if pos and pos["liq"]:
-        q.append(T_LIQ_AT.format(px=price(pos["liq"])))
-    if acct and acct["value"] > 0:
-        q.append(T_ACCOUNT.format(value=usd(acct["value"]), lev="%.2f" % (acct["ntl"] / acct["value"])))
-    q.append(T_BINANCE.format(symbol=b["symbol"]))
-    return "\n".join(lines) + "\n" + quote(q)
+    lines = head(H_OPEN, rank, b, now, share_of(value, acct, approx=pos is None))
+    lines.append(T_ENTRY.format(px=price(entry)))
+    lines.append(size_line(value, pos["lev"] if pos else None))
+    lines += exit_lines(b, entry, b["side"]) + liq_line(pos) + test_line(b, both=False)
+    return "\n".join(lines)
 
 
 def render_add(b, rank, pos, acct, now):
-    lines = head(H_ADD, rank, b, now)
     px = b["notional"] / float(b["qty"])
-    lines.append(T_ADD_LINE.format(qty=qty(b["qty"]), coin=esc(b["coin"]), px=price(px), value=usd(b["notional"])))
-    grow = part(float((abs(b["end"]) - abs(b["start"])) / abs(b["start"])))
-    if pos and acct and acct["value"] > 0:
-        lines.append(T_ADD_POS.format(grow=grow, qty=qty(b["end"]), coin=esc(b["coin"]),
-                                      share=share(pos["value"] / acct["value"])))
-    else:
-        lines.append(T_ADD_POS_NOSHARE.format(grow=grow, qty=qty(b["end"]), coin=esc(b["coin"])))
-    was = b.get("entry_before")
+    value = pos["value"] if pos else float(abs(b["end"])) * px
+    lines = head(H_ADD, rank, b, now, share_of(value, acct, approx=pos is None))
+    lines.append(T_ADD_LINE.format(value=usd(b["notional"]), px=price(px)))
+    lines.append(size_line(value, pos["lev"] if pos else None))
+    was, entry = b.get("entry_before"), pos["entry"] if pos else px
     if was:
-        after = pos["entry"] if pos else (float(abs(b["start"])) * was + b["notional"]) / float(abs(b["end"]))
-        lines.append(T_AVG.format(was=price(was), now=price(after)))
+        entry = pos["entry"] if pos else (float(abs(b["start"])) * was + b["notional"]) / float(abs(b["end"]))
+        lines.append(T_AVG.format(was=price(was), now=price(entry)))
         ahead = b["side"] * (px - was) / was      # where the price stood against his average when he added
-        lines.append((T_WITH if ahead >= 0 else T_AGAINST).format(pct=pct(abs(ahead), signed=False)))
-    if b.get("in_test"):
-        lines.append(T_IN_TEST)
-    q = [fills_text(b["n"], b["t_last"] - b["t0"])]
-    if pos:
-        near = pos["liq"] and abs(pos["liq"] / pos["mark"] - 1) < LIQ_SHOWN
-        q.append(T_LEV_LIQ.format(lev=lev_text(pos["lev"]), liq=price(pos["liq"])) if near else
-                 T_LEV_ONLY.format(lev=lev_text(pos["lev"])))
-    if was:
-        q.append(exits_line(b, pos["entry"] if pos else was, code=False))
-    return "\n".join(lines) + "\n" + quote(q)
+        lines.append((T_WITH if ahead >= 0 else T_AGAINST).format(pct=pct(ahead)))
+    lines += exit_lines(b, entry, b["side"]) + liq_line(pos) + test_line(b, both=False)
+    return "\n".join(lines)
 
 
 def render_trim(b, rank, pos, acct, now):
-    lines = head(H_TRIM, rank, b, now)
     px = b["notional"] / float(b["qty"])
-    gone = part(float(b["qty"]) / float(abs(b["start"])))
-    lines.append(T_TRIM_LINE[b["side"]].format(qty=qty(b["qty"]), coin=esc(b["coin"]), px=price(px), part=gone))
+    left = pos["value"] if pos else float(abs(b["end"])) * px
+    lines = head(H_TRIM, rank, b, now, share_of(left, acct, approx=pos is None))
+    lines.append(T_TRIM_LINE.format(value=usd(b["notional"]), part=part(float(b["qty"]) / float(abs(b["start"])))))
+    lines.append(move_line(b["entry_before"], px, b["side"]) if b.get("entry_before") else T_EXIT.format(px=price(px)))
     lines.append(T_FIXED.format(mark=GAIN if b["pnl"] >= 0 else LOSS, pnl=usd(b["pnl"], signed=True)))
-    if pos and acct and acct["value"] > 0:
-        lines.append(T_LEFT.format(qty=qty(b["end"]), coin=esc(b["coin"]), share=share(pos["value"] / acct["value"])))
-    else:
-        lines.append(T_LEFT_NOSHARE.format(qty=qty(b["end"]), coin=esc(b["coin"])))
-    lines.append(T_IN_TEST if b.get("in_test") else T_NOT_IN_TEST)
-    q = []
-    if b.get("entry_before"):
-        q.append(T_ENTRY_EXIT.format(entry=price(b["entry_before"]), exit=price(px),
-                                     pct=pct(b["side"] * (px / b["entry_before"] - 1))))
-    q.append(fills_text(b["n"], b["t_last"] - b["t0"]) + T_FEE.format(fee=usd(b["fee"])))
-    return "\n".join(lines) + "\n" + quote(q)
+    lines.append(T_LEFT.format(value=usd(left)))
+    return "\n".join(lines + test_line(b))
 
 
 def render_close(b, rank, now):
@@ -541,84 +647,69 @@ def render_close(b, rank, now):
     move = b["side"] * (px / was - 1) if was else None
     win = pnl > 0 if (pnl or move is None) else move > 0
     lines = head(H_CLOSE[win], rank, b, now)
-    if was:
-        lines.append(T_CLOSE_MOVE.format(entry=price(was), exit=price(px), mark=GAIN if move > 0 else LOSS,
-                                         pct=pct(move)))
-    else:
-        lines.append(T_CLOSE_EXIT.format(exit=price(px)))
+    lines.append(move_line(was, px, b["side"]) if was else T_EXIT.format(px=price(px)))
     lines.append((T_RESULT if total is not None else T_RESULT_LAST).format(mark=GAIN if pnl >= 0 else LOSS,
                                                                             pnl=usd(pnl, signed=True)))
+    lines.append(T_SIZE.format(value=usd(b["notional"])))
     if b.get("opened_ms"):
-        lines.append(T_HELD.format(held=held(b["t0"] - b["opened_ms"])))
-    lines.append(T_IN_TEST if b.get("in_test") else T_NOT_IN_TEST)
-    q = [T_CLOSED_QTY.format(qty=qty(b["qty"]), coin=esc(b["coin"]), value=usd(b["notional"]),
-                             fills=fills_text(b["n"], b["t_last"] - b["t0"])) + T_FEE.format(fee=usd(b["fee"]))]
-    return "\n".join(lines) + "\n" + quote(q)
+        lines.append(T_HELD.format(held=held(b["t0"] - b["opened_ms"]).replace(" ", NB)))
+    return "\n".join(lines + test_line(b))
 
 
 def render_flip(b, rank, pos, acct, now):
     was_side, side = sign(b["start"]), sign(b["end"])
-    lines = ["<b>%s \u00b7 %s</b>" % (H_FLIP, tag(rank)),
+    lines = ["<b>%s%s%s</b>" % (H_FLIP, SEP, tag(rank)),
              T_FLIP_SIDE.format(was=SIDE[was_side], now=SIDE[side], coin=esc(b["coin"]))]
     if b.get("late"):
-        lines.append(T_LATE.format(hhmm=hhmm(b["t0"], now)))
+        lines.append(T_LATE.format(hhmm=glued(b["t0"], now)))
     px = b["notional"] / float(b["qty"])
-    lines.append(T_FLIP_LINE[side].format(qty=qty(b["qty"]), coin=esc(b["coin"]), px=price(px)))
     was = b.get("entry_before")
     total = b.get("realized")
     pnl = total if total is not None else b["pnl"]
-    move = was_side * (px / was - 1) if was else None
-    text = ("<code>%s</code> \u2192 <code>%s</code> \u00b7 %s %s" % (price(was), price(px), GAIN if move > 0 else LOSS, pct(move))
-            if was else "<code>%s</code>" % price(px))
-    if b.get("opened_ms"):
-        text += " \u00b7 " + held(b["t0"] - b["opened_ms"])
-    lines.append((T_FLIP_CLOSED_WIN if pnl > 0 else T_FLIP_CLOSED).format(
-        side=SIDE_WORD[was_side], move=text, result=" \u00b7 " + usd(pnl, signed=True)))
+    lines.append(T_FLIP_CLOSED.format(icon="\u2705" if pnl > 0 else "\u274c", side=SIDE_WORD[was_side],
+                                      mark=GAIN if pnl >= 0 else LOSS, pnl=usd(pnl, signed=True)))
+    lines.append(move_line(was, px, was_side) if was else T_EXIT.format(px=price(px)))
     value = pos["value"] if pos else float(abs(b["end"])) * px
-    lines.append(T_FLIP_OPENED.format(
-        side=SIDE_WORD[side], qty=qty(b["end"]), coin=esc(b["coin"]), value=usd(value),
-        share=(" \u00b7 " + ("" if pos else "\u2248") + share(value / acct["value"]) + " \u0441\u0447\u0451\u0442\u0430") if acct and acct["value"] > 0 else "",
-        lev=(" \u00b7 " + lev_text(pos["lev"])) if pos else ""))
-    if b.get("in_test"):
-        lines.append(T_IN_TEST)
-    q = [fills_text(b["n"], b["t_last"] - b["t0"]) + T_FEE.format(fee=usd(b["fee"]))]
-    if pos and pos["liq"]:
-        q.append(T_LIQ_AT.format(px=price(pos["liq"])))
-    q.append(exits_line(dict(b, side=side), pos["entry"] if pos else px, code=False))
-    return "\n".join(lines) + "\n" + quote(q)
+    entry = pos["entry"] if pos else px
+    part_of = share_of(value, acct, approx=pos is None)
+    lines.append(T_FLIP_OPENED.format(side=SIDE_WORD[side], px=price(entry),
+                                      share=T_SHARE.format(share=part_of) if part_of else ""))
+    lines.append(size_line(value, pos["lev"] if pos else None))
+    lines += exit_lines(b, entry, side) + liq_line(pos) + test_line(b, both=False)
+    return "\n".join(lines)
 
 
 def render_liq(b, rank, pos, acct, now):
     b = dict(b, side=sign(b["start"]))
-    lines = head(H_LIQ, rank, b, now)
     px = b["notional"] / float(b["qty"])
-    lines.append(T_LIQ_LINE.format(qty=qty(b["qty"]), coin=esc(b["coin"]), px=price(px),
-                                   part=part(float(b["qty"]) / float(abs(b["start"])))))
-    lines.append(T_RESULT_LAST.format(mark=GAIN if b["pnl"] >= 0 else LOSS, pnl=usd(b["pnl"], signed=True)))
+    lines = head(H_LIQ, rank, b, now)
+    lines.append(T_LIQ_PART.format(part=part(float(b["qty"]) / float(abs(b["start"])))))
+    lines.append(move_line(b["entry_before"], px, b["side"]) if b.get("entry_before") else T_EXIT.format(px=price(px)))
+    lines.append(T_RESULT.format(mark=GAIN if b["pnl"] >= 0 else LOSS, pnl=usd(b["pnl"], signed=True)))
     if b["end"] != 0:
-        lines.append(T_LEFT_NOSHARE.format(qty=qty(b["end"]), coin=esc(b["coin"])))
-    lines.append(T_IN_TEST if b.get("in_test") else T_NOT_IN_TEST)
-    return "\n".join(lines)
+        lines.append(T_LEFT.format(value=usd(pos["value"] if pos else float(abs(b["end"])) * px)))
+    return "\n".join(lines + test_line(b))
 
 
 def render_margin(rank, coin, was, now_pos, delta, in_test, at, now):
-    lines = ["<b>%s \u00b7 %s</b>" % (H_MARGIN[delta > 0], tag(rank)), "<b>%s %s</b>" % (SIDE[now_pos["side"]], esc(coin))]
+    lines = ["<b>%s%s%s</b>" % (H_MARGIN[delta > 0], SEP, tag(rank)),
+             T_SIDE_LINE.format(side=SIDE[now_pos["side"]], coin=esc(coin))]
     if now - at > LATE_S * 1000:
-        lines.append(T_LATE.format(hhmm=hhmm(at, now)))
-    lines.append(T_MARGIN_LINE.format(amount=usd(delta, signed=True), margin=usd(now_pos["margin"])))
+        lines.append(T_LATE.format(hhmm=glued(at, now)))
+    lines.append(T_MARGIN_MOVE[delta > 0].format(amount=usd(abs(delta))))
+    lines.append(T_MARGIN_NOW.format(value=usd(now_pos["margin"])))
     if was["liq"] and now_pos["liq"]:
         lines.append(T_MARGIN_LIQ.format(was=price(was["liq"]), now=price(now_pos["liq"])))
-        lines.append(T_MARGIN_ROOM.format(was=pct(abs(was["liq"] / was["mark"] - 1), signed=False),
-                                          now=pct(abs(now_pos["liq"] / now_pos["mark"] - 1), signed=False)))
+        lines.append(T_MARGIN_ROOM.format(was=room(was), now=room(now_pos)))
     if in_test:
         lines.append(T_IN_TEST)
     return "\n".join(lines)
 
 
 def render_money(rank, amount, source, acct, at, now):
-    lines = ["<b>%s \u00b7 %s</b>" % (H_MONEY[amount > 0], tag(rank))]
+    lines = ["<b>%s%s%s</b>" % (H_MONEY[amount > 0], SEP, tag(rank))]
     if now - at > LATE_S * 1000:
-        lines.append(T_LATE.format(hhmm=hhmm(at, now)))
+        lines.append(T_LATE.format(hhmm=glued(at, now)))
     lines.append(T_MONEY_LINE.format(amount=usd(amount, signed=True), source=MONEY_SOURCE.get(source, source)))
     if acct and acct["value"] > 0:
         lines.append(T_ACCOUNT.format(value=usd(acct["value"]), lev="%.2f" % (acct["ntl"] / acct["value"])))
@@ -626,32 +717,45 @@ def render_money(rank, amount, source, acct, at, now):
 
 
 def log_line(b):
-    """The burst as one line of the panel's last 24 hours."""
-    side, coin = SIDE_WORD[sign(b["start"]) or sign(b["end"])], b["coin"]
-    px = price(b["notional"] / float(b["qty"]))
+    """The burst as one entry of the panel's last 24 hours: its head, then -- after a line break -- its price and
+    its money: the size of an open or an add, the whale's result of a trim, a close, a flip or a liquidation."""
     k = b["kind"]
-    if k == "open":
-        return "\U0001f195 %s %s \u043f\u043e %s \u00b7 %s" % (SIDE_WORD[sign(b["end"])], coin, px, usd(b["notional"]))
-    if k == "add":
-        return "\u2795 %s %s +%s \u043f\u043e %s" % (side, coin, qty(b["qty"]), px)
-    if k == "trim":
-        return "\u2796 %s %s %s%s \u043f\u043e %s \u00b7 %s %s" % (side, coin, MINUS, part(float(b["qty"]) / float(abs(b["start"]))),
-                                              px, GAIN if b["pnl"] >= 0 else LOSS, usd(b["pnl"], signed=True))
-    if k == "close":
-        pnl = b["realized"] if b.get("realized") is not None else b["pnl"]
-        return "%s %s %s \u0437\u0430\u043a\u0440\u044b\u0442 \u043f\u043e %s \u00b7 %s %s" % ("\u2705" if pnl > 0 else "\u274c", side, coin, px,
-                                                 GAIN if pnl >= 0 else LOSS, usd(pnl, signed=True))
-    if k == "flip":
-        return "\U0001f501 %s \u2192 %s %s \u043f\u043e %s" % (side, SIDE_WORD[sign(b["end"])], coin, px)
-    return "\u26a0\ufe0f %s %s \u043b\u0438\u043a\u0432\u0438\u0434\u0438\u0440\u043e\u0432\u0430\u043d \u043f\u043e %s" % (side, coin, px)
+    side = SIDE_WORD[sign(b["start"]) or sign(b["end"])]
+    px = price(b["notional"] / float(b["qty"]))
+    if k in ("open", "add"):
+        what = SIDE_WORD[sign(b["end"])] + NB + b["coin"]
+        money = usd(b["notional"], signed=k == "add")
+    else:
+        pnl = b["realized"] if k in ("close", "flip") and b.get("realized") is not None else b["pnl"]
+        money = (GAIN if pnl >= 0 else LOSS) + NB + usd(pnl, signed=True)
+        what = side + NB + b["coin"]
+        if k == "trim":
+            what += NB + MINUS + part(float(b["qty"]) / float(abs(b["start"])))
+        elif k == "flip":
+            what = side + NB + "\u2192" + NB + SIDE_WORD[sign(b["end"])] + NB + b["coin"]
+        else:
+            what += T_LOG_WORD[k]
+    icon = ("\u2705" if (b["realized"] if b.get("realized") is not None else b["pnl"]) > 0 else "\u274c") if k == "close" \
+        else LOG_ICON[k]
+    return T_LOG_HEAD.format(icon=icon, what=what) + "\n" + T_LOG_SUB.format(px=px, money=money)
+
+
+def log_margin(side, coin, delta):
+    return T_LOG_HEAD.format(icon="\U0001f4b0" if delta > 0 else "\U0001f4b8", what=SIDE_WORD[side] + NB + coin + T_LOG_WORD["margin"]) \
+        + "\n" + usd(delta, signed=True)
+
+
+def log_money(amount, source):
+    return T_LOG_MONEY[amount > 0] + "\n" + T_MONEY_LINE.format(amount=usd(amount, signed=True),
+                                                                source=MONEY_SOURCE.get(source, source))
 
 
 def panel(rank, addr, pos, acct, orders, symbols, test_open, log, at, now):
-    """The whale's account at one instant: its size and leverage, the positions by their share of it -- five in full,
-    the rest folded --, the coins Binance does not list, and its actions of the last 24 hours."""
+    """The whale's account at one instant: its size and leverage, the positions by their share of it -- five as
+    cards, the rest folded a line each --, the coins Binance does not list, and his last actions of 24 hours."""
     lines = [T_PANEL_HEAD.format(whale=WHALE + paper.number(rank), rank=rank, addr=esc(paper.addr_short(addr))),
-             T_PANEL_ACCOUNT.format(value=usd(acct["value"]),
-                                    lev="%.2f" % (acct["ntl"] / acct["value"]) if acct["value"] > 0 else T_NA)]
+             T_ACCOUNT.format(value=usd(acct["value"]),
+                              lev="%.2f" % (acct["ntl"] / acct["value"]) if acct["value"] > 0 else T_NA)]
     rows = sorted(pos.items(), key=lambda kv: -kv[1]["value"])
     listed = [(c, p) for c, p in rows if paper.symbol_for(c, symbols)]
     off = [c for c, p in rows if not paper.symbol_for(c, symbols)]
@@ -659,44 +763,55 @@ def panel(rank, addr, pos, acct, orders, symbols, test_open, log, at, now):
         lines.append(T_PANEL_NONE)
     else:
         longs = sum(1 for c, p in rows if p["side"] > 0)
-        sides = [("\U0001f7e2 %d LONG" % longs) if longs else "", ("\U0001f534 %d SHORT" % (len(rows) - longs)) if len(rows) > longs else ""]
-        lines.append(T_PANEL_COUNT.format(n=len(rows), word=plural(len(rows), POSITION_WORDS),
-                                          sides=" \u00b7 ".join(x for x in sides if x)))
+        sides = [T_PANEL_SIDES[s].format(n=n) for s, n in ((1, longs), (-1, len(rows) - longs)) if n]
+        lines.append(T_PANEL_COUNT.format(n=len(rows), word=plural(len(rows), POSITION_WORDS), sides=SEP.join(sides)))
         upnl = sum(p["upnl"] for c, p in rows)
         lines.append(T_PANEL_UPNL.format(mark=GAIN if upnl >= 0 else LOSS, pnl=usd(upnl, signed=True)))
     value = acct["value"] if acct["value"] > 0 else None
 
-    def extra(c, p, code):
-        out = ""
+    def exits_of(c, p):
         stops, targets = exits(orders, c, p["side"]) if orders is not None else ([], [])
-        if stops:
-            out += T_STOP.format(px=price(stops[0])) if code else " \u00b7 \u0441\u0442\u043e\u043f " + price(stops[0])
-        if targets:
-            out += T_TAKE.format(px=price(targets[0])) if code else " \u00b7 \u0442\u0435\u0439\u043a " + price(targets[0])
-        if p["liq"] and (p["lev"][0] != "cross" or abs(p["liq"] / p["mark"] - 1) < LIQ_SHOWN):
-            out += T_LIQ.format(px=price(p["liq"])) if code else T_LIQ_PLAIN.format(px=price(p["liq"]))
-        return out
+        return ([("take", targets[0])] if targets else []) + ([("stop", stops[0])] if stops else [])
 
-    def mark_test(c, p):
-        return " " + TEST_MARK if test_open and test_open.get(c) == p["side"] else ""
+    def in_test(c, p):
+        return bool(test_open and test_open.get(c) == p["side"])
+
+    def moved(p):
+        return p["side"] * (p["mark"] / p["entry"] - 1) if p["entry"] > 0 else 0.0
 
     for c, p in listed[:TOP_ROWS]:
-        move = p["side"] * (p["mark"] / p["entry"] - 1) if p["entry"] > 0 else 0.0
+        move = moved(p)
         lines.append("")
-        lines.append(T_PANEL_ROW1.format(side=SIDE[p["side"]], coin=esc(c), share=share(p["value"] / value) if value
-                                         else T_NA, lev=lev_text(p["lev"], brief=True), test=mark_test(c, p)))
-        lines.append(T_PANEL_ROW2.format(entry=price(p["entry"]), mark=price(p["mark"]), pmark=GAIN if move >= 0 else LOSS,
-                                         pct=pct(move), extra=extra(c, p, True)))
+        lines.append(T_CARD_HEAD.format(side=SIDE[p["side"]], coin=esc(c), share=share(p["value"] / value) if value
+                                        else T_NA, test=SEP + TEST_MARK if in_test(c, p) else ""))
+        lines.append(move_line(p["entry"], p["mark"], p["side"], with_pct=False))
+        lines.append(size_line(p["value"], p["lev"]))
+        lines.append(T_CARD_RESULT.format(mark=GAIN if move >= 0 else LOSS, pct=pct(move))
+                     + (T_CARD_LIQ.format(px=price(p["liq"]), room=room(p)) if liq_near(p) else ""))
+        ex = SEP.join(T_CARD_EXIT[k].format(px=price(x)) for k, x in exits_of(c, p))
+        if ex:
+            lines.append(ex[0].upper() + ex[1:])
     rest = listed[TOP_ROWS:]
     rest_rows = []
     for c, p in rest:
-        move = p["side"] * (p["mark"] / p["entry"] - 1) if p["entry"] > 0 else 0.0
-        rest_rows.append(T_PANEL_REST_ROW.format(side=SIDE[p["side"]], coin=esc(c), share=share(p["value"] / value)
-                                                 if value else T_NA, pmark=GAIN if move >= 0 else LOSS, pct=pct(move),
-                                                 extra=extra(c, p, False), test=mark_test(c, p)))
+        move = moved(p)
+        row = T_PANEL_REST_ROW.format(side=SIDE[p["side"]], coin=esc(c), share=share(p["value"] / value) if value
+                                      else T_NA, pmark=GAIN if move >= 0 else LOSS, pct=pct(move),
+                                      test=NB + TEST_MARK if in_test(c, p) else "")
+        sub = [T_REST_EXIT[k].format(px=price(x)) for k, x in exits_of(c, p)]
+        if liq_near(p):
+            sub.append(T_REST_LIQ.format(px=price(p["liq"]), room=room(p)))
+        rest_rows.append(row + ("\n" + SUB + SEP.join(sub) if sub else ""))
     recent = sorted((e for e in log if now - e["t"] <= LOG_KEEP_MS), key=lambda e: -e["t"])
-    actions = ([T_PANEL_ACTIONS.format(n=len(recent))] + ["%s %s" % (hhmm(e["t"], now), esc(e["line"]))
-                                                          for e in recent[:30]]) if recent else None
+    actions = None
+    if recent:
+        actions = [T_PANEL_ACTIONS.format(n=len(recent), last=T_PANEL_LAST.format(k=LOG_ROWS) if len(recent) > LOG_ROWS
+                                          else "")]
+        for e in recent[:LOG_ROWS]:
+            first, _, second = e["line"].partition("\n")
+            actions.append(glued(e["t"], now) + NB + esc(first))
+            if second:
+                actions.append(SUB + esc(second))
     foot = [T_PANEL_AT.format(hhmm=hhmm(at))]
     if test_open is not None and rows:      # None: the test's view not written yet
         foot.insert(0, T_PANEL_TEST.format(n=sum(1 for c, p in rows if test_open.get(c) == p["side"]), total=len(rows)))
@@ -706,7 +821,8 @@ def panel(rank, addr, pos, acct, orders, symbols, test_open, log, at, now):
         if rest or off:
             q = [T_PANEL_REST.format(n=len(rest), word=plural(len(rest), POSITION_WORDS))] if rest else []
             q += rest_rows[:shown] + ([T_PANEL_MORE.format(n=len(rest_rows) - shown)] if shown < len(rest_rows) else [])
-            q.append(T_PANEL_OFF.format(coins=", ".join(esc(c) for c in off)) if off else T_PANEL_OFF_NONE)
+            if off:
+                q.append(T_PANEL_OFF.format(coins=", ".join(esc(c) for c in off)))
             folds.append(q)
         if actions:
             folds.append(actions)
@@ -770,8 +886,10 @@ def test_panel(view, now):
 class Feed:
     """The whales, their positions as the stream last answered, the messages still growing and the owner's chat."""
 
-    def __init__(self, api, owner, info=None, clock=None, sleep=time.sleep, state_path=STATE_PATH):
+    def __init__(self, api, owner, info=None, clock=None, sleep=time.sleep, state_path=STATE_PATH, post=None):
         self.api, self.owner, self.sleep, self.state_path = api, owner, sleep, state_path
+        self.post = post or (lambda method, params, files: upload(self.api.token, method, params, files))
+        self.marks_off = False
         self.clock = clock or paper.now_ms
         self.limiter = paper.Limiter(WEIGHT_PER_MIN)
         self.info = info or (lambda body: paper.info(body, self.limiter))
@@ -781,7 +899,7 @@ class Feed:
         self.state = {"v": 1, "keyboard": None, "whales": {}}
         self.saved = None
         self.last_call = 0.0
-        self.due = {"view": 0, "symbols": 0, "notices": 0}
+        self.due = {"view": 0, "symbols": 0, "notices": 0, "marks": 0}
 
     # -- state
     def load(self):
@@ -879,6 +997,9 @@ class Feed:
         if keyboard:
             params["reply_markup"] = self.keyboard()
         status, doc = self.call("sendMessage", params)
+        if status == 400 and "<tg-emoji" in text:
+            params["text"] = text = self.marks_refused(doc, text)
+            status, doc = self.call("sendMessage", params)
         if status == 400:
             params.pop("parse_mode")
             params["text"] = plain(text)
@@ -892,6 +1013,9 @@ class Feed:
         params = {"chat_id": self.owner, "message_id": message_id, "text": text, "parse_mode": "HTML",
                   "link_preview_options": NO_PREVIEW}
         status, doc = self.call("editMessageText", params)
+        if status == 400 and "<tg-emoji" in text and "not modified" not in str(doc.get("description", "")):
+            params["text"] = text = self.marks_refused(doc, text)
+            status, doc = self.call("editMessageText", params)
         if status == 400 and "not modified" in str(doc.get("description", "")):
             return True
         if status == 400:
@@ -899,6 +1023,56 @@ class Feed:
             params["text"] = plain(text)
             status, doc = self.call("editMessageText", params)
         return status == 200
+
+    # -- the price marks (TZ-92)
+    def ensure_marks(self):
+        """The four marks' custom emoji ids: kept in the state, else read from the bot's own set, which is created
+        once, owned by the owner, when Telegram answers that it does not exist. True once they are known."""
+        global MARKS
+        kept = (self.state.get("marks") or {}).get("ids")
+        if isinstance(kept, list) and len(kept) == len(MARK_KEYS):
+            MARKS = dict(zip(MARK_KEYS, kept))
+            return True
+        status, doc = self.call("getMe", {})
+        me = doc.get("result") if status == 200 else None
+        if not (isinstance(me, dict) and me.get("username")):
+            common.log("whales: marks not read, getMe status=%s" % status)
+            return False
+        name = "%s_by_%s" % (MARKS_NAME, me["username"])
+        status, ids = self.read_marks(name)
+        if ids is None and status == 400:
+            files = {"m%d" % i: mark_png(k.startswith("up"), k.endswith("gain")) for i, k in enumerate(MARK_KEYS)}
+            stickers = [{"sticker": "attach://m%d" % i, "format": "static", "emoji_list": [MARK_ALT[k.startswith("up")]]}
+                        for i, k in enumerate(MARK_KEYS)]
+            status, doc = self.post("createNewStickerSet", {"user_id": self.owner, "name": name, "title": MARKS_TITLE,
+                                                            "sticker_type": "custom_emoji", "stickers": stickers}, files)
+            if not (status == 200 and doc.get("ok")):
+                common.log("whales: marks not created status=%s (%s)" % (status, common.redact(doc.get("description", ""))))
+                return False
+            status, ids = self.read_marks(name)
+        if ids is None:
+            common.log("whales: marks not read, getStickerSet status=%s" % status)
+            return False
+        self.state["marks"] = {"name": name, "ids": ids}
+        MARKS = dict(zip(MARK_KEYS, ids))
+        common.log("whales: marks ready (%s)" % name)
+        return True
+
+    def read_marks(self, name):
+        """(status, ids): the set's custom emoji ids in MARK_KEYS' order, or None when it is not the four marks."""
+        status, doc = self.call("getStickerSet", {"name": name})
+        found = doc.get("result") if status == 200 and doc.get("ok") else None
+        ids = [s.get("custom_emoji_id") for s in (found or {}).get("stickers") or ()] if isinstance(found, dict) else []
+        return status, ids if len(ids) == len(MARK_KEYS) and all(isinstance(i, str) and i for i in ids) else None
+
+    def marks_refused(self, doc, text):
+        """Telegram refused a text with the marks: they are off until the service restarts, the text goes again with
+        the emoji they stand for."""
+        global MARKS
+        if not self.marks_off:
+            common.log("whales: custom emoji refused (%s), marks off" % common.redact(doc.get("description", "")))
+        MARKS, self.marks_off = None, True
+        return bare(text)
 
     # -- the stream's answers
     def handle(self, item):
@@ -1086,8 +1260,7 @@ class Feed:
                     self.send(render_margin(w["rank"], coin, q, p, delta, bool(test and test["side"] == p["side"]),
                                             at, now))
                     st = self.mine(addr)
-                    st["log"].append({"t": at, "line": "%s %s %s %s" % ("\U0001f4b0" if delta > 0 else "\U0001f4b8", SIDE_WORD[p["side"]],
-                                                                        coin, usd(delta, signed=True))})
+                    st["log"].append({"t": at, "line": log_margin(p["side"], coin, delta)})
         for coin, b in w["bursts"].items():
             if b.get("post") is None and at >= b["t_last"]:
                 b["post"], b["dirty"] = (pos.get(coin), acct), True
@@ -1101,8 +1274,7 @@ class Feed:
             acct = w["snaps"][-1][2] if w["snaps"] else None
             at = int(u.get("time") or now)
             self.send(render_money(w["rank"], moved[0], moved[1], acct, at, now))
-            self.mine(addr)["log"].append({"t": at, "line": "%s %s" % ("\U0001f4b0" if moved[0] > 0 else "\U0001f4b8",
-                                                                        usd(moved[0], signed=True))})
+            self.mine(addr)["log"].append({"t": at, "line": log_money(moved[0], moved[1])})
 
     # -- the owner's buttons
     def answer(self, update):
@@ -1148,6 +1320,9 @@ class Feed:
     # -- the clock's work
     def tick(self):
         now = self.clock()
+        if MARKS is None and not self.marks_off and now >= self.due["marks"]:
+            self.due["marks"] = now + MARKS_RETRY_S * 1000
+            self.ensure_marks()
         if now >= self.due["view"]:
             self.due["view"] = now + VIEW_EVERY_S * 1000
             self.reload_view()

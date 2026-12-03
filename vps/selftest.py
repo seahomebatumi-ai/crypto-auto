@@ -14,6 +14,7 @@ import array
 import contextlib
 import copy
 import hashlib
+import html
 import io
 import json
 import math
@@ -32,6 +33,7 @@ import types
 import urllib.error
 import urllib.parse
 import zipfile
+import zlib
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -6403,11 +6405,113 @@ def al_state(t, rows, value="100000.0", ntl="150000.0"):
     return {"marginSummary": {"accountValue": value, "totalNtlPos": ntl}, "assetPositions": aps, "time": t}
 
 
+def al_width(line):
+    """A line's width as the owner's screen holds it (TZ-92): a character one, an emoji or a keycap two."""
+    w, chars = 0, list(line)
+    for i, ch in enumerate(chars):
+        o = ord(ch)
+        if o in (0xFE0F, 0x200D, 0x20E3):
+            continue
+        w += 2 if (ch.isdigit() and "\u20e3" in chars[i + 1:i + 3]) or o >= 0x1F000 or 0x2600 <= o <= 0x27BF or o == 0x23F1 else 1
+    return w
+
+
+def al_lines(text):
+    """(visible line, inside a fold) for every line of a message."""
+    out, inside = [], False
+    for raw in text.split("\n"):
+        inside = inside or "<blockquote" in raw
+        out.append((html.unescape(re.sub(r"<[^>]*>", "", raw)), inside))
+        inside = inside and "</blockquote>" not in raw
+    return out
+
+
+def al_glued(line):
+    """TZ-92: a line breaks only after a dot, an arrow, a dash or a comma; in every piece that carries a digit a plain
+    space stands only between two letters -- the number stays with its label and its unit."""
+    pieces, cur = [], ""
+    for i, ch in enumerate(line):
+        cur += ch
+        if ch == " " and i and line[i - 1] in "\u00b7\u2192\u2014,":
+            pieces.append(cur.rstrip(" "))
+            cur = ""
+    for piece in pieces + [cur]:
+        if any(c.isdigit() for c in piece) and any(
+                ch == " " and not (0 < i < len(piece) - 1 and piece[i - 1].isalpha() and piece[i + 1].isalpha())
+                for i, ch in enumerate(piece)):
+            return False
+    return True
+
+
+def al_png(data):
+    """(width, height, rows of RGBA tuples) of a PNG the marks write -- every chunk's CRC checked, filter 0 rows --,
+    or None."""
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    pos, chunks = 8, {}
+    while pos < len(data):
+        n, kind = int.from_bytes(data[pos:pos + 4], "big"), data[pos + 4:pos + 8]
+        body, crc = data[pos + 8:pos + 8 + n], int.from_bytes(data[pos + 8 + n:pos + 12 + n], "big")
+        if zlib.crc32(kind + body) & 0xFFFFFFFF != crc:
+            return None
+        chunks[kind] = chunks.get(kind, b"") + body
+        pos += 12 + n
+    w, h, depth, color = int.from_bytes(chunks[b"IHDR"][:4], "big"), int.from_bytes(chunks[b"IHDR"][4:8], "big"), \
+        chunks[b"IHDR"][8], chunks[b"IHDR"][9]
+    raw = zlib.decompress(chunks[b"IDAT"])
+    if (depth, color) != (8, 6) or b"IEND" not in chunks or len(raw) != h * (1 + 4 * w):
+        return None
+    rows = []
+    for y in range(h):
+        line = raw[y * (1 + 4 * w):(y + 1) * (1 + 4 * w)]
+        if line[0] != 0:
+            return None
+        rows.append([tuple(line[1 + 4 * x:5 + 4 * x]) for x in range(w)])
+    return w, h, rows
+
+
+class AlMarksApi(AlApi):
+    """The Bot API for the marks: the bot's name, its set -- absent until created, or there --, and the multipart
+    call that creates it; a text with a custom emoji refused when refuse_marks is set."""
+
+    def __init__(self, exists=False):
+        super().__init__()
+        self.exists, self.posted, self.refuse_marks, self.down = exists, [], False, False
+
+    def call(self, method, params, timeout=None):
+        if method == "getMe":
+            self.calls.append((method, dict(params)))
+            return 200, {"ok": True, "result": {"id": 7, "is_bot": True, "username": "CopyTraderTestBot"}}
+        if method == "getStickerSet":
+            self.calls.append((method, dict(params)))
+            if self.down:
+                return 0, {"description": "URLError"}
+            if not self.exists:
+                return 400, {"ok": False, "error_code": 400, "description": "Bad Request: STICKERSET_INVALID"}
+            return 200, {"ok": True, "result": {"name": params["name"], "sticker_type": "custom_emoji",
+                                                "stickers": [{"custom_emoji_id": "54%02d" % i} for i in range(4)]}}
+        if self.refuse_marks and "<tg-emoji" in str(params.get("text", "")):
+            self.calls.append((method, dict(params)))
+            return 400, {"ok": False, "description": "Bad Request: can't use custom emoji"}
+        return super().call(method, params, timeout)
+
+    def post(self, method, params, files):
+        self.posted.append((method, params, files))
+        self.exists = True
+        return 200, {"ok": True, "result": True}
+
+
+def al_card_pos(side, entry, mark, value, lev=("cross", 10), liq=None):
+    return {"szi": Decimal(side), "side": side, "entry": entry, "mark": mark, "value": value, "upnl": 0.0, "lev": lev,
+            "liq": liq, "margin": value / lev[1], "raw": None, "funding": 0.0}
+
+
 def al_html_ok(text):
-    """Telegram's HTML as the feed uses it: b, i, code and expandable quotes closed in order, no code in a quote,
-    no bare angle bracket, at most 4 096 visible characters."""
+    """Telegram's HTML as the feed uses it: b, i, code, expandable quotes and the marks' custom emoji closed in order,
+    no code in a quote, a custom emoji holding one emoji and nothing in code, no bare angle bracket, at most 4 096
+    visible characters."""
     stack, pos = [], 0
-    for m in re.finditer(r"<(/?)(b|i|code|blockquote)( expandable)?>", text):
+    for m in re.finditer(r'<(/?)(b|i|code|blockquote|tg-emoji)( expandable| emoji-id="\d+")?>', text):
         if "<" in text[pos:m.start()] or ">" in text[pos:m.start()]:
             return False
         pos = m.end()
@@ -6415,7 +6519,10 @@ def al_html_ok(text):
             if not stack or stack.pop() != m.group(2):
                 return False
         else:
-            if m.group(2) == "code" and "blockquote" in stack:
+            if (m.group(2) == "code" and "blockquote" in stack) or "code" in stack:
+                return False
+            if m.group(2) == "tg-emoji" and not (m.group(3) and text.startswith(
+                    ("\U0001f4c8</tg-emoji>", "\U0001f4c9</tg-emoji>"), m.end())):
                 return False
             stack.append(m.group(2))
     return not stack and "<" not in text[pos:] and ">" not in text[pos:] and whales.visible(text) <= 4096
@@ -6436,10 +6543,10 @@ def section_al(s):
                 "556" + nb + "996", "17.0" + nb + "\u043c\u043b\u043d", minus + "35.5" + nb + "%", "96" + nb + "%",
                 "4.5" + nb + "%", "39.8" + nb + "%", "&lt;0.1" + nb + "%"))
     s.check("held and plural", (whales.held(43 * 60000), whales.held((5 * 60 + 13) * 60000), whales.held((10 * 1440 + 23 * 60) * 60000),
-                                whales.plural(1, whales.FILL_WORDS), whales.plural(3, whales.FILL_WORDS), whales.plural(11, whales.FILL_WORDS))
+                                whales.plural(1, whales.POSITION_WORDS), whales.plural(3, whales.POSITION_WORDS), whales.plural(11, whales.POSITION_WORDS))
             == ("43" + nb + "\u043c\u0438\u043d", "5" + nb + "\u0447 13" + nb + "\u043c\u0438\u043d",
-                "10" + nb + "\u0434\u043d 23" + nb + "\u0447", "\u0441\u0434\u0435\u043b\u043a\u0430",
-                "\u0441\u0434\u0435\u043b\u043a\u0438", "\u0441\u0434\u0435\u043b\u043e\u043a"))
+                "10" + nb + "\u0434\u043d 23" + nb + "\u0447", "\u043f\u043e\u0437\u0438\u0446\u0438\u044f",
+                "\u043f\u043e\u0437\u0438\u0446\u0438\u0438", "\u043f\u043e\u0437\u0438\u0446\u0438\u0439"))
     # the whale's exits: TZ-78's reading of frontendOpenOrders, moved here with its fixture
     def order(coin, side, kind, px, ro, trig, oid, children=()):
         return {"coin": coin, "side": side, "orderType": kind, "limitPx": "0.0" if trig else px, "oid": oid,
@@ -6530,12 +6637,13 @@ def section_al(s):
         sends, edits = api.texts(), api.texts("editMessageText")
         s.check("a new position: one message at once, its later order and the state's answer edits it",
                 len(sends) == 1 and len(edits) >= 1 and sends[0].startswith(
-                    "<b>\U0001f195 \u041d\u041e\u0412\u0410\u042f \u041f\u041e\u0417\u0418\u0426\u0418\u042f \u00b7 \U0001f40b1\ufe0f\u20e3</b>\n"
-                    "<b>\U0001f534 SHORT SUI</b>\n"))
+                    "<b>\U0001f195 \u041d\u041e\u0412\u0410\u042f \u041f\u041e\u0417\u0418\u0426\u0418\u042f\u00a0\u00b7 \U0001f40b1\ufe0f\u20e3</b>\n"
+                    "<b>\U0001f534\u00a0SHORT\u00a0SUI</b>"))
         last = edits[-1]
         s.check("its last text: the whole size, the whale's stop from his orders, the test's mark from the view",
-                "1" + nb + "000 SUI" in last and "<code>0.8</code>" in last and whales.T_IN_TEST in last
-                and "2 \u0441\u0434\u0435\u043b\u043a\u0438" in last and al_html_ok(last))
+                "\u041f\u043e\u0437\u0438\u0446\u0438\u044f" + nb + "=" + nb + "700" + nb + "USDT" in last
+                and "\u0421\u0442\u043e\u043f" + nb + "<code>0.8</code>" + nb + "\u00b7 " + minus + "14.3" + nb + "%" in last
+                and whales.T_IN_TEST in last and al_html_ok(last))
         feed.handle(("fills", AL_P1, {"fills": [al_fill(t0 + 25000, -600, "A", 400, coin="SUI", px="0.70", tid=12)]}))
         feed.handle(("fills", AL_P1, {"isSnapshot": True, "fills": [al_fill(t0 + 1000, 0, "B", 5, coin="BTC", tid=99)]}))
         s.check("a fill seen once and a snapshot's fills make no message", len(api.texts()) == 1)
@@ -6545,7 +6653,7 @@ def section_al(s):
         feed.tick()
         s.check("past the gap the message is done and the panel's last 24 hours hold it",
                 feed.whales[AL_P1]["bursts"] == {} and len(feed.mine(AL_P1)["log"]) == 1
-                and feed.mine(AL_P1)["log"][0]["line"].startswith("\U0001f195 SHORT SUI"))
+                and feed.mine(AL_P1)["log"][0]["line"].startswith("\U0001f195" + nb + "SHORT" + nb + "SUI\n\u043f\u043e" + nb + "0.7"))
         # a trim, then the close: two messages, the close told with the whole position's result
         feed.handle(("fills", AL_P1, {"fills": [al_fill(t0 + 101000, -1000, "B", 400, coin="SUI", px="0.65", tid=14, pnl="20.0")]}))
         feed.handle(("fills", AL_P1, {"fills": [al_fill(t0 + 111000, -600, "B", 600, coin="SUI", px="0.60", tid=15, pnl="60.0")]}))
@@ -6554,8 +6662,8 @@ def section_al(s):
                 len(sends) == 3 and "\u2796 \u0427\u0410\u0421\u0422\u0418\u0427\u041d\u041e \u0417\u0410\u041a\u0420\u042b\u041b" in sends[1]
                 and sends[2].startswith("<b>\u2705 \u0417\u0410\u041a\u0420\u042b\u041b \u0412 \u041f\u041b\u042e\u0421"))
         s.check("the close: from the whale's average entry to his exit, the whole position's result, held, in the test",
-                "<code>0.7</code> \u2192 \u0432\u044b\u0445\u043e\u0434 <code>0.6</code>" in sends[2] and "+80" + nb + "USDT" in sends[2]
-                and "\u0412 \u043f\u043e\u0437\u0438\u0446\u0438\u0438 1" + nb + "\u043c\u0438\u043d" in sends[2]
+                "<code>0.7</code>" + nb + "\u2192 \U0001f4c9" + nb + "<code>0.6</code>" in sends[2] and "+80" + nb + "USDT" in sends[2]
+                and "\u0412 \u043f\u043e\u0437\u0438\u0446\u0438\u0438" + nb + "1" + nb + "\u043c\u0438\u043d" in sends[2]
                 and whales.T_IN_TEST in sends[2] and al_html_ok(sends[2]) and al_html_ok(sends[1]))
         # a sweep through zero: one flip message
         box["now"] = t0 + 300000
@@ -6563,8 +6671,9 @@ def section_al(s):
                                                 for i, f in enumerate(by_tid_flip())]}))
         flips = [x for x in api.texts() if x.startswith("<b>\U0001f501")]
         s.check("a sweep through zero, listed out of order: one flip message, the old side closed and the new opened",
-                len(flips) == 1 and "\U0001f7e2 LONG \u2192 \U0001f534 SHORT BTC" in flips[0]
-                and "\u274c LONG \u0437\u0430\u043a\u0440\u044b\u0442" in flips[0] and "6.5 BTC" in flips[0] and al_html_ok(flips[0]))
+                len(flips) == 1 and "\U0001f7e2" + nb + "LONG" + nb + "\u2192 \U0001f534" + nb + "SHORT" + nb + "BTC" in flips[0]
+                and "\u274c" + nb + "LONG" + nb + "\u0437\u0430\u043a\u0440\u044b\u0442" in flips[0]
+                and "\U0001f195" + nb + "SHORT" + nb + "\u043f\u043e" in flips[0] and al_html_ok(flips[0]))
         # an isolated position's margin: moved without a fill, told; funding alone and a small move, not
         before = len(api.texts())
         rows = lambda raw, fund, liq: [("LIT", "-15000.0", "2.39622", "42000.0", "isolated", 5, liq, "6900.0", raw, fund)]  # noqa: E731
@@ -6577,7 +6686,7 @@ def section_al(s):
         margin = api.texts()[before:]
         s.check("4 000 USDT moved into the isolated margin: one message, the liquidation's move with it",
                 len(margin) == 1 and margin[0].startswith("<b>\U0001f4b0 \u0414\u041e\u0411\u0410\u0412\u0418\u041b \u041c\u0410\u0420\u0416\u0423")
-                and "+4" + nb + "000" + nb + "USDT" in margin[0] and "<code>2.96</code> \u2192 <code>3.2258</code>" in margin[0]
+                and "\U0001f449" + nb + "4" + nb + "000" + nb + "USDT" in margin[0] and "<code>2.96</code>" + nb + "\u2192 <code>3.2258</code>" in margin[0]
                 and al_html_ok(margin[0]))
         feed.handle(("state", AL_P2, {"dex": "xyz", "clearinghouseState": al_state(t0 + 316000, [])}))
         s.check("a builder dex's state does not replace the main one", "LIT" in feed.whales[AL_P2]["snaps"][-1][1])
@@ -6604,9 +6713,10 @@ def section_al(s):
         press("\U0001f40b1\ufe0f\u20e3")
         panel = api.texts()[-1]
         s.check("the whale's button: his panel with the keyboard -- the position, its stop, the test's mark, the last "
-                "24 hours", panel.startswith("<b>\U0001f40b1\ufe0f\u20e3 \u041a\u0418\u0422 \u21161 \u00b7 0x1111\u20261111</b>")
-                and "<b>\U0001f534 SHORT SUI</b>" in panel and "\U0001f9ea" in panel and "\u0441\u0442\u043e\u043f <code>0.8</code>" in panel
-                and "\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044f \u0437\u0430 24 \u0447: 3" in panel
+                "24 hours", panel.startswith("<b>\U0001f40b1\ufe0f\u20e3" + nb + "\u041a\u0418\u0422" + nb + "\u21161" + nb + "\u00b7 0x1111\u20261111</b>")
+                and "<b>\U0001f534" + nb + "SHORT" + nb + "SUI</b>" in panel and "\U0001f9ea" in panel
+                and "\u0421\u0442\u043e\u043f" + nb + "<code>0.8</code>" in panel
+                and "\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044f \u0437\u0430" + nb + "24" + nb + "\u0447:" + nb + "3</b>" in panel
                 and "reply_markup" in api.calls[-1][1] and al_html_ok(panel))
         press("\U0001f9ea \u0422\u0415\u0421\u0422")
         test = api.texts()[-1]
@@ -6630,7 +6740,7 @@ def section_al(s):
         feed.handle(("up", None, None))
         late = api.texts()[before:]
         s.check("after a reconnect the missed fill is told, marked late",
-                len(late) == 1 and "\u23f1" in late[0] and "\U0001f7e2 LONG BTC" in late[0])
+                len(late) == 1 and "\u23f1" in late[0] and "\U0001f7e2" + nb + "LONG" + nb + "BTC" in late[0])
         # the test's notices through the copy bot
         common.write_outbox("notice", "notice one", common.COPY_OUTBOX)
         feed.due["notices"] = 0
@@ -6680,15 +6790,174 @@ def section_al(s):
         s.check("markup refused: the same text once more as plain text", api.calls[-1][1]["text"] == "x & y"
                 and "parse_mode" not in api.calls[-1][1])
         api.refuse_html = False
+        feed_texts = [last, sends[1], sends[2], flips[0], margin[0], money[0], panel, late[0]] + told
     finally:
         common.COPY_VIEW, common.COPY_OUTBOX, whales.SELECTION_PATH, whales.PERPETUALS_PATH, whales.EDIT_EVERY_S = saved
         shutil.rmtree(tmp, ignore_errors=True)
+    # TZ-92: the layout -- the owner's figures of 03.12.2026, a coin under a cent among them
+    nb_, sq = "\u00a0", ("\U0001f7e9", "\U0001f7e5")
+    ids92 = {"up-gain": "5000000000000000001", "up-loss": "5000000000000000002", "down-gain": "5000000000000000003",
+             "down-loss": "5000000000000000004"}
+
+    def tg92(key):
+        return '<tg-emoji emoji-id="%s">%s</tg-emoji>' % (ids92[key], "\U0001f4c8" if key.startswith("up") else "\U0001f4c9")
+    saved_marks, whales.MARKS = whales.MARKS, dict(ids92)
+    t92 = paper.day_start("2026-12-03") + 16 * 3600000
+    acct92 = {"value": 482181.0, "ntl": 771490.0}
+    pos92 = {"ETH": al_card_pos(-1, 1602.5, 1609.3, 150235.0, ("cross", 20), 1690.4),
+             "SOL": al_card_pos(1, 66.041, 66.52, 109980.0),
+             "REZ": al_card_pos(1, 0.002812, 0.0028491, 48120.0, ("isolated", 3), 0.0019234),
+             "NEAR": al_card_pos(1, 3.2979, 3.4035, 45810.0, ("cross", 5)),
+             "ETHFI": al_card_pos(1, 0.72915, 0.4498, 21700.0, ("cross", 5)),
+             "LINEA": al_card_pos(-1, 0.0201, 0.009849, 10610.0), "PONS": al_card_pos(1, 4.15, 0.6516, 19770.0)}
+
+    def o92(coin, side, kind, px):
+        return {"coin": coin, "side": side, "orderType": kind, "limitPx": "0.0", "oid": len(px) + len(coin),
+                "triggerPx": px, "isTrigger": True, "reduceOnly": True, "children": []}
+    orders92 = [o92("ETH", "B", "Take Profit Market", "1585"), o92("ETH", "B", "Stop Market", "1650"),
+                o92("PONS", "A", "Take Profit Market", "0.65"), o92("REZ", "A", "Take Profit Market", "0.005865")]
+
+    def b92(kind, coin, start, end, qty, px, pnl=0.0, **extra):
+        return dict({"kind": kind, "coin": coin, "side": whales.sign(Decimal(end)) or whales.sign(Decimal(start)),
+                     "start": Decimal(start), "end": Decimal(end), "qty": Decimal(qty), "notional": float(qty) * px,
+                     "pnl": pnl, "realized": None, "entry_before": None, "t0": t92, "t_last": t92, "n": 1, "fee": 0.0,
+                     "late": False, "exits": None, "in_test": False, "opened_ms": None, "symbol": coin + "USDT"}, **extra)
+    log92 = [{"t": t92 - k * 600000, "line": whales.log_line(b92("open", "C%02d" % k, "0", "-10", "10", 1.5))}
+             for k in range(12)]
+    log92.append({"t": t92 - 250000, "line": "\U0001f195 SHORT OLD \u043f\u043e 1.5 \u00b7 15 USDT"})
+    syms92 = {c + "USDT" for c in pos92}
+    panel92 = whales.panel(1, AL_P1, pos92, acct92, orders92, syms92, {"ETH": -1, "SOL": 1}, log92, t92, t92)
+    trim92 = whales.render(b92("trim", "0G", "-48295", "-47958", "337", 0.097543, 142.0, entry_before=0.52023), 1,
+                           al_card_pos(-1, 0.52023, 0.0975, 4678.0, ("cross", 3)), acct92, t92)
+    open92 = whales.render(b92("open", "REZ", "0", "17113000", "17113000", 0.002812, exits=([], ["0.005865"])), 1,
+                           pos92["REZ"], acct92, t92)
+    close92 = whales.render(b92("close", "ETH", "-60", "0", "60", 1555.7, 1009.0, realized=1009.0, entry_before=1572.6,
+                                opened_ms=t92 - (5 * 60 + 13) * 60000), 1, None, acct92, t92)
+    whales.MARKS = saved_marks
+    alerts = [x for x in feed_texts if x is not panel] + [trim92, open92, close92]
+    every = [(v, q) for t in alerts + [panel, panel92] for v, q in al_lines(t)]
+    s.check("TZ-92: every line of every message within the owner's screen -- 36, in a fold 40, an emoji two",
+            all(al_width(v) <= (40 if q else 36) for v, q in every))
+    s.check("TZ-92: a number never parts from its label or its unit -- a line breaks only after a dot, an arrow, a dash "
+            "or a comma", all(al_glued(v) for v, q in every if " OLD " not in v))     # OLD: written before TZ-92
+    s.check("TZ-92: an action's message carries no fold", not any("<blockquote" in t for t in alerts))
+    pngs = [al_png(whales.mark_png(k.startswith("up"), k.endswith("gain"))) for k in whales.MARK_KEYS]
+
+    def png_ok(img, up, rgb):
+        if img is None or img[:2] != (100, 100):
+            return False
+        rows = img[2]
+        filled = [y for y in range(100) if any(px[3] == 255 for px in rows[y])]
+        width = [sum(1 for px in rows[y] if px[3] > 127) for y in range(100)]
+        tip, base = (filled[0], filled[-1]) if up else (filled[-1], filled[0])
+        return (rows[50][54][:3] == rgb and rows[50][54][3] == 255 and rows[0][0][3] == rows[99][99][3] == 0
+                and width[tip] < width[base] and all(px[:3] == rgb for row in rows for px in row if px[3]))
+    s.check("TZ-92 marks: four 100x100 PNGs -- a triangle with rounded corners, up or down, green 52 199 89 where the "
+            "whale gains, red 255 59 48 where he loses, on transparency",
+            [png_ok(img, k.startswith("up"), (52, 199, 89) if k.endswith("gain") else (255, 59, 48))
+             for img, k in zip(pngs, whales.MARK_KEYS)] == [True] * 4)
+    whales.MARKS = dict(ids92)
+    lines92 = {(px, side): whales.move_line(500.0, px, side) for px, side in ((600.0, -1), (400.0, -1), (600.0, 1), (400.0, 1))}
+    whales.MARKS = None
+    plain92 = {(px, side): whales.move_line(500.0, px, side) for px, side in ((600.0, -1), (400.0, -1), (600.0, 1), (400.0, 1))}
+    whales.MARKS = saved_marks
+    s.check("TZ-92 marks: the price's mark -- a short above its entry red up, below green down, a long green up, red "
+            "down; no square on the price line; with no set read, the emoji it stands for",
+            [lines92[k].count(tg92(want)) for k, want in (((600.0, -1), "up-loss"), ((400.0, -1), "down-gain"),
+                                                          ((600.0, 1), "up-gain"), ((400.0, 1), "down-loss"))] == [1] * 4
+            and not any(q in v for v in list(lines92.values()) + list(plain92.values()) for q in sq)
+            and lines92[(600.0, -1)].endswith(nb_ + "<code>600</code>" + nb_ + "\u00b7 " + minus + "20.0" + nb_ + "%")
+            and [plain92[k].count(e) for k, e in (((600.0, -1), "\U0001f4c8"), ((400.0, -1), "\U0001f4c9"),
+                                                   ((600.0, 1), "\U0001f4c8"), ((400.0, 1), "\U0001f4c9"))] == [1] * 4
+            and all(al_html_ok(v) for v in lines92.values()))
+    mtmp = tempfile.mkdtemp(prefix="vps-selftest-marks.")
+    try:
+        mapi = AlMarksApi()
+        mfeed = whales.Feed(mapi, 4242, info=lambda body: [], clock=lambda: t92, sleep=lambda x: None,
+                            state_path=os.path.join(mtmp, "whales.json"), post=mapi.post)
+        made = mfeed.ensure_marks()
+        posted = mapi.posted[0] if len(mapi.posted) == 1 else (None, {}, {})
+        m_params, m_files = posted[1], posted[2]
+        s.check("TZ-92 marks: the set absent -- getMe, getStickerSet answered 400, the four created once by multipart in "
+                "the owner's name as custom emoji, read back and kept",
+                made and posted[0] == "createNewStickerSet" and m_params.get("user_id") == 4242
+                and m_params.get("name") == "whalemarks_by_CopyTraderTestBot" and m_params.get("sticker_type") == "custom_emoji"
+                and [x["sticker"] for x in m_params.get("stickers", [])] == ["attach://m%d" % i for i in range(4)]
+                and [x["emoji_list"] for x in m_params["stickers"]] == [["\U0001f4c8"], ["\U0001f4c8"], ["\U0001f4c9"], ["\U0001f4c9"]]
+                and all(x["format"] == "static" for x in m_params["stickers"])
+                and sorted(m_files) == ["m0", "m1", "m2", "m3"] and all(al_png(v) for v in m_files.values())
+                and [m for m, p in mapi.calls] == ["getMe", "getStickerSet", "getStickerSet"]
+                and mfeed.state["marks"] == {"name": "whalemarks_by_CopyTraderTestBot", "ids": ["5400", "5401", "5402", "5403"]}
+                and whales.MARKS == dict(zip(whales.MARK_KEYS, ["5400", "5401", "5402", "5403"])))
+        mfeed.save()
+        again_api = AlMarksApi(exists=True)
+        again = whales.Feed(again_api, 4242, info=lambda body: [], clock=lambda: t92, sleep=lambda x: None,
+                            state_path=os.path.join(mtmp, "whales.json"), post=again_api.post)
+        again.load()
+        whales.MARKS = None
+        kept = again.ensure_marks() and again_api.calls == [] and whales.MARKS is not None
+        there_api = AlMarksApi(exists=True)
+        there = whales.Feed(there_api, 4242, info=lambda body: [], clock=lambda: t92, sleep=lambda x: None,
+                            state_path=os.path.join(mtmp, "other.json"), post=there_api.post)
+        whales.MARKS = None
+        down_api = AlMarksApi()
+        down_api.down = True
+        down = whales.Feed(down_api, 4242, info=lambda body: [], clock=lambda: t92, sleep=lambda x: None,
+                           state_path=os.path.join(mtmp, "down.json"), post=down_api.post)
+        whales.MARKS = None
+        not_read = not down.ensure_marks() and down_api.posted == [] and whales.MARKS is None and "marks" not in down.state
+        s.check("TZ-92 marks: ids kept in the state read with no call; a set that exists read, never created again; a "
+                "read that fails creates nothing",
+                kept and not_read and there.ensure_marks() and there_api.posted == []
+                and [m for m, p in there_api.calls] == ["getMe", "getStickerSet"])
+        there_api.refuse_marks = True
+        whales.MARKS = dict(ids92)
+        sent = there.send(whales.move_line(500.0, 600.0, -1))
+        tries = [p for m, p in there_api.calls if m == "sendMessage"]
+        there.tick()
+        s.check("TZ-92 marks: a text Telegram refuses with them goes again with their emoji, still HTML, and the marks stay "
+                "off -- no set is asked for again",
+                sent is not None and len(tries) == 2 and "<tg-emoji" in tries[0]["text"] and "<tg-emoji" not in tries[1]["text"]
+                and "\U0001f4c8" in tries[1]["text"] and tries[1].get("parse_mode") == "HTML" and whales.MARKS is None
+                and there.marks_off and [m for m, p in there_api.calls].count("getMe") == 1)
+    finally:
+        whales.MARKS = saved_marks
+        shutil.rmtree(mtmp, ignore_errors=True)
+    card = ("<b>\U0001f534" + nb_ + "SHORT" + nb_ + "ETH</b>" + nb_ + "\u00b7 31.2" + nb_ + "%" + nb_ + "\u00b7 \U0001f9ea\n"
+            "\u0412\u0445\u043e\u0434" + nb_ + "<code>1602.5</code>" + nb_ + "\u2192 " + tg92("up-loss") + nb_ + "<code>1609.3</code>\n"
+            "\u041f\u043e\u0437\u0438\u0446\u0438\u044f" + nb_ + "=" + nb_ + "150" + nb_ + "235" + nb_ + "USDT" + nb_ + "\u00b7 \u00d720\n"
+            "\U0001f7e5" + nb_ + minus + "0.4" + nb_ + "%" + nb_ + "\u00b7 \u043b\u0438\u043a\u0432." + nb_ + "<code>1690.4</code>"
+            + nb_ + "\u00b7" + nb_ + "5.0" + nb_ + "%\n"
+            "\u0422\u0435\u0439\u043a" + nb_ + "<code>1585</code>" + nb_ + "\u00b7 \u0441\u0442\u043e\u043f" + nb_ + "<code>1650</code>\n")
+    s.check("TZ-92: a card -- entry and price, the position and its leverage, the result, the liquidation and its "
+            "distance, take and stop", card in panel92 and tg92("up-gain") + nb_ + "<code>0.0028491</code>" in panel92
+            and "\u00d73" + nb_ + "\u0438\u0437\u043e\u043b." in panel92 and al_html_ok(panel92))
+    acts = panel92[panel92.index("<b>\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044f"):]
+    heads = re.findall(r"\n(\d\d:\d\d)" + nb_ + "\U0001f195" + nb_ + "SHORT" + nb_ + r"(C\d\d)" + "\n\u21b3" + nb_, acts)
+    s.check("TZ-92: the panel's last actions -- ten of thirteen, newest first, a head and a line under it each; a "
+            "one-line entry written before TZ-92 shown as it was",
+            acts.startswith("<b>\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044f \u0437\u0430" + nb_ + "24" + nb_ + "\u0447:"
+                            + nb_ + "13" + nb_ + "\u00b7 \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0438\u0435" + nb_ + "10</b>")
+            and [c for h, c in heads] == ["C%02d" % k for k in range(9)]
+            and re.search(r"\n\d\d:\d\d" + nb_ + re.escape("\U0001f195 SHORT OLD \u043f\u043e 1.5 \u00b7 15 USDT") + r"\n\d\d:\d\d",
+                          acts) is not None)
+    trim_text = ("<b>\u2796 \u0427\u0410\u0421\u0422\u0418\u0427\u041d\u041e \u0417\u0410\u041a\u0420\u042b\u041b" + nb_
+                 + "\u00b7 \U0001f40b1\ufe0f\u20e3</b>\n<b>\U0001f534" + nb_ + "SHORT" + nb_ + "0G</b>" + nb_ + "\u00b7 1.0" + nb_
+                 + "%" + nb_ + "\u0441\u0447\u0451\u0442\u0430\n\u0417\u0430\u043a\u0440\u044b\u043b" + nb_ + "\U0001f449"
+                 + nb_ + "33" + nb_ + "USDT" + nb_ + "\u00b7 0.7" + nb_ + "%" + nb_ + "\u043f\u043e\u0437\u0438\u0446\u0438\u0438\n"
+                 "\u0412\u0445\u043e\u0434" + nb_ + "<code>0.52023</code>" + nb_ + "\u2192 " + tg92("down-gain") + nb_ + "<code>0.097543</code>"
+                 + nb_ + "\u00b7 +81.3" + nb_ + "%\n\u0417\u0430\u0444\u0438\u043a\u0441\u0438\u0440\u043e\u0432\u0430\u043b"
+                 + nb_ + "\U0001f7e9" + nb_ + "+142" + nb_ + "USDT\n\u041e\u0441\u0442\u0430\u0442\u043e\u043a \u0432 \u0441\u0434\u0435"
+                 "\u043b\u043a\u0435" + nb_ + "=" + nb_ + "4" + nb_ + "678" + nb_ + "USDT\n\u041d\u0435 \u0432 \u0437\u0430\u0447\u0451\u0442"
+                 "\u0435 \u0442\u0435\u0441\u0442\u0430")
+    s.check("TZ-92: the trim of 0G as the owner drew it -- closed, entry to exit, fixed, the rest in the trade",
+            trim92 == trim_text)
     # the panel of a whale with fifty positions stays one message
     many = {"C%02d" % i: {"szi": Decimal(-1), "side": -1, "entry": 1.0, "value": 1000.0 - i, "mark": 0.9, "upnl": 1.0,
                           "lev": ("cross", 3), "liq": None, "margin": 1.0, "raw": None, "funding": 0.0} for i in range(60)}
     big = whales.panel(1, AL_P1, many, {"value": 1e6, "ntl": 5e4}, [], {"C%02dUSDT" % i for i in range(55)}, {}, [], 0, 0)
     s.check("sixty positions: five in full, forty folded, ten counted, five off Binance named, one message",
-            al_html_ok(big) and "\u2026\u0438 \u0435\u0449\u0451 10" in big and "C55, C56, C57, C58, C59" in big)
+            al_html_ok(big) and "\u2026\u0438 \u0435\u0449\u0451" + nb + "10" in big and "C55, C56, C57, C58, C59" in big)
     with_verdict = dict(view, verdict={"readable": True, "passed": False, "cells": {
         "1800/stop": {"top": 0.001, "null_median": 0.002, "picks": {AL_P1: 0.0012, AL_P2: 0.0008},
                       "null": {"n%d" % i: i / 10000.0 for i in range(30)}},
