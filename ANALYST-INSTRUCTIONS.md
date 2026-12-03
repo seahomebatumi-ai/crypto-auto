@@ -1,14 +1,15 @@
 # ANALYST INSTRUCTIONS — Crypto Market Analysis Engine
 
-**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-11-30-a.**
+**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-12-03-a.**
 
 **Authority.** Authoritative in GitHub and read there alone, written by the Architect and uploaded whole by the Boss;
 the analyst never edits it (`EXECUTOR-INSTRUCTIONS.md` §7 item 14). A rule not here is not in force, a rule here is
 repeated nowhere else, and where it and the contract touch the contract wins. English; Russian labels («…») verbatim.
 
-**`2026-11-30-a` prints every line of the tracked whales** — the owner's decision of 30.11.2026 (§2) — on
-`2026-11-27-b`: every number of a run is `vps/press.py`'s (§4a), the trader reads under 20 000 tokens in at most
-fifteen turns, and two hunters share the hunt (§16). **§6 and §6a do not move, `sec6_md5` stays.**
+**`2026-12-03-a` takes the tracked whales out of the answer** — their own bot carries every action, the owner's
+decision of 03.12.2026 (§2) — and gives `press.py scale` the pair (§4), on `2026-11-27-b`: every number of a run is
+`vps/press.py`'s (§4a), the trader reads under 20 000 tokens in at most fifteen turns, and two hunters share the hunt
+(§16). **§6 and §6a do not move, `sec6_md5` stays.**
 
 **Who reads what:** the trader §15, then its one command (§15); each hunter §16 and what it names; the sheriff §17
 alone; §4a is the press's, read by code and the Architect and by no model.
@@ -131,8 +132,6 @@ BTC **$XX XXX** · **±X.X%** за сутки
 ━━━━━━━━━━━━━━━━━━━━━━━━
 # 👥 ПОЗИЦИИ НА BINANCE
 [строки пресса]
-[киты:] 🐋 Киты Hyperliquid — уровни карточек не двигают:
-[все их строки пресса]
 ⁣
 # 📅 СОБЫТИЯ — 7 ДНЕЙ
 **🔥 дн ДД.ММ · ЧЧ:ММ Тбилиси · через N ч**
@@ -255,12 +254,9 @@ and gate nothing.
 **`# ДЕРИВАТИВЫ BTC` and `# ПОЗИЦИИ НА BINANCE` print the brief's blocks as they read** — its venues, minute, rows
 and fact line, or its one line where no venue answered, its liquidations by venue and stamp check going to the
 appendix; BTC's two classes, the crowd's breadth over the list's coins without BTC with each side's coins in brackets,
-and every coin a side the large players build, by turnover, unless the positioning read was refused whole. **The
-tracked whales close `ПОЗИЦИИ` — the owner's decision of 30.11.2026:** every `КИТЫ` line of the brief as it reads, its
-`unread:` line going to the appendix, an entry of four or more digits grouped (Numbers), under «🐋 Киты Hyperliquid —
-уровни карточек не двигают:» — the copy-trading test's picks, WHALE #1 and WHALE #2 until a third meets the same rule,
-context moving no level. No line is dropped, merged or reworded, and nothing about them changes without the owner's
-decision; with no line the label does not print, with neither block the section drops.
+and every coin a side the large players build, by turnover, unless the positioning read was refused whole; with no
+line the section drops. **The tracked whales print nowhere in the answer** — their own bot carries every action
+within seconds (owner's decision of 03.12.2026), so the brief's `КИТЫ` lines are neither printed nor summarised.
 
 **`# СОБЫТИЯ — 7 ДНЕЙ`.** An item prints only where it names BTC or a list coin, acts on the whole market — a print, a
 proceeding, a venue's rule, a central bank, a mega-cap report — or names a coin that carries a card. **The window is
@@ -379,7 +375,10 @@ stored; **the move since and the age** — whole days, or hours under one day, �
 **A verdict's scale is measured and its word judged:** `press.py scale <stem> <SYM>:<the kind's dated instances in the
 year, comma-separated>` prints its range (§4a), and the word signs it — «≈ +a…+b%», «≈ −a…−b%», «≈ ±a%». An instance's
 date may come from any dated record, the publisher's archive first, or one search for the kind's dates over the year
-where the publisher lists only dates ahead.
+where the publisher lists only dates ahead. **`<SYM>` is the pair the press keys its prices by — `BTCUSDT`, `ARBUSDT`,
+never the bare `BTC`:** a bare base answers «unread ValueError», a wrong argument and never a refused host, and the
+command runs again with the pair. A scale still unread prints «ход не измерен» in place of the range and the movement
+word; `two-day`'s stand-in stands only for fewer than four instances (§4a), never for an unread read.
 
 **Every card is sized by the owner's ladder** — `analyst/owner.json` `card` (§11) — through `press.py final`: its tier,
 its rank in its group and a halving where ⚠️ prints or the sheriff CUT it (§4a). No budget and no cap, no line sums the
@@ -595,10 +594,8 @@ zero, `закрытия шортов` where it fell with BTC rising; the liquida
 covered hours print 24.0, named where fewer than three count — Binance's stream a snapshot, its sum a floor. A row
 stamped after the freeze is dropped: the read is the market of the freeze.
 
-**The tracked whales** — every pick of the copy-trading test, the selection's and each rescan's added ones read from
-`analyst/paper/`, never a null account — answer Hyperliquid's `clearinghouseState`: each position on a coin of the list
-or the book, its side, entry, leverage where the answer carries it, value, share of the account and the frozen price's
-distance from the entry, the list's coins first, each by value. A pick's position is context and moves nothing.
+**The tracked whales** — the copy-trading test's picks' positions on Hyperliquid, still read into the record and the
+brief — print nowhere in the answer (§2).
 
 **The ETF record** is `/var/lib/crypto-auto/etf.json`, written hourly on this machine from SoSoValue's own API by
 `vps/etf.py`. **It stands where `k` reads `etf`, `ts` lies at most two hours before the freeze and `us-btc-spot` carries
