@@ -1138,8 +1138,8 @@ def score_block(doc, held, prices, owner, freeze):
         r_open = sum(o["r_open"] for o in opened if isinstance(o.get("r_open"), (int, float)))
         since = date.fromisoformat(str(doc["since"])[:10]).strftime("%d.%m")
         asof = date.fromisoformat(str(doc["asof"])[:10]).strftime("%d.%m")
-        lines.append("\u0418\u0442\u043e\u0433 \u0441 %s (\u043d\u0430 %s): \u0437\u0430\u043a\u0440\u044b\u0442\u043e %d (%s USDT) \u00b7 \u043e\u0442\u043a\u0440\u044b\u0442\u043e %d (%s USDT \u043f\u043e \u0437\u0430\u043a\u0440\u044b\u0442\u0438\u044e \u0434\u043d\u044f)" % (
-            since, asof, n, signed_usdt(tot * r_usdt), len(opened), signed_usdt(r_open * r_usdt)))
+        lines.append("\u0418\u0442\u043e\u0433 \u0441 %s (\u043d\u0430 %s): \u0437\u0430\u043a\u0440\u044b\u0442\u043e %d \u0438\u0437 %d \u043d\u0443\u0436\u043d\u044b\u0445 \u0434\u043b\u044f \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0438 (%s USDT) \u00b7 \u043e\u0442\u043a\u0440\u044b\u0442\u043e %d (%s USDT \u043f\u043e \u0437\u0430\u043a\u0440\u044b\u0442\u0438\u044e \u0434\u043d\u044f)" % (
+            since, asof, n, score_mod.GATE_N, signed_usdt(tot * r_usdt), len(opened), signed_usdt(r_open * r_usdt)))
         return lines
     except (KeyError, TypeError, ValueError, IndexError):
         return ["\u26a0\ufe0f \u0421\u0447\u0451\u0442 \u043d\u0435\u0434\u043e\u0441\u0442\u0443\u043f\u0435\u043d: \u0437\u0430\u043f\u0438\u0441\u044c \u0441\u0438\u0441\u0442\u0435\u043c\u044b \u043d\u0435 \u043f\u0440\u043e\u0447\u0438\u0442\u0430\u043d\u0430"]
@@ -1423,10 +1423,18 @@ def head_lines(freeze, asof):
                                                            nxt.strftime("%d.%m"), nxt.strftime("%H:%M"))]
 
 
+def can_card(st):
+    """Methodology section 4: whether a book state can carry a card -- flat, or its entry due; a hold, an exit or a
+    state with no levels carries none, and no event moves it (TZ-91)."""
+    return isinstance(st, dict) and (st.get("state") == "flat" or bool(st.get("entry_due")))
+
+
 def hunter_prompt(stem, freeze, c, x, outside, read, cards_list, book_rows, forward, turnover, etf_state):
-    """Methodology section 15's hunter prompt, every line filled from the press."""
+    """Methodology section 15's hunter prompt, every line filled from the press. 'Turnover order' and 'Movers, list'
+    name only the list coins whose book state can carry a card (methodology section 16, TZ-91)."""
     med = median([r["chg"] for r in c if r["chg"] is not None]) or 0.0
-    movers = sorted((r for r in c if r["chg"] is not None), key=lambda r: -abs(r["chg"] - med))[:MOVERS]
+    search = [r for r in c if can_card(read.get(r["s"], ({},))[0])]
+    movers = sorted((r for r in search if r["chg"] is not None), key=lambda r: -abs(r["chg"] - med))[:MOVERS]
     out_movers = sorted((r for r in outside if r["chg"] is not None), key=lambda r: -abs(r["chg"]))[:MOVERS]
     signal = []
     seen = set()
@@ -1446,7 +1454,7 @@ def hunter_prompt(stem, freeze, c, x, outside, read, cards_list, book_rows, forw
         "directory. Run: sed -n '/^## 16\\./,/^## 17\\./p' ANALYST-INSTRUCTIONS.md",
         "Read what it prints and do exactly what it says. Read nothing of that file it does not name.",
         "List coins: " + names([r["s"] for r in c]),
-        "Turnover order: " + names([r["s"] for r in sorted(c, key=lambda r: -r["qv"])]),
+        "Turnover order: " + names([r["s"] for r in sorted(search, key=lambda r: -r["qv"])]),
         "Movers, list: " + mv(movers),
         "Movers, outside: " + mv(out_movers),
         "Book rows, long lane: " + names(book_rows[1]),
@@ -1966,8 +1974,9 @@ def state_write(state, rec, payload_c):
     return state, deleted
 
 
-def state_view(state, rec, sec6):
-    """What the trader checks against the file after the hunt (items 91, 99 and 104), in a few lines."""
+def state_view(state, rec, sec6, search=None):
+    """What the trader checks against the file after the hunt (items 91, 99 and 104), in a few lines. With search, a
+    coin lane is named unread only for a coin of 'Turnover order' (methodology section 16, TZ-91)."""
     freeze = datetime.fromisoformat(rec["freeze"].replace("Z", "+00:00"))
     lo, hi = (freeze - timedelta(hours=24)).date(), (freeze + timedelta(days=7)).date()
     out = ["STATE v%s \u00b7 d %s \u00b7 ts %s \u00b7 sec6_md5 now %s" % (state.get("v"), state.get("d"), state.get("ts"), sec6)]
@@ -1988,7 +1997,8 @@ def state_view(state, rec, sec6):
         stale = ["%s(%s%s)" % (k, "%sd" % age(v.get("d")) if age(v.get("d")) else "",
                                ",md5" if v.get("sec6_md5") and v.get("sec6_md5") != sec6 else "")
                  for k, v in sorted(rows.items()) if isinstance(v, dict) and (age(v.get("d")) or
-                                                                              (v.get("sec6_md5") and v.get("sec6_md5") != sec6))]
+                                                                              (v.get("sec6_md5") and v.get("sec6_md5") != sec6))
+                 and (lane != "coins" or search is None or k in search)]
         out.append("lanes %s: %d \u00b7 read this run %d \u00b7 not: %s" % (lane, len(rows), len(rows) - len(stale),
                                                                   " ".join(stale) or "none"))
     un = sw.get("unlock") or {}
@@ -2007,8 +2017,10 @@ def state_view(state, rec, sec6):
     return out
 
 
-def state_items(state, rec, meth_text, list_bases):
-    """Methodology section 7's items 91, 99 and 104 as the file shows them, one line each: what is short."""
+def state_items(state, rec, meth_text, list_bases, search_bases=None):
+    """Methodology section 7's items 91, 99 and 104 as the file shows them, one line each: what is short. Item 104
+    reads every list coin; item 91's discovery searches and coin lanes those of 'Turnover order', search_bases
+    (TZ-91), every list coin where none is given."""
     day, sw = rec["freeze"][:10], state.get("sweeps") or {}
     hz, un, disc = sw.get("horizon") or {}, sw.get("unlock") or {}, sw.get("discovery") or {}
     sec6 = sec6_md5(meth_text)
@@ -2024,10 +2036,12 @@ def state_items(state, rec, meth_text, list_bases):
     out.append("item 104: list coins without this run's unlock read: %s \u00b7 cliffs at or above %s%% in the window, their "
                "longs closed: %s \u00b7 refused or not covered, a long needs its search: %s" % (
                    " ".join(unread) or "none", material, " \u00b7 ".join(cliffs) or "none", " ".join(blind) or "none"))
+    search = list_bases if search_bases is None else search_bases
     md5 = sorted(k for lane in ("horizon", "coins") for k, v in (sw.get(lane) or {}).items()
-                 if isinstance(v, dict) and v.get("sec6_md5") and v.get("sec6_md5") != sec6)
-    nosearch = sorted(b for b in list_bases if str((disc.get(b) or {}).get("d", ""))[:10] != day)
-    out.append("item 91: lanes read under another text: %s \u00b7 list coins without this run's discovery search: %s \u00b7 "
+                 if isinstance(v, dict) and v.get("sec6_md5") and v.get("sec6_md5") != sec6
+                 and (lane == "horizon" or k in search))
+    nosearch = sorted(b for b in search if str((disc.get(b) or {}).get("d", ""))[:10] != day)
+    out.append("item 91: lanes read under another text: %s \u00b7 Turnover order coins without this run's discovery search: %s \u00b7 "
                "exchange reads short: %s \u00b7 unlock reads short: %s \u2014 the line \u00ab\u26a0\ufe0f \u041f\u043e\u0438\u0441\u043a \u0441\u043e\u0431\u044b\u0442\u0438\u0439 \u043d\u0435\u043f\u043e\u043b\u043d\u044b\u0439\u00bb names them, "
                "with the lanes the view shows unread" % (" ".join(md5) or "none", " ".join(nosearch) or "none",
                                                           " ".join(late) or "none", " ".join(unread) or "none"))
@@ -2117,9 +2131,11 @@ def main(argv=None):
             print("state: written \u00b7 deleted %d: %s" % (len(deleted), " ".join(map(str, deleted)) or "none"))
         with open(os.path.join(tree, "ANALYST-INSTRUCTIONS.md"), encoding="utf-8") as fh:
             meth = fh.read()
-        bases = [base_name(r["s"]) for r in read_payload(tree)[1] if r["s"] != "BTCUSDT"]
-        print("\n".join(state_view(state, rec, sec6_md5(meth)) + ([] if a.write else state_items(state, rec, meth, bases))),
-              flush=True)
+        rows = read_payload(tree)[1]
+        bases = [base_name(r["s"]) for r in rows if r["s"] != "BTCUSDT"]
+        search = [base_name(r["s"]) for r in rows if r["s"] != "BTCUSDT" and can_card((rec.get("states") or {}).get(r["s"]))]
+        print("\n".join(state_view(state, rec, sec6_md5(meth), set(search))
+                        + ([] if a.write else state_items(state, rec, meth, bases, search))), flush=True)
         return 0
     with open(a.answer, encoding="utf-8") as fh:
         answer = fh.read()

@@ -5161,6 +5161,24 @@ def section_af(s):
                 rec["hunter"].splitlines()[-3] == "Signal coins: AAAUSDT long, BBBUSDT long, BBBUSDT short, DDDUSDT short, "
                 "IIIUSDT long, JJJUSDT long")
         s.check("the hunter is told whether the ETF record stands", rec["hunter"].splitlines()[-2] == "ETF record: stands")
+        # TZ-91: the hunt searches only where a card can stand -- CCC, the fixture's hold, leaves «Turnover order».
+        s.check("Turnover order: the list coins whose state can carry a card, CCC's hold left out",
+                "Turnover order: BTCUSDT AAAUSDT DDDUSDT IIIUSDT JJJUSDT BBBUSDT" in rec["hunter"].splitlines())
+        hp_read = {"PFLAT": ({"state": "flat"},), "PHOLD": ({"state": "short", "entry_due": False},),
+                   "PDUE": ({"state": "long", "entry_due": True},),
+                   "PEXIT": ({"state": "short", "entry_due": False, "exit_due": True},)}
+        hp_c = [{"s": "PFLAT", "chg": 1.0, "qv": 3.0}, {"s": "PHOLD", "chg": -9.0, "qv": 9.0},
+                {"s": "PDUE", "chg": 2.0, "qv": 5.0}, {"s": "PEXIT", "chg": 5.0, "qv": 1.0}]
+        hp = press.hunter_prompt("x", AF_FREEZE, hp_c, [], [], hp_read, [], {1: [], -1: []}, {1: [], -1: []}, None,
+                                 "stands").splitlines()
+        s.check("Turnover order: a hold and an exit are no search coin, the rest by turnover",
+                "Turnover order: PDUE PFLAT" in hp)
+        s.check("Movers, list: the furthest from the list's median among the search coins alone",
+                "Movers, list: PFLAT +1.000%, PDUE +2.000%" in hp)
+        s.check("can_card: flat and an entry due carry a card; a hold, an exit and no state carry none",
+                press.can_card({"state": "flat"}) and press.can_card({"state": "short", "entry_due": True})
+                and not press.can_card({"state": "long"}) and not press.can_card({"state": "short", "exit_due": True})
+                and not press.can_card({"state": "short-history"}) and not press.can_card(None))
         s.check("a turnover under $10M warns the card: BBB", cards[("BBBUSDT", -1, "wait")]["warn"] == ["Мало ликвидности"])
         s.check("no warning where none is due: AAA", aaa.get("warn") == [])
         s.check("BTC carries no card", not any(cd["sym"] == "BTCUSDT" for cd in rec["cards"]))
@@ -5233,7 +5251,7 @@ def section_af(s):
                 and "🔴 **CCC** · шорт от $80 → по стопу: −450 USDT" in rec["score"]
                 and not any("DDD" in l for l in rec["score"]))
         s.check("score: the total in USDT at the first risk_other_pct",
-                rec["score"][-1] == "Итог с 01.01 (на 02.01): закрыто 3 (+1 125 USDT) · открыто 2 (+450 USDT по закрытию дня)")
+                rec["score"][-1] == "Итог с 01.01 (на 02.01): закрыто 3 из 100 нужных для проверки (+1 125 USDT) · открыто 2 (+450 USDT по закрытию дня)")
         s.check("score: an unread record prints its one line",
                 press.score_block(None, [], {}, {}, AF_FREEZE) == ["⚠️ Счёт недоступен: запись системы не прочитана"])
         digest, size = press.write_press(tree, rec)
@@ -5386,7 +5404,22 @@ def section_af(s):
                 "without this run's unlock read: BBB" in items[1] and "AAA %s 2.0%%" % ud[:10] in items[1]
                 and "a long needs its search: BBB" in items[1])
         s.check("item 91: a coin with no discovery search this run and a lane read under another text",
-                "list coins without this run's discovery search: BBB" in items[2] and "another text: AAA" in items[2])
+                "Turnover order coins without this run's discovery search: BBB" in items[2] and "another text: AAA" in items[2])
+        items_b = press.state_items(st2, rec, meth_now, ["AAA", "BBB"], ["BBB"])
+        s.check("item 91: a coin outside «Turnover order» is no shortfall -- AAA's lane under another text is not named",
+                "lanes read under another text: BBB \u00b7" in items_b[2] and "discovery search: BBB" in items_b[2]
+                and items_b[1] == items[1])
+        view_b = press.state_view(st1, rec, "now", {"BBB"})
+        with open(os.path.join(tree, "analyst", "state.json"), "w", encoding="utf-8") as fh:
+            json.dump(st2, fh)
+        with contextlib.redirect_stdout(io.StringIO()) as out_st:
+            press.main(["state", "--tree", tree, rec["stem"]])
+        s.check("state: item 91 names the coins of «Turnover order» alone -- CCC, the hold, is no shortfall",
+                "Turnover order coins without this run's discovery search: BBB DDD III JJJ \u00b7" in out_st.getvalue())
+        s.check("the alert's score line names the gate's count",
+                "\u0437\u0430\u043a\u0440\u044b\u0442\u043e **3** \u0438\u0437 100 " in score.T_SCORE.format(since="x", n=3, total="+0.00", wins=0))
+        s.check("state view: a coin lane outside «Turnover order» is not named unread",
+                not any("AAA(,md5)" in l for l in view_b) and any(l.startswith("lanes coins: 2") for l in view_b))
         sed = subprocess.run(["sed", "-n", "/^## 6\\./,/^## 7\\./p", os.path.join(REPO, "ANALYST-INSTRUCTIONS.md")],
                              capture_output=True).stdout
         s.check("sec6_md5 is the md5 of methodology section 6a's own command",
