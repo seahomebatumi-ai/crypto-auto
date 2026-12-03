@@ -70,6 +70,9 @@ import writer  # noqa: E402
 
 # Methodology 2026-10-21-a: the first day every level the answer prints is this book's.
 GO_LIVE = "2026-10-21"
+# The real-money gate (map section 10, row "The engine places no order on the exchange"): closed trades of the book
+# held, after costs. The count prints in every alert and every answer, the owner's order of 03.12.2026 (TZ-91).
+GATE_N = 100
 # book.MAJORS, totalled apart from the first forward day, so that the lead is read on trades it has not seen.
 MAJORS = book.MAJORS
 FUNDING_URL = "https://fapi.binance.com/fapi/v1/fundingRate?symbol=%s&startTime=%d&endTime=%d&limit=1000"
@@ -125,7 +128,8 @@ T_CLOSING = ("\U0001f6aa **\u0412\u044b\u0445\u043e\u0434 \u0441\u0435\u0433\u04
 T_CLOSED = ("\u2705 **\u0421\u0434\u0435\u043b\u043a\u0430 \u0437\u0430\u043a\u0440\u044b\u0442\u0430:** {sym} "
             "{side} \u2014 {why} \u00b7 **{r} R**")
 T_SCORE = ("\U0001f4ca \u0421\u0447\u0451\u0442 \u0441 {since}: \u0437\u0430\u043a\u0440\u044b\u0442\u043e **{n}** "
-           "\u00b7 **{total} R** \u00b7 \u0432 \u043f\u043b\u044e\u0441\u0435 {wins}")
+           "\u0438\u0437 %d \u043d\u0443\u0436\u043d\u044b\u0445 \u0434\u043b\u044f \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0438 "
+           "\u00b7 **{total} R** \u00b7 \u0432 \u043f\u043b\u044e\u0441\u0435 {wins}" % GATE_N)
 T_SCORE_NONE = ("\U0001f4ca \u0421\u0447\u0451\u0442 \u0441 {since}: "
                 "\u0437\u0430\u043a\u0440\u044b\u0442\u044b\u0445 \u0441\u0434\u0435\u043b\u043e\u043a "
                 "\u043f\u043e\u043a\u0430 \u043d\u0435\u0442")
