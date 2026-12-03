@@ -57,15 +57,13 @@ MARGIN_MIN_SHARE = 0.02       # this share of it, is no message
 MONEY_MIN_USD = 1000.0        # an account's deposit, withdrawal or transfer below this is no message
 LOG_KEEP_MS = paper.DAY_MS    # the panel's actions: the last 24 hours
 TEST_KEEP_MS = 15 * 60000     # a test position the view no longer lists stays marked this long for its close
-TOP_ROWS = 5
 LOG_ROWS = 10                 # TZ-92: the panel's last actions, newest first
+PANEL_STYLE = {1: "island"}   # TZ-93: whale 1's panel in the guard bot's style, every other whale's in the feed's own
 MARKS_NAME = "whalemarks"     # TZ-92: the copy bot's own set of price marks, <name>_by_<bot username>
 MARKS_TITLE = "Whale price marks"
 MARKS_RETRY_S = 3600          # a set not read or not created is tried again an hour later
 MARK_KEYS = ("up-gain", "up-loss", "down-gain", "down-loss")
 MARK_RGB = {True: (52, 199, 89), False: (255, 59, 48)}     # the whale's gain green, his loss red (iOS colours)
-REST_ROWS = 40
-LIQ_SHOWN = 0.5               # a cross liquidation price nearer than this share of the price is printed
 VIEW_EVERY_S = 30
 SYMBOLS_EVERY_S = 900
 NOTICES_EVERY_S = 5
@@ -127,6 +125,7 @@ T_EXITS_NONE = "\u0422\u0435\u0439\u043a \u0438 \u0441\u0442\u043e\u043f:" + NB 
 T_EXITS_NA = "\u0422\u0435\u0439\u043a \u0438 \u0441\u0442\u043e\u043f:" + NB + "\u043d/\u0434"
 T_MORE = SEP + "\u0435\u0449\u0451" + NB + "{n}"
 T_LIQ_LINE = "\u041b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u044f" + NB + "<code>{px}</code>" + SEP + "\u0434\u043e \u043d\u0435\u0451" + NB + "{room}"
+T_LIQ_NONE = "\u041b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u044f:" + NB + "\u043d\u0435" + NB + "\u0433\u0440\u043e\u0437\u0438\u0442"
 T_ADD_LINE = "\u0414\u043e\u0431\u0430\u0432\u0438\u043b" + NB + POINT + NB + "{value} \u043f\u043e" + NB + "<code>{px}</code>"
 T_AVG = "\u0421\u0440\u0435\u0434\u043d\u0438\u0439 \u0432\u0445\u043e\u0434" + NB + "<code>{was}</code>" + ARROW + "<code>{now}</code>"
 T_WITH = GAIN + NB + "\u0414\u043e\u0431\u043e\u0440 \u0432 \u043f\u043b\u044e\u0441\u0435:" + NB + "{pct}"
@@ -135,7 +134,7 @@ T_TRIM_LINE = "\u0417\u0430\u043a\u0440\u044b\u043b" + NB + POINT + NB + "{value
 T_FIXED = "\u0417\u0430\u0444\u0438\u043a\u0441\u0438\u0440\u043e\u0432\u0430\u043b" + NB + "{mark}" + NB + "{pnl}"
 T_RESULT = "\u0420\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442 \u043a\u0438\u0442\u0430:" + NB + "{mark}" + NB + "{pnl}"
 T_RESULT_LAST = "\u0420\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442 \u043e\u0441\u0442\u0430\u0442\u043a\u0430:" + NB + "{mark}" + NB + "{pnl}"
-T_HELD = "\u0412 \u043f\u043e\u0437\u0438\u0446\u0438\u0438" + NB + "{held}"
+T_HELD = "\u0412 \u0441\u0434\u0435\u043b\u043a\u0435" + NB + "{held}"
 T_FLIP_SIDE = "<b>{was}" + ARROW + "{now}" + NB + "{coin}</b>"
 T_FLIP_CLOSED = "{icon}" + NB + "{side}" + NB + "\u0437\u0430\u043a\u0440\u044b\u0442" + SEP + "{mark}" + NB + "{pnl}"
 T_FLIP_OPENED = "\U0001f195" + NB + "{side}" + NB + "\u043f\u043e" + NB + "<code>{px}</code>{share}"
@@ -150,29 +149,43 @@ MONEY_SOURCE = {"deposit": "\u0434\u0435\u043f\u043e\u0437\u0438\u0442", "withdr
                 "vaultWithdraw": "\u0432\u044b\u0432\u043e\u0434 \u0438\u0437 \u0445\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0430"}
 T_ACCOUNT = "\u0421\u0447\u0451\u0442" + NB + "{value}" + SEP + "\u043f\u043b\u0435\u0447\u043e" + NB + "\u00d7{lev}"
 T_PANEL_HEAD = "<b>{whale}" + NB + "\u041a\u0418\u0422" + NB + "\u2116{rank}" + SEP + "{addr}</b>"
+T_PANEL_CONT = "<b>{whale}" + NB + "\u041a\u0418\u0422" + NB + "\u2116{rank}" + SEP + "\u043f\u0440\u043e\u0434\u043e\u043b\u0436\u0435\u043d\u0438\u0435</b>"
 T_PANEL_COUNT = "{n}" + NB + "{word}:" + NB + "{sides}"
 T_PANEL_SIDES = {1: "\U0001f7e2" + NB + "{n}" + NB + "LONG", -1: "\U0001f534" + NB + "{n}" + NB + "SHORT"}
 POSITION_WORDS = ("\u043f\u043e\u0437\u0438\u0446\u0438\u044f", "\u043f\u043e\u0437\u0438\u0446\u0438\u0438", "\u043f\u043e\u0437\u0438\u0446\u0438\u0439")
 T_PANEL_NONE = "\u041f\u043e\u0437\u0438\u0446\u0438\u0439 \u043d\u0435\u0442"
 T_PANEL_UPNL = "\u041e\u0442\u043a\u0440\u044b\u0442\u044b\u0439 \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442:" + NB + "{mark}" + NB + "{pnl}"
-T_CARD_HEAD = "<b>{side}" + NB + "{coin}</b>" + SEP + "{share}{test}"
-T_CARD_RESULT = "{mark}" + NB + "{pct}"
-T_CARD_LIQ = SEP + "\u043b\u0438\u043a\u0432." + NB + "<code>{px}</code>" + DOT + "{room}"
-T_CARD_EXIT = {"take": "\u0442\u0435\u0439\u043a" + NB + "<code>{px}</code>", "stop": "\u0441\u0442\u043e\u043f" + NB + "<code>{px}</code>"}
-T_PANEL_REST = "<b>\u0415\u0449\u0451" + NB + "{n}" + NB + "{word}</b>"
-T_PANEL_REST_ROW = "{side}" + NB + "{coin}" + SEP + "{share}" + SEP + "{pmark}" + NB + "{pct}{test}"
-T_REST_EXIT = {"take": "\u0442\u0435\u0439\u043a" + NB + "{px}", "stop": "\u0441\u0442\u043e\u043f" + NB + "{px}"}
-T_REST_LIQ = "\u043b\u0438\u043a\u0432." + NB + "{px}" + DOT + "{room}"
-T_PANEL_MORE = "\u2026\u0438 \u0435\u0449\u0451" + NB + "{n}"
-T_PANEL_OFF = "\u0412\u043d\u0435 Binance Futures:" + NB + "{coins}"
-T_PANEL_ACTIONS = "<b>\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044f \u0437\u0430" + NB + "24" + NB + "\u0447:" + NB + "{n}{last}</b>"
-T_PANEL_LAST = SEP + "\u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0438\u0435" + NB + "{k}"
-T_PANEL_ACTIONS_NONE = "\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u0439 \u0437\u0430" + NB + "24" + NB + "\u0447 \u043d\u0435\u0442"
 T_PANEL_TEST = "\U0001f9ea" + NB + "=" + NB + "\u0432 \u0437\u0430\u0447\u0451\u0442\u0435 \u0442\u0435\u0441\u0442\u0430:" + NB + "{n}" + NB + "\u0438\u0437" + NB + "{total}"
+T_PANEL_OFF = "\u0412\u043d\u0435 Binance Futures:" + NB + "{coins}"
 T_PANEL_AT = "<i>\u0414\u0430\u043d\u043d\u044b\u0435 \u043d\u0430" + NB + "{hhmm}" + NB + "\u0422\u0431\u0438\u043b\u0438\u0441\u0438</i>"
 T_PANEL_UNREAD = "\u0421\u0447\u0451\u0442 \u043a\u0438\u0442\u0430 \u0441\u0435\u0439\u0447\u0430\u0441 \u043d\u0435 \u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044f \u2014 Hyperliquid \u043d\u0435 \u043e\u0442\u0432\u0435\u0442\u0438\u043b. \u041d\u0430\u0436\u043c\u0438 \u043a\u043d\u043e\u043f\u043a\u0443 \u0435\u0449\u0451 \u0440\u0430\u0437 \u0447\u0435\u0440\u0435\u0437 \u043c\u0438\u043d\u0443\u0442\u0443."
+# TZ-93, the feed's own card: its title, the price line with its mark, and the details in a quote -- a quote holds no
+# code and no custom emoji (the Bot API's rules on nesting), so the copyable prices and the mark stand above it
+T_CARD_HEAD = "<b>{side}" + NB + "{coin}</b>" + SEP + "{share}{test}"
+T_CARD_RESULT = "{mark}" + NB + "{pct}"
+T_CARD_LIQ = SEP + "\u043b\u0438\u043a\u0432." + NB + "{px}" + DOT + "{room}"
+T_CARD_NOLIQ = SEP + "\u043b\u0438\u043a\u0432." + NB + "\u043d\u0435" + NB + "\u0433\u0440\u043e\u0437\u0438\u0442"
+T_CARD_EXIT = {"take": "\u0442\u0435\u0439\u043a" + NB + "{px}", "stop": "\u0441\u0442\u043e\u043f" + NB + "{px}"}
+T_CARD_HELD = "\u0412 \u0441\u0434\u0435\u043b\u043a\u0435" + NB + "{held}"
+# TZ-93, the guard bot's card (the owner's screenshots of 04.12.2026): a title, a line in colour, a table in a block
+T_ISLAND_TITLE = "<b>{dot}" + NB + "{coin}" + SEP + "{side}" + NB + "{lev}</b>"
+T_ISLAND_LINE = "{mark}" + NB + "{pct}" + SEP + "{share}" + NB + "\u0441\u0447\u0451\u0442\u0430{test}"
+ISLAND_PAD = 11                 # the table's label column: \u00ab\u041b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u044f\u00bb and a space
+DOT_SIDE = {1: "\U0001f7e2", -1: "\U0001f534"}
+I_ENTRY, I_PRICE, I_LIQ, I_SIZE, I_PNL, I_ROE, I_TAKE, I_STOP, I_HELD = (
+    "\u0412\u0445\u043e\u0434", "\u0426\u0435\u043d\u0430", "\u041b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u044f", "\u041f\u043e\u0437\u0438\u0446\u0438\u044f", "PnL", "ROE", "\u0422\u0435\u0439\u043a", "\u0421\u0442\u043e\u043f", "\u0412 \u0441\u0434\u0435\u043b\u043a\u0435")
+I_ACCOUNT, I_LEV, I_POSITIONS, I_UPNL, I_TEST = "\u0421\u0447\u0451\u0442", "\u041f\u043b\u0435\u0447\u043e", "\u041f\u043e\u0437\u0438\u0446\u0438\u0438", "\u0420\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442", "\u0412 \u0442\u0435\u0441\u0442\u0435"
+I_LIQ_NONE, I_NONE = "\u043d\u0435 \u0433\u0440\u043e\u0437\u0438\u0442", "\u043d\u0435\u0442"
+T_ISLAND_SIDES = "{n} \u00b7 {sides}"
+T_ISLAND_TEST = "{n} \u0438\u0437 {total}"
+# TZ-93, the last actions: a message of their own after the cards
+T_ACTIONS_HEAD = "<b>\U0001f552" + NB + "\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044f \u0437\u0430" + NB + "24" + NB + "\u0447" + SEP + "{shown}</b>"
+T_ACTIONS_OF = "{k}" + NB + "\u0438\u0437" + NB + "{n}"
+T_ACTIONS_NONE = "<b>\U0001f552" + NB + "\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u0439 \u0437\u0430" + NB + "24" + NB + "\u0447 \u043d\u0435\u0442</b>"
+T_ACTIONS_DAY = "\u0432\u0447\u0435\u0440\u0430"
 T_LOG_HEAD = "{icon}" + NB + "{what}"
-T_LOG_SUB = "\u043f\u043e" + NB + "{px}" + SEP + "{money}"
+T_LOG_PRICE = "\u043f\u043e" + NB
+T_LOG_SUB = T_LOG_PRICE + "{px}" + SEP + "{money}"
 T_LOG_WORD = {"close": NB + "\u0437\u0430\u043a\u0440\u044b\u0442", "liq": NB + "\u043b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u044f", "margin": NB + "\u043c\u0430\u0440\u0436\u0430"}
 T_LOG_MONEY = {True: "\U0001f4b0" + NB + "\u0421\u0447\u0451\u0442 \u043f\u043e\u043f\u043e\u043b\u043d\u0435\u043d", False: "\U0001f4b8" + NB + "\u0412\u044b\u0432\u043e\u0434 \u0441\u043e \u0441\u0447\u0451\u0442\u0430"}
 LOG_ICON = {"open": "\U0001f195", "add": "\u2795", "trim": "\u2796", "flip": "\U0001f501", "liq": "\u26a0\ufe0f"}
@@ -509,10 +522,6 @@ def glued(ms, now=None):
     return hhmm(ms, now).replace(" ", NB)
 
 
-def quote(lines):
-    return "<blockquote expandable>" + "\n".join(lines) + "</blockquote>"
-
-
 def share_of(value, acct, approx=False):
     """A position's share of the account as a side line prints it; None when the account is not read."""
     if not (acct and acct["value"] > 0):
@@ -569,17 +578,16 @@ def exit_lines(b, entry, side):
     return [one(T_TAKE, T_TAKE_NONE, targets), one(T_STOP, T_STOP_NONE, stops)]
 
 
-def liq_near(p):
-    """An isolated position's liquidation, or a cross one nearer than LIQ_SHOWN of the price, is printed."""
-    return bool(p and p["liq"]) and (p["lev"][0] != "cross" or abs(p["liq"] / p["mark"] - 1) < LIQ_SHOWN)
-
-
 def room(p):
     return pct(abs(p["liq"] / p["mark"] - 1), signed=False)
 
 
 def liq_line(pos):
-    return [T_LIQ_LINE.format(px=price(pos["liq"]), room=room(pos))] if liq_near(pos) else []
+    """TZ-93: the whale's liquidation and its distance, whenever his position is read -- \u00ab\u043d\u0435 \u0433\u0440\u043e\u0437\u0438\u0442\u00bb when Hyperliquid
+    names no price at which it would be liquidated."""
+    if not pos:
+        return []
+    return [T_LIQ_LINE.format(px=price(pos["liq"]), room=room(pos)) if pos["liq"] else T_LIQ_NONE]
 
 
 def test_line(b, both=True):
@@ -750,86 +758,151 @@ def log_money(amount, source):
                                                                 source=MONEY_SOURCE.get(source, source))
 
 
-def panel(rank, addr, pos, acct, orders, symbols, test_open, log, at, now):
-    """The whale's account at one instant: its size and leverage, the positions by their share of it -- five as
-    cards, the rest folded a line each --, the coins Binance does not list, and his last actions of 24 hours."""
-    lines = [T_PANEL_HEAD.format(whale=WHALE + paper.number(rank), rank=rank, addr=esc(paper.addr_short(addr))),
-             T_ACCOUNT.format(value=usd(acct["value"]),
-                              lev="%.2f" % (acct["ntl"] / acct["value"]) if acct["value"] > 0 else T_NA)]
+def split_entry(line):
+    """A log entry's head and the line under it: TZ-92 keeps them apart by a newline; an entry written before it, on
+    one line, is cut before its \u00ab\u043f\u043e\u00bb. Every space but the one after a dot or an arrow is glued."""
+    if "\n" in line:
+        head, _, sub = line.partition("\n")
+    else:
+        head, cut, rest = line.replace(NB, " ").partition(" \u043f\u043e ")
+        sub = "\u043f\u043e " + rest if cut else ""
+    return reglue(head), reglue(sub)
+
+
+def reglue(text):
+    t = text.replace(NB, " ").replace(" \u00b7 ", "\x00").replace(" \u2192 ", "\x01").replace(" ", NB)
+    return t.replace("\x00", SEP).replace("\x01", ARROW)
+
+
+def tbilisi(ms):
+    return datetime.fromtimestamp(ms / 1000, tz=announce.TBILISI)
+
+
+def island(rows):
+    """A table in a preformatted block: each label padded to ISLAND_PAD, its value after it."""
+    return "<pre>" + "\n".join(esc((label.ljust(ISLAND_PAD) + value).replace(NB, " ")) for label, value in rows) + "</pre>"
+
+
+def moved(p):
+    return p["side"] * (p["mark"] / p["entry"] - 1) if p["entry"] > 0 else 0.0
+
+
+def card_quote(c, p, part_of, ex, test, held_ms):
+    """The feed's own card: title; entry \u2192 price with its mark; a quote with the result and the liquidation, the
+    position and its leverage, the take and the stop, the time in the trade."""
+    move = moved(p)
+    inside = [T_CARD_RESULT.format(mark=GAIN if move >= 0 else LOSS, pct=pct(move))
+              + (T_CARD_LIQ.format(px=price(p["liq"]), room=room(p)) if p["liq"] else T_CARD_NOLIQ),
+              size_line(p["value"], p["lev"])]
+    exits_text = SEP.join(T_CARD_EXIT[k].format(px=price(x)) for k, x in ex)
+    if exits_text:
+        inside.append(exits_text[0].upper() + exits_text[1:])
+    if held_ms is not None:
+        inside.append(T_CARD_HELD.format(held=held(held_ms).replace(" ", NB)))
+    return "\n".join([T_CARD_HEAD.format(side=SIDE[p["side"]], coin=esc(c), share=part_of,
+                                         test=SEP + TEST_MARK if test else ""),
+                      move_line(p["entry"], p["mark"], p["side"], with_pct=False),
+                      "<blockquote>" + "\n".join(inside) + "</blockquote>"])
+
+
+def card_island(c, p, part_of, ex, test, held_ms):
+    """The guard bot's card: title, the result in colour with the share and the test's mark, then the table --
+    entry, price, liquidation and its distance, position, PnL, ROE, take, stop, time in the trade."""
+    move = moved(p)
+    rows = [(I_ENTRY, price(p["entry"])), (I_PRICE, price(p["mark"])),
+            (I_LIQ, "%s \u00b7 %s" % (price(p["liq"]), room(p)) if p["liq"] else I_LIQ_NONE),
+            (I_SIZE, usd(p["value"])), (I_PNL, usd(p["upnl"], signed=True))]
+    if p["margin"] > 0:
+        rows.append((I_ROE, pct(p["upnl"] / p["margin"])))
+    rows += [(I_TAKE if k == "take" else I_STOP, price(x)) for k, x in ex]
+    if held_ms is not None:
+        rows.append((I_HELD, held(held_ms)))
+    return "\n".join([T_ISLAND_TITLE.format(dot=DOT_SIDE[p["side"]], coin=esc(c), side=SIDE_WORD[p["side"]],
+                                            lev=lev_text(p["lev"])),
+                      T_ISLAND_LINE.format(mark=GAIN if move >= 0 else LOSS, pct=pct(move), share=part_of,
+                                           test=SEP + TEST_MARK if test else ""),
+                      island(rows)])
+
+
+def actions_block(log, now, guard):
+    """The whale's last actions of 24 hours, newest first, LOG_ROWS of them: in the guard bot's style one table, in
+    the feed's own a head in bold and a line under it each, an empty line between; yesterday's after a mark."""
+    recent = sorted((e for e in log if now - e["t"] <= LOG_KEEP_MS), key=lambda e: -e["t"])
+    if not recent:
+        return T_ACTIONS_NONE
+    head = T_ACTIONS_HEAD.format(shown=T_ACTIONS_OF.format(k=LOG_ROWS, n=len(recent)) if len(recent) > LOG_ROWS
+                                 else len(recent))
+    today, table, parts, marked = tbilisi(now).date(), [], [head], False
+    for e in recent[:LOG_ROWS]:
+        first, second = split_entry(e["line"])
+        at = tbilisi(e["t"])
+        if at.date() != today and not marked:
+            table.append(T_ACTIONS_DAY)
+            parts += ["", "<i>%s</i>" % T_ACTIONS_DAY]
+            marked = True
+        table.append(esc(("%s %s" % (at.strftime("%H:%M"), first)).replace(NB, " ")))
+        parts += ["", "<b>%s%s%s</b>" % (at.strftime("%H:%M"), SEP, esc(first))]
+        if second:
+            table.append(esc((" " * 6 + second.split(NB, 1)[-1] if second.startswith(T_LOG_PRICE) else " " * 6 + second)
+                             .replace(NB, " ")))
+            parts.append(SUB + esc(second))
+    return head + "\n<pre>" + "\n".join(table) + "</pre>" if guard else "\n".join(parts)
+
+
+def panel(rank, addr, pos, acct, orders, symbols, test_open, log, at, now, opened=None, style=None):
+    """The whale's account at one instant, as messages: its summary and a card per position on Binance -- in as many
+    messages as Telegram's length needs --, then a message of his last actions. Whale 1 in the guard bot's style,
+    every other whale in the feed's own (PANEL_STYLE), until the owner picks one."""
+    guard = (style or PANEL_STYLE.get(rank, "quote")) == "island"
+    whale = WHALE + paper.number(rank)
     rows = sorted(pos.items(), key=lambda kv: -kv[1]["value"])
     listed = [(c, p) for c, p in rows if paper.symbol_for(c, symbols)]
     off = [c for c, p in rows if not paper.symbol_for(c, symbols)]
-    if not rows:
-        lines.append(T_PANEL_NONE)
-    else:
-        longs = sum(1 for c, p in rows if p["side"] > 0)
-        sides = [T_PANEL_SIDES[s].format(n=n) for s, n in ((1, longs), (-1, len(rows) - longs)) if n]
-        lines.append(T_PANEL_COUNT.format(n=len(rows), word=plural(len(rows), POSITION_WORDS), sides=SEP.join(sides)))
-        upnl = sum(p["upnl"] for c, p in rows)
-        lines.append(T_PANEL_UPNL.format(mark=GAIN if upnl >= 0 else LOSS, pnl=usd(upnl, signed=True)))
     value = acct["value"] if acct["value"] > 0 else None
-
-    def exits_of(c, p):
+    lev = "%.2f" % (acct["ntl"] / acct["value"]) if acct["value"] > 0 else T_NA
+    longs = sum(1 for c, p in rows if p["side"] > 0)
+    sides = [T_PANEL_SIDES[s].format(n=n) for s, n in ((1, longs), (-1, len(rows) - longs)) if n]
+    upnl = sum(p["upnl"] for c, p in rows)
+    tested = sum(1 for c, p in rows if test_open and test_open.get(c) == p["side"])
+    title = T_PANEL_HEAD.format(whale=whale, rank=rank, addr=esc(paper.addr_short(addr)))
+    if guard:
+        counts = (["%d LONG" % longs] if longs else []) + (["%d SHORT" % (len(rows) - longs)] if len(rows) > longs else [])
+        summary = [(I_ACCOUNT, usd(acct["value"])), (I_LEV, "\u00d7" + lev),
+                   (I_POSITIONS, T_ISLAND_SIDES.format(n=len(rows), sides=" \u00b7 ".join(counts)) if rows else I_NONE)]
+        if rows:
+            summary.append((I_UPNL, usd(upnl, signed=True)))
+        if test_open is not None and rows:      # None: the test's view not written yet
+            summary.append((I_TEST, T_ISLAND_TEST.format(n=tested, total=len(rows))))
+        first = title + "\n" + island(summary)
+    else:
+        lines = [title, T_ACCOUNT.format(value=usd(acct["value"]), lev=lev)]
+        if rows:
+            lines.append(T_PANEL_COUNT.format(n=len(rows), word=plural(len(rows), POSITION_WORDS), sides=SEP.join(sides)))
+            lines.append(T_PANEL_UPNL.format(mark=GAIN if upnl >= 0 else LOSS, pnl=usd(upnl, signed=True)))
+            if test_open is not None:
+                lines.append(T_PANEL_TEST.format(n=tested, total=len(rows)))
+        else:
+            lines.append(T_PANEL_NONE)
+        first = "\n".join(lines)
+    cards = []
+    for c, p in listed:
         stops, targets = exits(orders, c, p["side"]) if orders is not None else ([], [])
-        return ([("take", targets[0])] if targets else []) + ([("stop", stops[0])] if stops else [])
-
-    def in_test(c, p):
-        return bool(test_open and test_open.get(c) == p["side"])
-
-    def moved(p):
-        return p["side"] * (p["mark"] / p["entry"] - 1) if p["entry"] > 0 else 0.0
-
-    for c, p in listed[:TOP_ROWS]:
-        move = moved(p)
-        lines.append("")
-        lines.append(T_CARD_HEAD.format(side=SIDE[p["side"]], coin=esc(c), share=share(p["value"] / value) if value
-                                        else T_NA, test=SEP + TEST_MARK if in_test(c, p) else ""))
-        lines.append(move_line(p["entry"], p["mark"], p["side"], with_pct=False))
-        lines.append(size_line(p["value"], p["lev"]))
-        lines.append(T_CARD_RESULT.format(mark=GAIN if move >= 0 else LOSS, pct=pct(move))
-                     + (T_CARD_LIQ.format(px=price(p["liq"]), room=room(p)) if liq_near(p) else ""))
-        ex = SEP.join(T_CARD_EXIT[k].format(px=price(x)) for k, x in exits_of(c, p))
-        if ex:
-            lines.append(ex[0].upper() + ex[1:])
-    rest = listed[TOP_ROWS:]
-    rest_rows = []
-    for c, p in rest:
-        move = moved(p)
-        row = T_PANEL_REST_ROW.format(side=SIDE[p["side"]], coin=esc(c), share=share(p["value"] / value) if value
-                                      else T_NA, pmark=GAIN if move >= 0 else LOSS, pct=pct(move),
-                                      test=NB + TEST_MARK if in_test(c, p) else "")
-        sub = [T_REST_EXIT[k].format(px=price(x)) for k, x in exits_of(c, p)]
-        if liq_near(p):
-            sub.append(T_REST_LIQ.format(px=price(p["liq"]), room=room(p)))
-        rest_rows.append(row + ("\n" + SUB + SEP.join(sub) if sub else ""))
-    recent = sorted((e for e in log if now - e["t"] <= LOG_KEEP_MS), key=lambda e: -e["t"])
-    actions = None
-    if recent:
-        actions = [T_PANEL_ACTIONS.format(n=len(recent), last=T_PANEL_LAST.format(k=LOG_ROWS) if len(recent) > LOG_ROWS
-                                          else "")]
-        for e in recent[:LOG_ROWS]:
-            first, _, second = e["line"].partition("\n")
-            actions.append(glued(e["t"], now) + NB + esc(first))
-            if second:
-                actions.append(SUB + esc(second))
-    foot = [T_PANEL_AT.format(hhmm=hhmm(at))]
-    if test_open is not None and rows:      # None: the test's view not written yet
-        foot.insert(0, T_PANEL_TEST.format(n=sum(1 for c, p in rows if test_open.get(c) == p["side"]), total=len(rows)))
-    shown = min(len(rest_rows), REST_ROWS)
-    while True:
-        folds = []
-        if rest or off:
-            q = [T_PANEL_REST.format(n=len(rest), word=plural(len(rest), POSITION_WORDS))] if rest else []
-            q += rest_rows[:shown] + ([T_PANEL_MORE.format(n=len(rest_rows) - shown)] if shown < len(rest_rows) else [])
-            if off:
-                q.append(T_PANEL_OFF.format(coins=", ".join(esc(c) for c in off)))
-            folds.append(q)
-        if actions:
-            folds.append(actions)
-        text = "\n".join(lines + [quote(q) for q in folds] + ([] if actions else [T_PANEL_ACTIONS_NONE]) + foot)
-        if visible(text) <= TEXT_SAFE or shown == 0:
-            return text
-        shown -= 1
+        ex = ([("take", targets[0])] if targets else []) + ([("stop", stops[0])] if stops else [])
+        t_open = (opened or {}).get(c)
+        held_ms = now - t_open if t_open is not None and now > t_open else None
+        part_of = share(p["value"] / value) if value else T_NA
+        test = bool(test_open and test_open.get(c) == p["side"])
+        cards.append((card_island if guard else card_quote)(c, p, part_of, ex, test, held_ms))
+    foot = ([T_PANEL_OFF.format(coins=", ".join(esc(c) for c in off))] if off else []) + [T_PANEL_AT.format(hhmm=hhmm(at))]
+    foot = "\n".join(foot)
+    messages, cur = [], first
+    for card in cards:
+        if visible(cur + "\n\n" + card + "\n\n" + foot) > TEXT_SAFE:
+            messages.append(cur)
+            cur = T_PANEL_CONT.format(whale=whale, rank=rank)
+        cur += "\n\n" + card
+    messages.append(cur + "\n\n" + foot)
+    return messages + [actions_block(log, now, guard)]
 
 
 def test_panel(view, now):
@@ -1289,14 +1362,16 @@ class Feed:
         text = (msg.get("text") or "").strip()
         for addr, w in self.whales.items():
             if text == tag(w["rank"]):
-                self.send(self.panel_text(addr), keyboard=True)
+                texts = self.panel_texts(addr)
+                for i, one in enumerate(texts):
+                    self.send(one, keyboard=i == len(texts) - 1)
                 return
         if text == TEST_BUTTON and self.view is not None:
             self.send(test_panel(self.view, self.clock()), keyboard=True)
             return
         self.send(T_HELLO, keyboard=True)
 
-    def panel_text(self, addr):
+    def panel_texts(self, addr):
         w, now = self.whales[addr], self.clock()
         snaps = w["snaps"]
         try:
@@ -1306,16 +1381,21 @@ class Feed:
                 cs = self.info({"type": "clearinghouseState", "user": addr})
                 at, pos, acct = int(cs.get("time") or now), positions(cs), account(cs)
         except paper.READ_FAILED:
-            return T_PANEL_UNREAD
+            return [T_PANEL_UNREAD]
         try:
             orders = self.info({"type": "frontendOpenOrders", "user": addr})
         except paper.READ_FAILED:
             orders = None
         test_open = None if self.view is None or self.view.get("fallback") else {}
+        opened = {}
         for p in (self.view or {}).get("picks", []):
-            if p["address"].lower() == addr and test_open is not None:
-                test_open = {c: side for c, side, _ in p.get("open") or ()}
-        return panel(w["rank"], addr, pos, acct, orders, self.symbols, test_open, self.mine(addr)["log"], at, now)
+            if p["address"].lower() == addr:
+                opened.update((c, t_open) for c, side, t_open in p.get("open") or ())
+                if test_open is not None:
+                    test_open = {c: side for c, side, _ in p.get("open") or ()}
+        opened.update((c, r["t_open"]) for c, r in self.mine(addr)["realized"].items() if r.get("t_open"))
+        return panel(w["rank"], addr, pos, acct, orders, self.symbols, test_open, self.mine(addr)["log"], at, now,
+                     opened=opened)
 
     # -- the clock's work
     def tick(self):
