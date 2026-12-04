@@ -1,15 +1,14 @@
 # ANALYST INSTRUCTIONS — Crypto Market Analysis Engine
 
-**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-12-03-b.**
+**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-12-04-a.**
 
 **Authority.** Authoritative in GitHub and read there alone, written by the Architect and uploaded whole by the Boss;
 the analyst never edits it (`EXECUTOR-INSTRUCTIONS.md` §7 item 14). A rule not here is not in force, a rule here is
 repeated nowhere else, and where it and the contract touch the contract wins. English; Russian labels («…») verbatim.
 
-**`2026-12-03-b` hunts where a card can stand** — the list coins whose book state can carry one, and the systemic
-classes, crypto's news before the freeze among them (§16) — and prints the BTC range's upper quartile (§2): every
-number is `vps/press.py`'s (§4a), the trader reads under 20 000 tokens in fifteen turns, and the whales have their
-bot (§2). **§6 and §6a do not move, `sec6_md5` stays.**
+**`2026-12-04-a` gives every event a verdict** — a macro print or a bank its consensus and two branches, a coin event
+its §8 kind, the next 48 hours first (§2) — **and names no candidate its large players contradict** (§2, §8). **§6
+and §6a do not move, `sec6_md5` stays.**
 
 **Who reads what:** the trader §15, then its one command (§15); each hunter §16 and what it names; the sheriff §17
 alone; §4a is the press's, read by code and the Architect and by no model.
@@ -31,8 +30,7 @@ file's and the run records the objection (§12).
 
 **Every trigger is an independent analysis** (the owner's decision of 24.09.2026): built from the market at the freeze,
 never from an earlier answer, whose entries, stops, fills and refusals are no input and no state (§11). The engine
-tracks no position of the Boss's and addresses no holder; `vps/book.py` recomputes the book at every run. The run asks:
-what develops next, across the list and the liquid book; what the market does now; what is actionable; where to enter.
+tracks no position of the Boss's and addresses no holder; `vps/book.py` recomputes the book at every run.
 
 **Triggers** are the contract's (§4): every one runs the full cycle identically, and a market question in prose is
 answered by the full cycle, never by answering the prose.
@@ -136,13 +134,14 @@ BTC **$XX XXX** · **±X.X%** за сутки
 # 📅 СОБЫТИЯ — 7 ДНЕЙ
 **🔥 дн ДД.ММ · ЧЧ:ММ Тбилиси · через N ч**
 **Событие**
-[reported:] ❔ Дата по вторичным источникам, не подтверждена
-[центробанк:] Рынок ждёт: исход, который закладывает рынок
-Влияние: ⚪ направление неизвестно · BTC **±X.X%** · резкое движение
+[reported, класс A или S:] ❔ Дата по вторичным источникам, не подтверждена
+[центробанк или данные:] Рынок ждёт: исход или прогноз, который закладывает рынок
+[центробанк или данные:] Выше / жёстче ожиданий → 🔴 BTC вниз · ниже / мягче → 🟢 BTC вверх
+Влияние: ⚪ нейтрально · BTC **±X.X%** · резкое движение
 Одно предложение — самая вероятная реакция и что делать с монетами ответа.
 
-**Фон — на сделки не влияет:**
-• дн ДД.ММ ЧЧ:ММ · событие — почему не влияет
+**Ещё на неделе:**
+• дн ДД.ММ ЧЧ:ММ · событие — 🟢 бычье / 🔴 медвежье / ⚪ нейтрально, XXX **±X.X%** — что это значит
 
 [неполный поиск:] ⚠️ Поиск событий неполный: что не проверено.
 
@@ -154,7 +153,7 @@ BTC **$XX XXX** · **±X.X%** за сутки
 🔴 BTC: одна строка — серия притока или оттока словами
 
 ━━━━━━━━━━━━━━━━━━━━━━━━
-# 📊 СЧЁТ СИСТЕМЫ — ЕЁ СДЕЛКИ
+[пока бриф несёт SCORE:] # 📊 СЧЁТ СИСТЕМЫ — ЕЁ СДЕЛКИ
 [строки пресса]
 ````
 
@@ -194,7 +193,8 @@ for (contract §4), and the book's close with the next UTC midnight in Tbilisi t
 coin a veto refused today (§4), or whose long a material cliff closes while the book enters nothing on it, with the
 side and one word of reason («GRAM в лонг — разлок») — bare, or `XXX до ДД.ММ` where a dated event at `primary` or
 `archive` lifts it; never an outside-list coin or one the book could not read. «🌍 Рынок» is §4's market verdict;
-«📅 Главное событие» the item ahead whose range is widest on BTC or on a coin with a card — with none in the window,
+«📅 Главное событие» the item of the next 48 hours whose range is widest on BTC or on a card's coin, else the week's —
+with none in the window,
 the nearest class B or S date of the horizon store beyond it, «— через N дн.»; never a past item or a date the run
 set. **«ВЕРДИКТ:» is the answer's one verdict** — two or three sentences: the market's state, what to do now, what to
 wait for, the main risk — no unprinted price and no code span; a positioning fact names its coin («крупные игроки
@@ -209,7 +209,7 @@ recommended before included. **The week's reach** is `√7 × atr20 / √(8/π)`
 **Groups and rank.** STRONG — every card meeting §8's four conditions, no cap; ПЕРСПЕКТИВНЫЕ — every other card, at
 most ten, the rest named in «Ещё в очереди:». With no STRONG card the definition line and «Ближе всех к STRONG:» print —
 up to three coins meeting §8's condition 1 or 2 and not all four, nearest first, each with its side and what it lacks
-(«LIT шорт, TRX шорт — сигнал есть, катализатора нет»). Numbers run on across the groups, ⚡ before ⏳ inside each:
+(«LIT шорт, TRX шорт — сигнал есть, катализатора нет»), never a coin whose large players build the other side. Numbers run on across the groups, ⚡ before ⏳ inside each:
 STRONG by the nearer catalyst date, then the larger 24-hour turnover; ПЕРСПЕКТИВНЫЕ by more of §8's conditions 1–3
 met, then no ⚠️ before ⚠️, then ⚡ by a coin whose large players build its side (§16) and ⏳ by the trigger nearest the
 frozen price in `atr20` units, then turnover — the order the ladder sizes (§4). No probability prints, and none ranks.
@@ -241,7 +241,8 @@ most, each a «┐»/«┘» pair and a zone of one price a «─» line naming 
 a side with none prints «нет — цена у максимума / минимума месяца $X», and under a GAP the map does not print. **The
 word is never a distance to a level or a touch probability:** it names the scenario the evidence favours — where the
 price stands in the map, how BTC reached it, a print it answered, the positioning classes, the ETF days — and is
-`НЕЙТРАЛЬНО` where they disagree, «Почему» then naming the cancel price that decides. «обычный ход» is the brief's
+`НЕЙТРАЛЬНО` where they disagree, «Почему» then naming the cancel price that decides, and a class B or S item of the
+next 48 hours with its branch. «обычный ход» is the brief's
 two-day median and «каждый 4-й раз больше» its upper quartile, both signed by the word.
 
 **`# РЫНОК`.** The brief's verdict, gauge, regime word and BTC and list lines — «Альткоины списка» the median
@@ -267,26 +268,32 @@ The sentence gives the likeliest reaction and what to do with the answer's coins
 trigger on the event's side and the distance, or that the book holds or could not read it. **A past item** prints
 «Реакция:» and «Что меняет:», only where the payload shows its reaction or BTC travelled more than its `ordinary` day
 from the print's hour — the high less the low of `fapi/v1/klines?symbol=BTCUSDT&interval=1h&startTime=<ms>&limit=25`,
-over that hour's open. Five full items at most, the widest class median first; six «Фон» bullets at most, nearest first,
-each a dated event ahead found this run that moves no side; a past item prints as a full item or not at all. «⚠️
+over that hour's open. Five full items at most, class B and S items of the next 48 hours first, then the widest class
+median; six «Ещё на неделе» lines at most, nearest first, each a dated event ahead found this run, its word, range and
+one clause; a past item prints as a full item or not at all. «⚠️
 Поиск событий неполный: …» ends the section exactly where §7 item 91 holds, naming the coins short, at most six and «и
 ещё N», and «часть монет вне списка».
 
 - **The world's scheduled week prints** — every rate decision of the Fed, the ECB, the Bank of Japan and the Bank of
   England, every US CPI, PCE, payrolls and GDP, every quarterly report of NVIDIA, Microsoft, Apple, Alphabet, Amazon,
-  Meta and Tesla the hunt dates in the window: two at most as full items, the rest as «Фон» lines («29.10 17:15 · ЕЦБ:
-  решение по ставке — рынок ждёт паузу»). **«Рынок ждёт:»** is the outcome the market prices, from the hunt's `ITEMS`
-  sentence or the trader's one search «<bank> <decision date> rate decision expectations» — «Рынок ждёт: паузу, ставка
-  3.75–4.00% (≈94%)», or «Рынок ждёт: не найдено».
+  Meta and Tesla the hunt dates in the window: two at most as full items, the next 48 hours' first, the rest as «Ещё на
+  неделе» lines («29.10 17:15 · ЕЦБ: решение — пауза, ⚪ нейтрально, BTC ±1.2% — …»). **«Рынок ждёт:»** is
+  the outcome or the consensus forecast the market prices, from the hunt's `ITEMS` sentence or the trader's one search
+  «<bank> <decision date> rate decision expectations» — «Рынок ждёт: паузу,
+  ставка 3.75–4.00% (≈94%)», «Рынок ждёт: +60 тыс. рабочих мест», or «Рынок ждёт: не найдено». **Its branch line
+  follows:** a print above its consensus or a bank harder than priced lifts the expected rate — 🔴 for BTC — and the
+  reverse 🟢; with «не найдено» it does not print.
 - **Every item ahead, and BTC, carries a verdict:** the word — БЫЧИЙ, МЕДВЕЖИЙ or НЕЙТРАЛЬНЫЙ, printed «бычье»,
-  «медвежье», «направление неизвестно» — the measured range (§4) it signs, and «памп» or «дамп» by its sign where the
+  «медвежье», «нейтрально» — the measured range (§4) it signs, and «памп» or «дамп» by its sign where the
   class median exceeds `two-day`'s, «резкое движение» there when neutral, «слабое» otherwise. **A direction rests only
   on a logged fact about how the event lands against what is priced** — a nowcast, guidance, a leak, a docket, a vote
-  count — never on the instrument's own trend; without one the word is neutral, the range «≈ ±a%», and a neutral
-  «слабое» item that binds nothing is a «Фон» line. **A verdict may only take away** — its effect sets ⚠️'s «событие»
+  count — or on a coin event's kind where §8 lists it, a long kind бычье, a short kind медвежье; never on the
+  instrument's own trend. Without one the word is neutral, the range «≈ ±a%», and an item that binds nothing is an «Ещё
+  на неделе» line. **A verdict may only take away** — its effect sets ⚠️'s «событие»
   and the sheriff's `catalyst` cause — save §8's STRONG; its effect and impact tag (§6) are logged, and it is scored.
 - **The source class decides what prints** (§6, applied by the hunters): a date backs a card only at `primary` or
-  `archive`; at `reported` it prints with «❔ Дата по вторичным источникам, не подтверждена» and may only hold, weaken
+  `archive`; at `reported` a class A or S item prints with «❔ Дата по вторичным источникам, не подтверждена», a class
+  B print of an agency's published calendar without it, and either may only hold, weaken
   or close a side — never a level, a figure (a cliff's share excepted) or `XXX до ДД.ММ`; at `none` nothing prints. An
   item whose publisher did not answer this run does not print, save a primary date inside 48 hours. **Classes:** A — an
   event naming a coin; S — a dated systemic proceeding; B — a scheduled macro print, two full items at most; C — a world
@@ -298,7 +305,7 @@ each a dated event ahead found this run that moves no side; a past item prints a
   card.**
 - **The venue — Binance itself — is a class of its own:** where the hunt's `VENUE` line carries a publication of the
   72 hours before the freeze putting its withdrawals, reserves, wallets or contracts in question, it is `СОБЫТИЯ`'s
-  first item, 🔥, dated by that publication, «Влияние: ⚪ направление неизвестно · BTC **±X%** · резкое движение», its
+  first item, 🔥, dated by that publication, «Влияние: ⚪ нейтрально · BTC **±X%** · резкое движение», its
   sentence on capital held on the exchange, and «ВЕРДИКТ:»'s main risk — never held to class C's payload test, never a
   coin's catalyst; a state with no such publication prints nowhere.
 
@@ -308,8 +315,8 @@ record's days kept where it stands; «: торги дн ДД.ММ ещё иду�
 сессии дн ДД.ММ» per closed session missing, «⚠️ Потоков нет: данные не получены» alone on `ETF none`. The fact line
 names BTC's run of same-sign sessions and whether it grows.
 
-**`# СЧЁТ СИСТЕМЫ` closes the answer — the one place the past prints, and no input:** the brief's `SCORE` lines, as
-they read (§4a).
+**`# СЧЁТ СИСТЕМЫ` closes the answer only while the brief carries `SCORE` lines, as they read (§4a)** — the one place
+the past prints, no input; the record's channel is the scorecard's daily alert, the owner's decision of 04.12.2026.
 
 **Numbers.** An order number on a card — entry, stop, target, trigger, `Остаток`'s level, quantity, margin, leverage —
 is a code span, its `$` and unit outside and no separator inside. Every other number of four or more digits groups its
@@ -1521,9 +1528,7 @@ trader's checks are §14's.
     first row, `c2` for its second and `c3` for its third — or is named in the appendix with the
     reason and the lane that is short. A lane whose `host` is not that row's `Answers from` was
     read from no established channel and fails this item, and a coin served on some of its lanes
-    fails it on the others rather than passing on the first. A universe swept for event TYPES
-    has not been swept for its own coins, and a count taken per coin AND per lane is the
-    only form in which that gap is visible.
+    fails it on the others rather than passing on the first.
 72. **Every coin of «Turnover order», every book lane and every systemic lane carries THIS run's
     discovery search** (§6) — query and count in the appendix and in `sweeps.discovery` — and every
     dated hit inside the holding window was followed to its publisher and classed, or discarded by a
@@ -1534,8 +1539,7 @@ trader's checks are §14's.
     `охвачена` names the lane's record that ANNOUNCED the change, by its title and date: **a coin
     passed on records merely dated inside the window fails this item.** Every coin left
     `неохваченная` is named in the appendix with the move, its day and the publisher that did
-    carry the announcement. A run reporting full coverage without the measurement is reporting its
-    own bookkeeping. **A coin at `неизмерима` carries its reason** (§11) — a move that could not be
+    carry the announcement. **A coin at `неизмерима` carries its reason** (§11) — a move that could not be
     taken, or no announcement found for it — and is named in the appendix as a standing gap, never
     as a measurement skipped, and re-tried on every run.
 91. **`# СОБЫТИЯ` ends with «⚠️ Поиск событий неполный: …» exactly when `analyst/state.json`, as this run
@@ -1543,13 +1547,11 @@ trader's checks are §14's.
     unlock lane by each coin's `d` (§6a) — a coin of «Turnover order», a book or systemic lane without this
     run's discovery search, or a coin item 90 required, COULD measure and did not** (§2) — a coin at
     `неизмерима` is not one — **and the line names what is short:** the coins, at most six and «и ещё N», and «часть
-    монет вне списка» for a book or forward row (the owner's request of 16.11.2026). The audit reads the state and
-    the answer side by side, and a disagreement fails this item in either direction.
+    монет вне списка» for a book or forward row (the owner's request of 16.11.2026).
 98. **The three largest movers of `x` passing §3B's four filters, and the three coins of «Turnover order»
     whose 24-hour change in `c` lies furthest from the list's median of `c`, carry a line in the
-    appendix** — computed by the press and carried in the hunters' prompt (§15), the hunters never opening the
-    payload — the move, and the event this run's hunt held for the coin or the search pair run
-    after it (§5 step 5, §12). **Where the hunt held nothing, the search is RUN: «nothing in the
+    appendix** — the prompt's «Movers» lines (§15) — the move, and the event this run's hunt held for the coin or
+    the search pair run after it (§5 step 5, §12). **Where the hunt held nothing, the search is RUN: «nothing in the
     hunt» is the reason for the search, never its result** — the exchange's stream record this run read is checked for the symbol first, at no cost, and a mover's search — list or book — asks what moved
     it in the last 24 hours and what is dated for it inside the holding window: a move INTO a dated
     event is the market pricing that event, and the event is a forward candidate (§4). **The search
@@ -1561,9 +1563,8 @@ trader's checks are §14's.
     the coin's row in the payload. **Where that pair holds nothing, the coin's
     own §6a lanes are opened rather than searched again:** every record of the last thirty days on
     each of its rows is read at its own address for what it announces and for a date ahead, and the
-    read refreshes no lane. What it
-    finds is placed by §6's rules, and a state change or a partnership with
-    its reaction in the payload prints under `УЖЕ БЫЛО СЕГОДНЯ`. A mover whose primary-dated event
+    read refreshes no lane. What it finds is placed by §6's rules, a state change or a partnership with its reaction
+    in the payload as a past item (§2). A mover whose primary-dated event
     lay inside the window and was not in the hunt is a coverage gap named for the Architect, never
     printed (§1).
 99. **The exchange's two reads were taken THIS run, first — the stream record and `exchangeInfo` — and
@@ -1587,18 +1588,11 @@ trader's checks are §14's.
     Its status is one of `next`, `no cliff`, `not covered` and `refused`, read from §6a's index; a book
     long on a `refused` or `not covered` read carries the unlock search §6a requires before it — the
     query, and that it found no dated cliff inside the window.
-    A long published through a material cliff, a row silent about a cliff the lane returned, a book
-    cliff left at an aggregator's date, a long published on a refused read with no search, and a lane
-    recorded as thirty `not covered` each fail this
-    item.
 105. **Every event the answer carries that this run reached through this file's own text rather
-    than through its hunt is named so in the appendix** (§12). This file names events to explain its
-    rules, and a run that follows one to its publisher is right to use what it reads there; what it
-    may not do is let the audit read the file's hint as the hunt's find, because the hunt is the
-    thing the audit measures.
+    than through its hunt is named so in the appendix** (§12): what it reads there is usable, never the hunt's find.
 125. **The hunt's macro search named no event it expected, its earnings and world searches ran, and every rate
-    decision of the four central banks dated inside the window is an `ITEMS` line naming the outcome the market prices
-    or «priced outcome not found»** (§16). A macro query naming the events the store already holds fails this item.
+    decision of the four central banks and every US payrolls, CPI, PCE or GDP print dated inside the window is an
+    `ITEMS` line naming the outcome or consensus the market prices, or «priced outcome not found»** (§16).
 **A number this list no longer carries is retired, or is one of §14's checks.**
 
 ---
@@ -1620,7 +1614,7 @@ hold at the freeze:**
    a burn or buyback; for a short, a cliff at or above `UNLOCK_MATERIAL`, a delisting, an exploit, a regulator's action
    naming the coin.
 3. **Money** — the coin's `FLOW`: `oi24` above zero and the takers leaning to the side — a buy share above 50 % for a
-   long, below 50 % for a short.
+   long, below 50 % for a short — and its large players not building the other side (§4a).
 4. **No exceptional risk** — no ⚠️ cause, a leverage production gives (§4), and the sheriff's `KEEP`.
 
 A rule, not a proven edge, as the definition line says: STRONG is scored forward and apart (§12), and its tiers move
@@ -1740,7 +1734,8 @@ else, never argued. **Then the checks no program makes, each a line of the appen
    is; an outside-list card passed filter 3 and prints «вне списка» and its project.
 2. Every date printed is at an admitted class, a `reported` one with «❔»; every material cliff closed its long, and
    every smaller one in the window is on its card.
-3. Every item ahead carries its verdict and range, every central bank «Рынок ждёт:»; no direction lacks a logged fact.
+3. Every item ahead carries its verdict and range, every bank and macro print «Рынок ждёт:» and its branch; no
+   direction lacks a logged fact or a §8 kind, and no candidate its large players contradict is named.
 4. **The last check, the trader's own question about its own money:** would it take each card as printed? A «no» is a
    card refused by a named rule, or the objection recorded — never a card quietly dropped.
 
@@ -1910,15 +1905,16 @@ complete, and the BOOK hunter starts once the LIST hunter has returned, whatever
   book searches**, in the form §6 gives a list coin's and its hits followed to the publisher. **A central bank's
   rate decision inside the window names, in its `ITEMS` sentence, the outcome the market prices** — a hold, or a
   cut or a hike and its size — as one search «<bank> <decision date> rate decision expectations» finds a dated
-  publication stating it, `reported`, or «priced outcome not found». **Every horizon entry you add or re-read
+  publication stating it, `reported`, or «priced outcome not found»; **a US payrolls, CPI, PCE or GDP print names its
+  consensus forecast** the same way, by «<print> <period> forecast consensus». **Every horizon entry you add or re-read
   carries `cls` and `t`** (§11). **Step 4's turnover order and the movers are your prompt's «Turnover order» and
   «Movers» lines** — you compute neither, and you open no payload for them (§15). **A venue fact found anywhere in the
   hunt** — Binance's own withdrawals, reserves, hot wallets or contract-wide status in question: a suspension, a phased
   reopening, a security incident, a reserve shortfall — **is a `VENUE` line**, read at the exchange's own publication
   where it answers, its stream record first, and never an `ITEMS` line of a coin.
   **Your macro search names no event it expects:** its query is «economic calendar <D Month> – <D Month YYYY> central
-  bank rate decisions», the window's first and last days, never a list of what the store already holds — a query
-  naming the FOMC, GDP and PCE finds the FOMC, GDP and PCE and nothing else (item 125). **Every rate decision of the
+  bank rate decisions», the window's first and last days, never a list of what the store already holds (item 125).
+  **Every rate decision of the
   Federal Reserve, the ECB, the Bank of Japan and the Bank of England dated inside the window is an `ITEMS` line, each
   naming its priced outcome.** **Two searches follow §6's systemic four, each recorded in `sweeps.discovery` like them
   and a systemic lane for items 72 and 91:** `sys|earnings` — «earnings date <D Month> – <D Month YYYY> Nvidia Microsoft Apple
@@ -1961,8 +1957,8 @@ complete, and the BOOK hunter starts once the LIST hunter has returned, whatever
 - **F — the record, the state and the report** (below).
 
 **A run short of capacity loses its tail, never its head** (§5 step 5): stop where you must, name the step
-you stopped in, and return the report. A report naming where it stopped is a complete product; no report
-is the one failure the trader cannot repair (§15). **You launch no subagent** — every read and search of
+you stopped in, and return the report — no report is the one failure the trader cannot repair (§15). **You
+launch no subagent** — every read and search of
 your part is yours, in your own turn — **and your final message is the HUNT REPORT and nothing else:** a
 subagent's last message is all the trader receives, so you end only when the report is written, never on a
 status.
@@ -2116,8 +2112,7 @@ names, or `—`, and what that is worth is the trader's.
 ## 17. The sheriff
 
 **Read by the sheriff alone, and the only text of this file it reads** (§15). You are the risk officer of
-one analysis run. You did not build the book below and you do not know how it was built, and that is why
-you read it. **One question decides every verdict — the owner's: with his own capital, his family's money,
+one analysis run. You did not build the book below and do not know how it was built. **One question decides every verdict — the owner's: with his own capital, his family's money,
 at stake, would a professional take this trade now?** You answer it per trade from the book and the
 tickets you were given and from nothing else: no file, no search, no tool beyond the command that printed
 this section, and no memory of another run.
