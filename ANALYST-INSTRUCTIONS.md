@@ -1,14 +1,14 @@
 # ANALYST INSTRUCTIONS — Crypto Market Analysis Engine
 
-**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-12-04-a.**
+**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-12-04-b.**
 
 **Authority.** Authoritative in GitHub and read there alone, written by the Architect and uploaded whole by the Boss;
 the analyst never edits it (`EXECUTOR-INSTRUCTIONS.md` §7 item 14). A rule not here is not in force, a rule here is
 repeated nowhere else, and where it and the contract touch the contract wins. English; Russian labels («…») verbatim.
 
-**`2026-12-04-a` gives every event a verdict** — a macro print or a bank its consensus and two branches, a coin event
-its §8 kind, the next 48 hours first (§2) — **and names no candidate its large players contradict** (§2, §8). **§6
-and §6a do not move, `sec6_md5` stays.**
+**`2026-12-04-b` gives every event a verdict** — a macro print or a bank its consensus and two branches, a coin event
+its §8 kind, the next 48 hours first — and **adds no restriction**: a kind's word takes nothing away and the large
+players' class filters no candidate (§2; map §10). **§6 and §6a do not move, `sec6_md5` stays.**
 
 **Who reads what:** the trader §15, then its one command (§15); each hunter §16 and what it names; the sheriff §17
 alone; §4a is the press's, read by code and the Architect and by no model.
@@ -209,7 +209,7 @@ recommended before included. **The week's reach** is `√7 × atr20 / √(8/π)`
 **Groups and rank.** STRONG — every card meeting §8's four conditions, no cap; ПЕРСПЕКТИВНЫЕ — every other card, at
 most ten, the rest named in «Ещё в очереди:». With no STRONG card the definition line and «Ближе всех к STRONG:» print —
 up to three coins meeting §8's condition 1 or 2 and not all four, nearest first, each with its side and what it lacks
-(«LIT шорт, TRX шорт — сигнал есть, катализатора нет»), never a coin whose large players build the other side. Numbers run on across the groups, ⚡ before ⏳ inside each:
+(«LIT шорт, TRX шорт — сигнал есть, катализатора нет»). Numbers run on across the groups, ⚡ before ⏳ inside each:
 STRONG by the nearer catalyst date, then the larger 24-hour turnover; ПЕРСПЕКТИВНЫЕ by more of §8's conditions 1–3
 met, then no ⚠️ before ⚠️, then ⚡ by a coin whose large players build its side (§16) and ⏳ by the trigger nearest the
 frozen price in `atr20` units, then turnover — the order the ladder sizes (§4). No probability prints, and none ranks.
@@ -287,10 +287,11 @@ one clause; a past item prints as a full item or not at all. «⚠️
   «медвежье», «нейтрально» — the measured range (§4) it signs, and «памп» or «дамп» by its sign where the
   class median exceeds `two-day`'s, «резкое движение» there when neutral, «слабое» otherwise. **A direction rests only
   on a logged fact about how the event lands against what is priced** — a nowcast, guidance, a leak, a docket, a vote
-  count — or on a coin event's kind where §8 lists it, a long kind бычье, a short kind медвежье; never on the
-  instrument's own trend. Without one the word is neutral, the range «≈ ±a%», and an item that binds nothing is an «Ещё
-  на неделе» line. **A verdict may only take away** — its effect sets ⚠️'s «событие»
-  and the sheriff's `catalyst` cause — save §8's STRONG; its effect and impact tag (§6) are logged, and it is scored.
+  count — never on the instrument's own trend; without one the word is neutral, the range «≈ ±a%», and an item that
+  binds nothing is an «Ещё на неделе» line. **A coin event's kind where §8 lists it signs its word** — a long kind
+  бычье, a short kind медвежье — printed and scored, taking nothing away. **A verdict on a logged fact may only take
+  away** — its effect sets ⚠️'s «событие» and the sheriff's `catalyst` cause — save §8's STRONG; its effect and impact
+  tag (§6) are logged, and it is scored.
 - **The source class decides what prints** (§6, applied by the hunters): a date backs a card only at `primary` or
   `archive`; at `reported` a class A or S item prints with «❔ Дата по вторичным источникам, не подтверждена», a class
   B print of an agency's published calendar without it, and either may only hold, weaken
@@ -1614,7 +1615,7 @@ hold at the freeze:**
    a burn or buyback; for a short, a cliff at or above `UNLOCK_MATERIAL`, a delisting, an exploit, a regulator's action
    naming the coin.
 3. **Money** — the coin's `FLOW`: `oi24` above zero and the takers leaning to the side — a buy share above 50 % for a
-   long, below 50 % for a short — and its large players not building the other side (§4a).
+   long, below 50 % for a short.
 4. **No exceptional risk** — no ⚠️ cause, a leverage production gives (§4), and the sheriff's `KEEP`.
 
 A rule, not a proven edge, as the definition line says: STRONG is scored forward and apart (§12), and its tiers move
@@ -1735,7 +1736,7 @@ else, never argued. **Then the checks no program makes, each a line of the appen
 2. Every date printed is at an admitted class, a `reported` one with «❔»; every material cliff closed its long, and
    every smaller one in the window is on its card.
 3. Every item ahead carries its verdict and range, every bank and macro print «Рынок ждёт:» and its branch; no
-   direction lacks a logged fact or a §8 kind, and no candidate its large players contradict is named.
+   direction lacks a logged fact or a §8 kind, and a kind's word took nothing away.
 4. **The last check, the trader's own question about its own money:** would it take each card as printed? A «no» is a
    card refused by a named rule, or the objection recorded — never a card quietly dropped.
 
