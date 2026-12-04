@@ -5062,7 +5062,7 @@ def af_answer(rec, final_lines, cards, warned=()):
             "🔴 **Падение:** 4-часовая свеча закроется ниже $%s" % press.usd(mp["bull"]), "", "# 🌍 РЫНОК"]
     out += rec["blocks"]["world"] + ["", "# 📈 ДЕРИВАТИВЫ BTC"] + rec["blocks"]["deriv"] + ["", "# 👥 ПОЗИЦИИ НА BINANCE"]
     out += rec["blocks"]["positions"] + ["", "# 💵 ПОТОКИ В ETF США · млн $"] + rec["blocks"]["etf"]
-    out += ["", "# 📊 СЧЁТ СИСТЕМЫ — ЕЁ СДЕЛКИ"] + rec["score"] + [press.BREAK, "конец"]
+    out += [press.BREAK, "конец"]
     return "\n".join(out) + "\n"
 
 
@@ -5259,8 +5259,10 @@ def section_af(s):
         digest, size = press.write_press(tree, rec)
         brief_text = open(os.path.join(tree, "analyst", "press", rec["stem"] + ".md"), encoding="utf-8").read()
         for head in ("## HEAD", "## MARKET", "## BTC MAP", "## ДЕРИВАТИВЫ", "## ETF", "## ПОЗИЦИИ", "## CARDS",
-                     "## REFUSED", "## SCORE", "## HUNTER"):
+                     "## REFUSED", "## HUNTER"):
             s.check("the brief carries %s" % head, ("\n" + head) in brief_text)
+        s.check("the brief carries no SCORE block -- the record's channel is the daily alert (TZ-94)",
+                "\n## SCORE" not in brief_text)
         short = press.brief(dict(rec, lanes=dict(rec["lanes"], coingecko="unread HTTPError"))).splitlines()[1]
         s.check("brief: a lane that is short is named on the second line, a lane that is ok is not",
                 short.startswith("lanes short: ") and "coingecko unread HTTPError" in short and "production" not in short)
@@ -5312,7 +5314,8 @@ def section_af(s):
             ("a banned phrase", lambda a: a + "\nинтересно\n"),
             ("ГЛАВНОЕ out of rank order", lambda a: a.replace("⚡ **Войти сейчас:** AAA лонг", "⚡ **Войти сейчас:** нет")),
             ("a break line lost", lambda a: a.replace(press.BREAK + "\nконец", "конец")),
-            ("the score altered", lambda a: a.replace(rec["score"][-1], rec["score"][-1] + " ")),
+            ("a score section printed", lambda a: a.replace(press.BREAK + "\nконец", "\n".join(
+                ["# 📊 СЧЁТ СИСТЕМЫ — ЕЁ СДЕЛКИ"] + rec["score"]) + "\n" + press.BREAK + "\nконец")),
             ("a money line altered", lambda a: a.replace("**Маржа:** `", "**Маржа:** `9", 1)),
             ("the press's warning dropped", lambda a: a.replace("⚠️ Мало ликвидности", "⚠️ Событие", 1)),
             ("a bare four-digit number", lambda a: a + "\nОборот 12345 USDT\n"),

@@ -1568,7 +1568,6 @@ def brief(rec):
         out += ["", "## REFUSED by the book's tests (a list coin's line goes to \u00ab\u26d4 \u041d\u0435 \u0432\u0445\u043e\u0434\u0438\u0442\u044c\u00bb)"]
         out += ["%s \u0432 %s \u2014 %s" % (base_name(cd["sym"]), SIDE_RU[cd["side"]], REFUSAL_RU[cd["refusal"]])
                 + ("" if cd["list"] else " (\u0432\u043d\u0435 \u0441\u043f\u0438\u0441\u043a\u0430: appendix only)") for cd in refused]
-    out += ["", "## SCORE \u2014 print as given"] + rec["score"]
     out += ["", "## HUNTER \u2014 \u00a715's prompt with stem %s and freeze %s; its lines: press.py hunter %s" % (
         rec["stem"], rec["freeze"], rec["stem"])]
     return "\n".join(out) + "\n"
@@ -1904,7 +1903,11 @@ def check(rec, answer, log_text, state, owner, index_html):
     wait_names = " \u00b7 ".join("%s %s" % (cd["coin"], SIDE_RU[cd["side"]]) for cd in cards if cd["kind"] == "wait") or "\u043d\u0435\u0442"
     c("\u0413\u041b\u0410\u0412\u041d\u041e\u0415 names every \u26a1 card in rank order", ("\u26a1 **\u0412\u043e\u0439\u0442\u0438 \u0441\u0435\u0439\u0447\u0430\u0441:** " + now_names) in main)
     c("\u0413\u041b\u0410\u0412\u041d\u041e\u0415 names every \u23f3 card in rank order", ("\u23f3 **\u0416\u0434\u0430\u0442\u044c \u0441\u0438\u0433\u043d\u0430\u043b\u0430:** " + wait_names) in main)
-    for name, block in (("\u0421\u0427\u0401\u0422 \u0421\u0418\u0421\u0422\u0415\u041c\u042b", rec["score"]), ("the world table", rec["blocks"]["world"]),
+    # TZ-94: the record's channel is the scorecard's daily alert (the owner's decision of 04.12.2026), so the brief
+    # carries no SCORE block and the answer prints no score section.
+    c("\u0421\u0427\u0401\u0422 \u0421\u0418\u0421\u0422\u0415\u041c\u042b stays out of the answer",
+      not any(l.startswith("# ") and "\u0421\u0427\u0401\u0422 \u0421\u0418\u0421\u0422\u0415\u041c\u042b" in l for l in lines))
+    for name, block in (("the world table", rec["blocks"]["world"]),
                         ("\u0414\u0415\u0420\u0418\u0412\u0410\u0422\u0418\u0412\u042b", rec["blocks"]["deriv"]), ("\u041f\u041e\u0417\u0418\u0426\u0418\u0418", rec["blocks"]["positions"]),
                         ("the ETF table", [] if rec["etf"].get("missing") else rec["blocks"]["etf"])):
         missing = [b for b in block if b not in lines]
