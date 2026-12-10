@@ -1,14 +1,13 @@
 # ANALYST INSTRUCTIONS — Crypto Market Analysis Engine
 
-**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-12-04-b.**
+**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-12-11-a.**
 
 **Authority.** Authoritative in GitHub and read there alone, written by the Architect and uploaded whole by the Boss;
 the analyst never edits it (`EXECUTOR-INSTRUCTIONS.md` §7 item 14). A rule not here is not in force, a rule here is
 repeated nowhere else, and where it and the contract touch the contract wins. English; Russian labels («…») verbatim.
 
-**`2026-12-04-b` gives every event a verdict** — a macro print or a bank its consensus and two branches, a coin event
-its §8 kind, the next 48 hours first — and **adds no restriction**: a kind's word takes nothing away and the large
-players' class filters no candidate (§2; map §10). **§6 and §6a do not move, `sec6_md5` stays.**
+**`2026-12-11-a` re-reads a dated entry where its change would appear and drops the score section the brief no longer
+carries** (§16 step 3; map §10). **§6 and §6a do not move, `sec6_md5` stays.**
 
 **Who reads what:** the trader §15, then its one command (§15); each hunter §16 and what it names; the sheriff §17
 alone; §4a is the press's, read by code and the Architect and by no model.
@@ -48,7 +47,7 @@ not be read, save the gate's sentence **«Нужен свежий снимок �
 when the gate exited non-zero (§5) — and §2's fixed status lines naming WHAT is missing, never a host, code, age or
 apology; internal mathematics; one statistic in two sections; history that changes no decision; theory, hedging,
 narrative outside §2's verdicts, `🔧`, TZ or git talk; **an earlier answer or a position** — a withdrawal, fill, «если
-держишь», an earlier price, a comparison with an earlier run — save `# СЧЁТ СИСТЕМЫ`; a percentage readable as a trade's
+держишь», an earlier price, a comparison with an earlier run; a percentage readable as a trade's
 chance; and «интересно», «стоит следить», «потенциальный сетап», «может двинуться», «подождём и посмотрим», «возможно
 бычий» — a thesis not yet tradable is a ⏳ card with its date or price.
 
@@ -151,10 +150,6 @@ BTC **$XX XXX** · **±X.X%** за сутки
 ✅ Данные актуальны[: торги дн ДД.ММ ещё идут]
 [таблица пресса, или строки охоты]
 🔴 BTC: одна строка — серия притока или оттока словами
-
-━━━━━━━━━━━━━━━━━━━━━━━━
-[пока бриф несёт SCORE:] # 📊 СЧЁТ СИСТЕМЫ — ЕЁ СДЕЛКИ
-[строки пресса]
 ````
 
 **The card** — every trade of `ЛУЧШИЕ СДЕЛКИ` prints in these lines and in no other form:
@@ -315,9 +310,6 @@ hunt's `ETF` line fills it — newest session first, `—` where an asset has no
 record's days kept where it stands; «: торги дн ДД.ММ ещё идут» while a US session is open, «⚠️ Данные устарели: нет
 сессии дн ДД.ММ» per closed session missing, «⚠️ Потоков нет: данные не получены» alone on `ETF none`. The fact line
 names BTC's run of same-sign sessions and whether it grows.
-
-**`# СЧЁТ СИСТЕМЫ` closes the answer only while the brief carries `SCORE` lines, as they read (§4a)** — the one place
-the past prints, no input; the record's channel is the scorecard's daily alert, the owner's decision of 04.12.2026.
 
 **Numbers.** An order number on a card — entry, stop, target, trigger, `Остаток`'s level, quantity, margin, leverage —
 is a code span, its `$` and unit outside and no separator inside. Every other number of four or more digits groups its
@@ -506,14 +498,6 @@ confidence  the count of the verdict's colour, «N/10»; НЕЙТРАЛЬНЫЙ 
 **The world table** reads `BZUSDT`, `XAUUSDT`, `QQQUSDT` and `SPYUSDT` from `x` — `lastPrice`, two decimals under 1 000
 and the whole unit above, `priceChangePercent`, and the week as `lastPrice` over field 4 of the first row of
 `fapi/v1/klines?symbol=<S>&interval=1d&limit=8`; a symbol absent from `x` drops its row.
-
-**The score record** — `/var/lib/crypto-auto/score.json` and the held ledger `score-held/`: under «🎯 Цели взяты:» each
-open held position whose `scale_date` is set — side, entry, «цель взята», the frozen price's move from the entry — then
-«Половина закрыта с прибылью, остаток — без риска», then each held trade closed in the seven days before the freeze with
-`r` above zero, «→ закрыта с прибылью: +X USDT»; under «🛑 Закрыты в убыток — за 7 дней:» every other, «→ по стопу» or «→
-по правилу выхода»; then «Итог» from `closed.all` and `open`. R becomes USDT at `capital.usdt` × the first
-`card.risk_other_pct` / 100. «🎯 Целей пока нет» replaces an empty 🎯 heading, an empty 🛑 heading is omitted, and an
-unreadable record prints «⚠️ Счёт недоступен: запись системы не прочитана» alone.
 
 **The positioning read** — the owner's question of 09.10.2026: where the large players enter and in which coins, on
 the exchange's own statistics, `primary` on §6's terms:
@@ -1514,10 +1498,10 @@ trader's checks are §14's.
 22. **No catalyst prints on a reading older than this run** (§6) — except a primary-established
     date inside 48 hours, which prints as a date — and the source class that answered is recorded
     per item in the log. No status word appears but `НЕ ПОДТВЕРЖДЕНО` on a `reported` date (§2).
-24. **Every horizon entry dated inside the holding window was re-read this run and prints, or the
-    appendix names why it does not** (§6, §11) — at `dclass:none` it never prints, and an entry a
-    named issuer scheduled is not at `none` while two sources that are not aggregators of one another
-    carry its date, whatever its own host answered (§6a). **An item whose
+24. **Every horizon entry dated inside the holding window was re-read this run where a change to its date would
+    appear (§16 step 3) and prints, or the appendix names why it does not** (§6, §11) — at `dclass:none` it never
+    prints, and an entry a named issuer scheduled is not at `none` while two sources that are not aggregators of one
+    another carry its date, whatever its own host answered (§6a). **An item whose
     coin carries no row in this answer also carries the price that would give it one** (§2), its book
     trigger on the item's side (§4), or states in the same clause that the book holds the coin or could not read it.
 31. **Every owner vector is reported with a named host or a named source** (§11).
@@ -1663,7 +1647,7 @@ Additive within v2: a field not applicable is omitted, never nulled. **One write
 `press.py state <stem> --write` at step 3, then each hunter while it runs, the LIST hunter first; the trader reads it
 after the hunt through
 `press.py state <stem>` and never opens it. **The lifecycle:** an entry whose date
-has passed is deleted; one inside the holding window is re-read at its `src` (§16); the rest wait.
+has passed is deleted; one inside the holding window is re-read where its change would appear (§16 step 3); the rest wait.
 
 **`analyst/owner.json`** is written by the Architect and read here, never written here:
 
@@ -1980,8 +1964,11 @@ refused and named — and each hunter's record records each step of its part and
    two reads that name a listing, a delisting or a new contract for every coin at once;
 2. **the unlock lane** (§6a) — one read of the vesting dataset's index, which names the next cliff of
    every coin it carries, `tokens[]` and the screen's candidates alike;
-3. **the horizon store's entries dated inside the holding window**, each re-read at its `src`
-   (§11);
+3. **the horizon store's entries dated inside the holding window**, each re-read where a change to its date would
+   appear (§11) — a date one document set, an order, a rule or a deadline, at its issuer's newest documents naming the
+   same party, the Federal Register's at `federalregister.gov/api/v1/documents.json?conditions[term]=<name>&order=newest`,
+   never at that document alone, whose text does not change after publication: a later document moving the date
+   replaces it, and one it moves beyond the window waits in the store;
 4. **every discovery search of «Turnover order»** (§6) — first the coins no channel serves, a coin with no
    row in §6a's channel table or one item 90 left `неохваченная`, because the search is their only
    eye; then the rest in descending 24-hour turnover of the coin's row of `c`; **then item 98's list movers**,
