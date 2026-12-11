@@ -1285,9 +1285,15 @@ function liveBook(L, ratio) {
         };
         if (wild) fut[t.s] = tick; else market.push(tick);
         funding[t.s] = 0.0001;
+        // TZ-95: one coin is ranked on one side at most (inv. 30), so a book
+        // of identical coins would list on one side only. Even rows sit near
+        // their 90-day low and belong to LONG, odd rows near their high and
+        // belong to SHORT; the range fields move no input of the measure.
+        const nearLow = (i % 2) === 0;
         analysis.push({
             symbol: t.name, error: false, volatility: VOL,
-            min_price: 70, max_price: 140, min30: 80, max30: 130,
+            min_price: nearLow ? 90 : 40, max_price: nearLow ? 160 : 110,
+            min30: nearLow ? 95 : 50, max30: nearLow ? 150 : 105,
             corr_90: 0.7, up_beta: 1.1, down_beta: 1.2, up_r2: 0.4, down_r2: 0.45,
             up_beta_90: 1.05, down_beta_90: 1.15, up_r2_90: 0.42, down_r2_90: 0.44,
             r7: 0.02, r14: -0.03, r30: 0.05, vol7: 0.011, eff14: 0.3,
@@ -1574,15 +1580,16 @@ const CAPT_HEAD = '1,0 \u2014 \u043e\u0431\u044b\u0447\u043d\u044b\u0439 \u0434\
 // words that place the measure under inv. 27, and the coverage of the list.
 const UNIT  = '\u221a(8/\u03c0)';   // sqrt(8/pi)
 const INV27 = '\u043d\u0430 \u0441\u0447\u0451\u0442, \u043f\u043b\u0435\u0447\u043e \u0438 \u0432\u0435\u0440\u0434\u0438\u043a\u0442';   // na schyot, plecho i verdikt
-const COVER = '25 \u0441\u043f\u043e\u0442\u043e\u0432\u044b\u043c \u043c\u043e\u043d\u0435\u0442\u0430\u043c';   // 25 spotovym monetam
+const COVER = '25 \u043c\u043e\u043d\u0435\u0442\u0430\u043c, \u043d\u0430 \u043a\u043e\u0442\u043e\u0440\u044b\u0445 \u043e\u0442\u043a\u0430\u043b\u0438\u0431\u0440\u043e\u0432\u0430\u043d \u043f\u043e\u0440\u043e\u0433';   // 25 monetam, na kotorykh otkalibrovan porog (TZ-95)
 
-// The sentence TZ-15 §2 A1 specifies, character for character. This is the
+// The sentence TZ-15 §2 A1 specifies, character for character, its coverage
+// clause re-worded by TZ-95 §5 once the board stopped reading spot. This is the
 // EXPECTATION, written here from the TZ — never lifted out of index.html, or
 // the comparison would be the production string against itself.
 const CAPTION =
       '1,0 \u2014 \u043e\u0431\u044b\u0447\u043d\u044b\u0439 \u0434\u0435\u043d\u044c: \u0443 \u0431\u0440\u043e\u0443\u043d\u043e\u0432\u0441\u043a\u043e\u0433\u043e \u0431\u043b\u0443\u0436\u0434\u0430\u043d\u0438\u044f E[\u0445\u043e\u0434\u0430] = \u03c3\u00b7\u221a(8/\u03c0), \u043f\u043e\u044d\u0442\u043e\u043c\u0443 \u0435\u0434\u0438\u043d\u0438\u0446\u0430 \u0437\u0434\u0435\u0441\u044c \u043d\u0435 \u0432\u044b\u0431\u0440\u0430\u043d\u0430, \u0430 \u0432\u044b\u0432\u0435\u0434\u0435\u043d\u0430. '
     + '\u041f\u043e\u0440\u043e\u0433, \u0432\u044b\u0448\u0435 \u043a\u043e\u0442\u043e\u0440\u043e\u0433\u043e \u0434\u0435\u043d\u044c \u043d\u0430\u0437\u0432\u0430\u043d \u0432\u044b\u043d\u0435\u0441\u0435\u043d\u043d\u044b\u043c, \u2014 90-\u0439 \u043f\u0440\u043e\u0446\u0435\u043d\u0442\u0438\u043b\u044c \u043c\u0435\u0434\u0438\u0430\u043d\u044b \u0441\u043f\u0438\u0441\u043a\u0430 \u043f\u043e \u0442\u0440\u0451\u0445\u043b\u0435\u0442\u043d\u0435\u043c\u0443 \u0430\u0440\u0445\u0438\u0432\u0443; \u044d\u0442\u043e \u043c\u0435\u0440\u0430 \u0434\u043d\u044f, \u0430 \u043d\u0435 \u0437\u0430\u043f\u0440\u0435\u0442: \u043d\u0430 \u0441\u0447\u0451\u0442, \u043f\u043b\u0435\u0447\u043e \u0438 \u0432\u0435\u0440\u0434\u0438\u043a\u0442 \u043e\u043d\u0430 \u043d\u0435 \u0432\u043b\u0438\u044f\u0435\u0442. '
-    + '\u0421\u043f\u0438\u0441\u043e\u043a \u0441\u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044f \u043f\u043e 25 \u0441\u043f\u043e\u0442\u043e\u0432\u044b\u043c \u043c\u043e\u043d\u0435\u0442\u0430\u043c: \u043f\u044f\u0442\u044c \u0444\u044c\u044e\u0447\u0435\u0440\u0441\u043d\u044b\u0445 \u0432 \u043c\u0435\u0440\u0443 \u043d\u0435 \u0432\u0445\u043e\u0434\u044f\u0442.';
+    + '\u0421\u043f\u0438\u0441\u043e\u043a \u0441\u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044f \u043f\u043e 25 \u043c\u043e\u043d\u0435\u0442\u0430\u043c, \u043d\u0430 \u043a\u043e\u0442\u043e\u0440\u044b\u0445 \u043e\u0442\u043a\u0430\u043b\u0438\u0431\u0440\u043e\u0432\u0430\u043d \u043f\u043e\u0440\u043e\u0433; \u0435\u0449\u0451 \u043f\u044f\u0442\u044c \u0432 \u043a\u0430\u043b\u0438\u0431\u0440\u043e\u0432\u043a\u0435 \u043d\u0435 \u0443\u0447\u0430\u0441\u0442\u0432\u043e\u0432\u0430\u043b\u0438 \u0438 \u0432 \u043c\u0435\u0440\u0443 \u043d\u0435 \u0432\u0445\u043e\u0434\u044f\u0442.';
 
 // origin/main's caption, carried so M4 can put it back. It is the defect this
 // section exists to catch: two denials of a threshold the block now has.
