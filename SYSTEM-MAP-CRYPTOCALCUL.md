@@ -14,7 +14,7 @@ quoted verbatim in Russian because that is what the code prints.
 
 ## 0. Fingerprint
 
-**Revision 2026-12-11-b.** No file of the table below moves; TZ-95 moves `index.html` and three benches on its merge. The owner's two decisions of 11.12.2026 enter — the board prices from the perpetual (§3.14), one coin is ranked on one side at most (inv. 30) — under his development freeze of the same day (§10).
+**Revision 2026-12-11-c.** TZ-95 merged at `78f8c6e` and moved `index.html` and three benches; its row closes in §10 and the gate's count moves off the merge's runner log (below). The owner's two decisions of 11.12.2026 — the board prices from the perpetual (§3.14), one coin is ranked on one side at most (inv. 30) — are in effect, under his development freeze of the same day (§10).
 
 **`bench/backtest_bench.py` has no row in the file table.** The table pins the four files a TZ header fingerprints:
 three production artifacts plus the calibration record (below). A bench in that table would put a hash in every TZ
@@ -48,7 +48,7 @@ written, and a blocking gate is the one control that may not have such a directi
 
 | Anchor | Exact string that must be present |
 |---|---|
-| revision | `**Revision 2026-12-11-b.**` |
+| revision | `**Revision 2026-12-11-c.**` |
 | direction engine | `### 3.12 Direction engine — veto cascade` |
 | catalyst registry | `### 3.15 Catalyst registry` |
 | exhaustion measure | `### 3.16 List exhaustion — the day-range measure` |
@@ -60,7 +60,7 @@ Live files at this revision — the set every TZ header and every report fingerp
 
 | File | Lines | MD5 |
 |---|---:|---|
-| `index.html` | 3799 | `4e71da9badca3ccae85b656fdc3773e8` |
+| `index.html` | 3822 | `ce5480a9ffa34239af8ba38937ecaf8c` |
 | `main.py` | 518 | `0e3ead8c300d2ee6783303c4bf2fb6b5` |
 | `catalysts.json` | 17 | `f9b2dd4a3594134b2b7b603de19075c3` |
 | `bench/exhaustion-calibration.txt` | 175 | `3b8730b254467c9df4c0a845a0f3cfb3` |
@@ -74,20 +74,17 @@ one** — its header names the 28 declared tokens of that run; nothing calibrate
 30, both added coins being `fut:true` (§3.16), and rewriting it would be inv. 46 read
 backwards. It goes stale by design.
 
-Gate at this revision: `bench.yml`, **14 steps, 1 336 181 checks**. TZ-51 moved two steps and
-nothing else any step reads: step 4 59 → **74**, case 12's fifteen checks over lanes P1–P6, and
-step 14 488 → **506**, the new section L at **18** — `1 336 148 + 15 + 18 = 1 336 181`, summed step
-by step from the runner's own log of run `35704029320`.
+Gate at this revision: `bench.yml`, **14 steps, 1 343 637 checks**, read step by step off the runner's
+log of run `48789123182` — the push of TZ-95's merge `78f8c6e`, `success` on every step: 109 · 130 · 372 · 74 ·
+255 708 · 3 424 · 774 130 · 24 692 · 24 598 · 19 651 · 19 605 · 220 598 · 40 · 506. TZ-95 moved two steps,
+`render_bench.py` 16 171 → 19 651 and `direction_bench.py --display` 15 629 → 19 605.
 
 **The per-step counts are read off the runner's log** — `gh run view <id> -R
 seahomebatumi-ai/crypto-auto --log` — with the negative control read RED on the same
-instrument, so a count and the gate's ability to fail are read together. TZ-51's session read
-run `35704029320` `success` on every step: step 4 `checks run: 74   FAIL 0`, step 14 `checks
-run: 506   FAIL 0`. **A
-conclusion is one measurement and a count is another** (inv. 22, 43); the Architect replayed
-neither and audits the arithmetic and the committed text. **Step 5's own count has never been
-recorded in this map**: it is the residual that makes the total add up (255 708), arithmetic,
-not a reading.
+instrument, so a count and the gate's ability to fail are read together; TZ-95's was read on the
+Architect's machine, not a runner — its three benches beside the pre-merge page, 1 712 failures. **A
+conclusion is one measurement and a count is another** (inv. 22, 43). Step 5's count is the runner's own
+line since this revision, no longer the residual of the sum.
 
 **A step number in a report is the jobs API's, not this block's, and the two run +5 apart.**
 The API counts the implicit setup and teardown steps around the job, so the figures above read
@@ -2444,7 +2441,6 @@ until someone re-runs the command.
 | Two `press.py` defects reach the trader | **open — measured 10.12.2026** | the next TZ opening `vps/press.py`: the BTC map's `next resistance` is the nearest above the price even inside the zone whose top is the bear cancel — 48 147 under a cancel of 48 750 on 10.12, the trader printing R2's edge by judgement — and `press.py` with no mode presses a new record, which the BOOK hunter did on 03.12 and the trader on 10.12 |
 | Order-book depth reaches no answer | **not built, gated** | a reading on the archive that the depth at entry moves an entry or a stop of the book held, then a TZ. The owner asked for it beside funding and unlocks; no lane reads it and no edge is measured (row «The owner's alert channel carries promotions and misses contract notices»), so a depth line today is surface |
 | The board's 90-day levels are hourly closes, not the perpetual's traded extremes | **open — measured 10.12.2026 from the Architect's session** | a report-only TZ on the archive — the board's stops and targets anchored at the perpetual's traded extremes against the bot's levels, stop-outs and R over the journaled days — then an Architect decision. `min_price`, `max_price`, `min30` and `max30` are the extremes of CoinGecko's hourly snapshots: BTC's 41 334 is its lowest hourly close (41 328 on spot), not its low. Against `data.binance.vision`'s perpetual hours of the same 90 days the traded low sat a median 2.9 % below the bot's — XRP 9.2 %, GRAM 8.4 %, HBAR 6.9 %, the 04.12 cascade — and the high 1.4 % above; spot's wick lies within 1 % of the perpetual's, so the gap is the snapshot, not the venue. These levels anchor every stop (`invalidationInfo`) and target (`tradeGeometry`) the board prints, and a long's structural stop can sit above a wick already traded. **The source is the first decision:** a runner reads the perpetual only from the archive, a day behind (inv. 24, 64); the VPS reads it live |
-| One coin ranked on both lists; the board read spot | **open — TZ-95 issued 11.12.2026** | TZ-95's merge; then the map's next revision moves the gate's count off the runner's log — `render_bench.py` 16 171 → 19 651, `direction_bench.py --display` 15 629 → 19 605, the total 1 336 181 → 1 343 637 as the Architect ran it — and this row leaves for the table below |
 
 **Closed — one line each** (since `2026-11-26-a`): a settled row leaves the table above as one row here, the rule it
 leaves; its full text stays in git at the revision before it closed — the first fourteen at `2026-11-25-c`, commit
@@ -2480,6 +2476,7 @@ leaves; its full text stays in git at the revision before it closed — the firs
 | Liquidations reach the answer from OKX alone | TZ-88, TZ-89, measured 10.12.2026 | the sum counts each venue whose record covers the 24 hours, by name: on 10.12 Binance's, Bybit's record three minutes short and OKX's pages at 22.6 hours with 1 716 strays left out |
 | The hunt runs out before the list's movers | methodology `2026-11-27-b`, measured 03.12–10.12.2026 | two hunters, each in its own context: every step of each part done on the three presses after the upload |
 | The score record may be unreadable by the run unit | measured 10.12.2026 | the press's `score` lane read it (`ok`), and since TZ-94 no answer prints it |
+| One coin ranked on both lists; the board read spot | TZ-95 | the board reads the perpetuals' whole 24-hour list for every price, and a regime refusal sets `closed`, which folds the row on that side: one coin is ranked on one side at most, on neither in stress (inv. 30) |
 
 **Standing decisions.** The universe is closed at 30 and opens only on an owner
 decision — it was 28 from June 2026 to 03.09.2026 (inv. 2, 59) · the board reads the
