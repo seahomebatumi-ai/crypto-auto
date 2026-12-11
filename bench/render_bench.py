@@ -18,6 +18,9 @@ Checks per scenario
   5  the state glyph matches the verdict, and only 'wait' pulses
   6  degraded rows (no pair / dead market / no bot metrics) take no rank
      and print no badge, and never abort the render
+  8  one book rendered LONG and SHORT ranks no coin on both (TZ-95)
+  9  a ranked coin's board flipped to the other side states the refusal
+ 10  the ticker is the perpetuals' 24-hour list; no spot API host remains
 
 Scenarios: LONG and SHORT x {normal book, degraded rows present,
 off-side rows expanded}, plus an empty-bot-data run.
@@ -90,7 +93,8 @@ var SC = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
 var OUT = [];
 for (var i = 0; i < SC.length; i++) {
     var s = SC[i];
-    var rec = { name:s.name, ok:true, err:null, html:'', rows:[] };
+    var rec = { name:s.name, ok:true, err:null, html:'', rows:[],
+                ticker:(typeof marketTickerUrl === 'function') ? marketTickerUrl() : null };
     try {
         botData          = s.botData;
         cachedMarketData = s.market;
@@ -126,6 +130,16 @@ for (var i = 0; i < SC.length; i++) {
                 renderBoard();
                 rec.boards.push({ sym:boardSym, html:CAPTURED['board'] || '' });
             }
+            // TZ-95: the same coins opened on the OTHER side.
+            rec.flipped = [];
+            boardSide = (s.side === 'long') ? 'short' : 'long';
+            for (var fb = 0; fb < lastShownSyms.length; fb++) {
+                boardSym = lastShownSyms[fb];
+                CAPTURED['board'] = '';
+                renderBoard();
+                rec.flipped.push({ sym:boardSym, html:CAPTURED['board'] || '' });
+            }
+            boardSide = s.side;
             boardSym = null;
         }
     } catch (e) {
@@ -400,6 +414,34 @@ def audit(rec):
             fails.append('%s: board for %s never says there is no trade'
                          % (rec['name'], bd['sym']))
 
+    # 9. A flipped board speaks for its own side (TZ-95, inv. 30, 33): a coin
+    #    ranked on one side and opened on the other carries the engine's
+    #    refusal there -- the glyph on its score line, the verdict in words --
+    #    and no rank, so no surface offers one coin both ways.
+    NO_TRADE = '<div class="bd-bad">\u043d\u0435\u0442 \u0441\u0434\u0435\u043b\u043a\u0438: '
+    for bd in rec.get('flipped', []):
+        r = by_name.get(bd['sym'])
+        if r is None or r['score'] is None or r['off']:
+            continue
+        m = BD_RE.search(bd['html'])
+        checks += 1
+        if not m:
+            fails.append('%s: flipped board for %s prints no score line'
+                         % (rec['name'], bd['sym']))
+            continue
+        body = m.group(2)
+        txt = re.sub(r'<[^>]+>', '', body)
+        checks += 3
+        if '\u2715' not in body:
+            fails.append('%s: flipped board for %s lost the refusal glyph'
+                         % (rec['name'], bd['sym']))
+        if re.search(r'#\d', txt):
+            fails.append('%s: flipped board for %s carries a rank (%r)'
+                         % (rec['name'], bd['sym'], txt))
+        if NO_TRADE not in bd['html']:
+            fails.append('%s: flipped board for %s never says there is no trade'
+                         % (rec['name'], bd['sym']))
+
     # 6. degraded rows produce a no-data card and no badge
     for r in rec['rows']:
         if r['state'] in ('nopair', 'dead', 'nodata'):
@@ -427,8 +469,46 @@ def main():
         c, f = audit(rec)
         total += c
         fails += f
+
+    # 8. One coin, one list (TZ-95; the owner's rule of 11.12.2026, inv. 30).
+    # build() draws a book from its seed alone, so the LONG and SHORT scenarios
+    # of one seed and kind carry identical data and differ only in the side:
+    # no coin may hold a rank on both. One comparison per coin of the book.
+    pairs = {}
+    for rec in recs:
+        m = re.match(r'^seed(\d+)-(long|short)(.*)$', rec['name'])
+        if m and rec['ok']:
+            pairs.setdefault((m.group(1), m.group(3)), {})[m.group(2)] = rec
+    paired = 0
+    for key in sorted(pairs):
+        p = pairs[key]
+        if 'long' not in p or 'short' not in p:
+            continue
+        paired += 1
+        short_no = dict((r['name'], r['no']) for r in p['short']['rows'])
+        for r in p['long']['rows']:
+            total += 1
+            if r['no'] > 0 and short_no.get(r['name'], 0) > 0:
+                fails.append('seed%s%s: %s ranked #%d LONG and #%d SHORT'
+                             % (key[0], key[1], r['name'], r['no'],
+                                short_no[r['name']]))
+    if paired == 0:
+        fails.append('one coin, one list: no LONG/SHORT pair was compared')
+
+    # 10. The board's prices are the perpetuals' (TZ-95, the owner's decision
+    # of 11.12.2026, inv. 12): the ticker it requests is fapi's full 24-hour
+    # list -- the endpoint vps/writer.py reads -- and the page names no spot
+    # API host. fapi's own host contains 'api.binance.com', hence the slashes.
+    total += 1
+    url = recs[0].get('ticker') if recs else None
+    if url != 'https://fapi.binance.com/fapi/v1/ticker/24hr':
+        fails.append('the board requests %r, not the perpetuals\' ticker' % (url,))
+    total += 1
+    if '//api.binance.com' in script_of(HTML):
+        fails.append('the page still names the spot API host')
     print('render_bench: %d scenarios, %d checks, %d failures'
           % (len(recs), total, len(fails)))
+    print('render_bench: one coin, one list -- %d book pairs compared' % paired)
     for f in fails[:20]:
         print('  FAIL', f)
     # Invariant 22: a validator that passes with no data is a failed validator.

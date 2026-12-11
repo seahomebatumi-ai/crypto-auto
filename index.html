@@ -770,19 +770,18 @@ var tokens = [
     {name:'SKY',    s:'SKYUSDT'},   {name:'ETH',    s:'ETHUSDT'},
     {name:'HBAR',   s:'HBARUSDT'},  {name:'XLM',    s:'XLMUSDT'},
     {name:'ALGO',   s:'ALGOUSDT'},  {name:'BNB',    s:'BNBUSDT'},
-    // ZEC / UNI — спот-пары Binance есть, идут в ?symbols= штатно.
-    // XMR / LIT / HYPE — площадка ОБЪЯВЛЕНА: только фьючерсы (карта §3.14,
-    // инв. 41). Живая строка зеркала объявление не отменяет.
-    // Правило: неподтверждённый символ НИКОГДА не кладём в спот-?symbols=
-    // (HTTP 400 роняет ВЕСЬ спот-тикер на 1.2 МБ — инвариант 5).
+    // Every row and BTC are priced from Binance USD-M perpetuals: the owner's
+    // decision of 11.12.2026 (map §3.14, inv. 12). fut:true selects no price
+    // source on the board; it keeps its declared meaning for the runner-side
+    // instruments, and a live mirror row does not revoke it (inv. 41).
     {name:'ZEC',    s:'ZECUSDT'},   {name:'UNI',    s:'UNIUSDT'},
     {name:'XMR',    s:'XMRUSDT', fut:true},
     {name:'LIT',    s:'LITUSDT', fut:true},
     // MORPHO / ARB — added 2026-09-02 (TZ-25) by owner decision, universe
     // 28 -> 30. Both join the block above: the venue is DECLARED futures-only,
     // it is not an observation about what a host answers (map §3.14, inv. 41).
-    // They therefore never enter the spot ?symbols= request, and listExhaustion
-    // skips them ahead of every other test — the spot universe stays at 25.
+    // listExhaustion skips them ahead of every other test, so the measure keeps
+    // the 25 assets its threshold was calibrated on.
     {name:'MORPHO', s:'MORPHOUSDT', fut:true},
     {name:'ARB',    s:'ARBUSDT', fut:true}
 ];
@@ -864,18 +863,13 @@ function catalystBanner() {
          + why + '; \u0432\u0435\u0442\u043e \u043e\u0442\u043a\u043b\u044e\u0447\u0435\u043d\u043e</div>';
 }
 
-// ── Тикер только по нужным парам ────────────────────────────────────────────
-var useSymbolsParam = true;
-
+// ── Ticker: Binance USD-M perpetuals, one request ──────────────────────────
+// Every number the board prints comes from the perpetual the owner trades,
+// BTC included (owner's decision of 11.12.2026, map §3.14, inv. 5, 12). The
+// full 24-hour list takes no symbol parameter, so no single pair can fail the
+// request, and a delisted perpetual is simply absent: its card shows no pair.
 function marketTickerUrl() {
-    if (!useSymbolsParam) return 'https://api.binance.com/api/v3/ticker/24hr';
-    var syms = ['BTCUSDT'];
-    for (var i = 0; i < tokens.length; i++) {
-        if (tokens[i].fut) continue;
-        if (syms.indexOf(tokens[i].s) === -1) syms.push(tokens[i].s);
-    }
-    return 'https://api.binance.com/api/v3/ticker/24hr?symbols='
-        + encodeURIComponent(JSON.stringify(syms));
+    return 'https://fapi.binance.com/fapi/v1/ticker/24hr';
 }
 
 // ── Порядок карточек ────────────────────────────────────────────────────────
@@ -905,7 +899,6 @@ document.addEventListener('visibilitychange', function() {
     if (document.visibilityState === 'visible') {
         fetchBotData();
         refreshMarketData();
-        refreshFuturesTickers();
         fetchFundingRates();
     }
 });
@@ -937,23 +930,10 @@ function fetchFundingRates() {
         .catch(function() {});
 }
 
-// ── Futures-native пары ─────────────────────────────────────────────────────
+// The same snapshot indexed by symbol, for the rows update() takes by their
+// declaration (inv. 12). Filled only by refreshMarketData, from the one
+// response that fills cachedMarketData.
 var cachedFutTickers = {};
-
-function refreshFuturesTickers() {
-    tokens.forEach(function(t) {
-        if (!t.fut) return;
-        fetch('https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=' + t.s)
-            .then(function(res) {
-                if (!res.ok) throw new Error('http ' + res.status);
-                return res.json();
-            })
-            .then(function(d) {
-                if (d && d.symbol) { cachedFutTickers[d.symbol] = d; update(); }
-            })
-            .catch(function() {});
-    });
-}
 
 // Чистая функция: ни DOM, ни собственного чтения часов внутри — состояние
 // считается только из возраста данных и переданного момента. Вынесена тем же
@@ -1007,12 +987,11 @@ function updateFreshnessDisplay() {
     }
 }
 
-function refreshMarketData(isRetry) {
+function refreshMarketData() {
     var logo = document.getElementById('btc-logo');
     var priceEl = document.getElementById('btc-cur');
     if (logo) logo.classList.add('loading');
     if (priceEl) priceEl.classList.add('loading');
-    var wasSymbols = useSymbolsParam;
     fetch(marketTickerUrl())
         .then(function(res) {
             if (!res.ok) throw new Error('http ' + res.status);
@@ -1020,7 +999,13 @@ function refreshMarketData(isRetry) {
         })
         .then(function(data) {
             if (!data || typeof data.length !== 'number') throw new Error('bad ticker payload');
+            // One response fills both stores, so no row mixes two moments.
+            var bySym = {};
+            for (var b = 0; b < data.length; b++) {
+                if (data[b] && data[b].symbol) bySym[data[b].symbol] = data[b];
+            }
             cachedMarketData = data;
+            cachedFutTickers = bySym;
             if (!sliderInitialized && data.length > 0) {
                 var btcObj = null;
                 for (var i = 0; i < data.length; i++) {
@@ -1033,12 +1018,8 @@ function refreshMarketData(isRetry) {
             }
             update();
         })
-        .catch(function() {
-            if (wasSymbols && !isRetry) {
-                useSymbolsParam = false;
-                refreshMarketData(true);
-            }
-        })
+        // A failed read keeps the last snapshot; the next 30-second tick retries.
+        .catch(function() {})
         .finally(function() {
             setTimeout(function() {
                 if (logo) logo.classList.remove('loading');
@@ -1152,6 +1133,21 @@ function rangePos(cd, cur) {
 function sideRelevant(pos, isLong) {
     if (pos === null) return true;
     return isLong ? (pos <= REL_HIGH) : (pos >= REL_LOW);
+}
+
+// Why a scored row leaves the ranked list of the pressed side, or '' when it
+// stays (TZ-95). The order is the precedence, so a folded row belongs to
+// exactly one group: 'side' — the regime layer gave the coin no place on this
+// side (directionVerdict's `closed`), the owner's rule of 11.12.2026 that one
+// coin is ranked on one side at most (inv. 30); 'low' — a score under TIER_MIN
+// (inv. 36); 'pos' — the wrong edge of its 90-day range. Degraded rows never
+// fold: they are operational warnings, not candidates.
+function offWhyOf(row, isLong) {
+    if (row.state !== 'ok' || !row.cd || !row.coin) return '';
+    if (row.vd && row.vd.closed) return 'side';
+    if (!row.sc || !has(row.sc.score) || row.sc.score < TIER_MIN) return 'low';
+    if (!sideRelevant(rangePos(row.cd, row.cur), isLong)) return 'pos';
+    return '';
 }
 
 function openEntry(sym, cur, side) {
@@ -1284,13 +1280,14 @@ function dayRangeRatio(hi, lo, cur, vol) {
 // Below eight contributing rows there is no verdict at all — a statement about
 // the list computed from three coins is not a statement about the list.
 // The DECLARED venue is read first, ahead of anything a host returned
-// (§3.14, inv. 41): the three fut:true assets take their range from the
-// perpetual and their volatility from a spot index, so pooling them would
-// make the live estimator a different estimator from the one every
-// calibration and every journal replay measured on the 25 spot assets
-// (§3.16, inv. 47). The test short-circuits BEFORE the cd test, so such a row
-// can never reach dayRangeRatio whatever fields it happens to carry, and the
-// quorum below counts contributing SPOT rows only.
+// (§3.14, inv. 41): the five fut:true assets were never in the calibration,
+// so the measure stays on the 25 assets its threshold was measured on
+// (§3.16, inv. 47). Since TZ-95 those 25 take their day range from the
+// perpetual, like every number on the board: on 106 journaled days the list
+// median moved about 1 % and no day crossed the threshold. The test
+// short-circuits BEFORE the cd test, so such a row can never reach
+// dayRangeRatio whatever fields it happens to carry, and the quorum below
+// counts the 25 undeclared rows only.
 function listExhaustion(rows) {
     var vals = [], i, row, r;
     if (rows) {
@@ -2038,10 +2035,17 @@ function catalystCheck(sym, isLong, nowMs) {
 // else. The score is not re-run either: it is fixed before the anchor exists,
 // and a score that moved with a hypothetical price would reorder the board on a
 // price nobody paid.
+//
+// TZ-95. `closed` marks the three regime-layer refusals: stress, the side
+// against the market's trend, the weaker mean-reversion side. There the side is
+// not this coin's at all, as distinct from a trade that geometry or a catalyst
+// refused on the coin's own side. It moves no number and no action; the list
+// folds a closed row (offWhyOf), so a coin is ranked on one side at most
+// (inv. 30, 34).
 function directionVerdict(cd, pair, name, cur, p24, qv, isLong, reg, dec, hi24, lo24, rc7, nowMs, btcStats) {
     var v = { action: 'none', score: null, why: '', wait: null,
               ch: '', reasons: [], geo: null, note: null,
-              anchor: null, decA: null };
+              anchor: null, decA: null, closed: false };
 
     // Счёт считается ВСЕГДА и при ЛЮБОМ исходе. Карточка без счёта невидима
     // для сортировки, а ранжирование строго по фактическому счёту —
@@ -2054,14 +2058,14 @@ function directionVerdict(cd, pair, name, cur, p24, qv, isLong, reg, dec, hi24, 
     v.ch = mo ? '\u0438\u043c\u043f\u0443\u043b\u044c\u0441' : '\u0432\u043e\u0437\u0432\u0440\u0430\u0442';
     if (use && has(use.score)) { v.score = use.score; v.reasons = use.reasons; }
 
-    if (reg.mode === 'stress') { v.why = '\u0441\u0442\u0440\u0435\u0441\u0441 \u0440\u044b\u043d\u043a\u0430'; return v; }
+    if (reg.mode === 'stress') { v.why = '\u0441\u0442\u0440\u0435\u0441\u0441 \u0440\u044b\u043d\u043a\u0430'; v.closed = true; return v; }
     if (reg.mode === 'trend') {
-        if (reg.dir !== (isLong ? 1 : -1)) { v.why = '\u043f\u0440\u043e\u0442\u0438\u0432 \u0442\u0440\u0435\u043d\u0434\u0430 \u0440\u044b\u043d\u043a\u0430'; return v; }
+        if (reg.dir !== (isLong ? 1 : -1)) { v.why = '\u043f\u0440\u043e\u0442\u0438\u0432 \u0442\u0440\u0435\u043d\u0434\u0430 \u0440\u044b\u043d\u043a\u0430'; v.closed = true; return v; }
         if (!mo || !has(mo.score)) { v.why = '\u043d\u0435\u0442 \u0434\u0430\u043d\u043d\u044b\u0445 \u0434\u043b\u044f \u0438\u043c\u043f\u0443\u043b\u044c\u0441\u0430'; return v; }
     } else {
         var other = scoreCandidate(cd, pair, cur, p24, qv, !isLong);
         if (mr && other && has(mr.score) && has(other.score)
-            && mr.score <= other.score) { v.why = '\u043e\u0431\u0440\u0430\u0442\u043d\u0430\u044f \u0441\u0442\u043e\u0440\u043e\u043d\u0430 \u0441\u0438\u043b\u044c\u043d\u0435\u0435'; return v; }
+            && mr.score <= other.score) { v.why = '\u043e\u0431\u0440\u0430\u0442\u043d\u0430\u044f \u0441\u0442\u043e\u0440\u043e\u043d\u0430 \u0441\u0438\u043b\u044c\u043d\u0435\u0435'; v.closed = true; return v; }
     }
     if (!has(v.score)) { v.why = '\u043d\u0435\u0442 \u043c\u0435\u0442\u0440\u0438\u043a'; return v; }
 
@@ -2357,6 +2361,21 @@ function sideAligned(row) {
     return row.sc && currentSide !== 'none' && (currentSide === boardSide);
 }
 
+// The engine's verdict for a side the list did not compute (TZ-95): the same
+// call update() makes for a row — current price, the decision at it, the
+// render's regime — so the board and the list can never disagree on one side.
+// Returns a row-shaped object for stateMark and verdictNote.
+function boardVerdict(row, isLong) {
+    var cd = row.cd, coin = row.coin, t = row.t;
+    var btcStats = lastCtx ? lastCtx.btcStats : null;
+    var reg = lastRegime || marketRegime(btcStats);
+    var dec = leverageDecision(cd, row.cur, isLong, btcStats);
+    var vd = directionVerdict(cd, t.s, t.name, row.cur, parseFloat(coin.priceChangePercent),
+                              parseFloat(coin.quoteVolume), isLong, reg, dec,
+                              row.hi24, row.lo24, residual7(cd, btcStats), null, btcStats);
+    return { vd: vd, sc: has(vd.score) ? { score: vd.score, reasons: vd.reasons } : null };
+}
+
 function boardHtml(row, pos) {
     var cd   = row.cd, t = row.t, coin = row.coin;
     var sym  = t.name, pair = t.s;
@@ -2366,10 +2385,12 @@ function boardHtml(row, pos) {
     var btcStats  = lastCtx.btcStats;
     var sideName  = isLong ? 'ЛОНГ' : 'ШОРТ';
     var sideColor = isLong ? 'var(--green)' : 'var(--red)';
-    // Счёт пересчитывается под сторону ДОСКИ: она может отличаться от режима
-    // списка (доску открывают и из ОБЗОРА, и с перевёрнутой стороной).
-    var sc = sideAligned(row) ? row.sc
-           : scoreCandidate(cd, pair, cur, p24, parseFloat(coin.quoteVolume), isLong);
+    // The board speaks for the side it shows. Off the list's side — flipped, or
+    // opened from the overview — it takes the engine's own verdict for that
+    // side (boardVerdict), so a coin the regime gives to the other side says so
+    // here exactly as the list does (TZ-95, inv. 30, 33).
+    var bv = sideAligned(row) ? row : boardVerdict(row, isLong);
+    var sc = bv.sc;
     var rpos = rangePos(cd, cur);
     var relevant = sideRelevant(rpos, isLong);
 
@@ -2475,13 +2496,13 @@ function boardHtml(row, pos) {
         sWhy += '<div class="bd-kv"><span class="bd-k">\u041E\u0446\u0435\u043D\u043A\u0430 \u043A\u0430\u043A ' + sideName.toLowerCase() + '-\u043A\u0430\u043D\u0434\u0438\u0434\u0430\u0442\u0430</span>'
            + '<span class="bd-v" style="color:' + tier.c + ';">'
            + ((sideAligned(row) && row.no > 0) ? '#' + row.no + ' \u00B7 ' : '') + tier.n
-           + ' \u00B7 ' + Math.round(sc.score) + (sideAligned(row) ? stateMark(row) : '') + '</span></div>';
+           + ' \u00B7 ' + Math.round(sc.score) + stateMark(bv) + '</span></div>';
         // Вердикт словами — ТОТ ЖЕ текст, что и на карточке (verdictNote).
         // Без него доска печатала место в рейтинге и молчала о том, что
         // сделки нет: номер читался бы как разрешение войти.
-        var vNote = sideAligned(row) ? verdictNote(row) : '';
+        var vNote = verdictNote(bv);
         if (vNote) {
-            var vAct = row.vd ? row.vd.action : 'none';
+            var vAct = bv.vd ? bv.vd.action : 'none';
             sWhy += '<div class="' + (vAct === 'none' ? 'bd-bad' : 'bd-note') + '">' + vNote + '</div>';
         }
         if (has(cd.rank)) {
@@ -2925,7 +2946,7 @@ function boardHtml(row, pos) {
         sSqz += '<div class="bd-kv" style="margin-top:0;"><span class="bd-k"></span>'
            + '<span class="bd-v" style="font-size:0.9em;color:var(--accent);">' + sqzDay + '</span></div>';
     }
-    sSqz += '<div class="bd-note">1,0 \u2014 \u043e\u0431\u044b\u0447\u043d\u044b\u0439 \u0434\u0435\u043d\u044c: \u0443 \u0431\u0440\u043e\u0443\u043d\u043e\u0432\u0441\u043a\u043e\u0433\u043e \u0431\u043b\u0443\u0436\u0434\u0430\u043d\u0438\u044f E[\u0445\u043e\u0434\u0430] = \u03c3\u00b7\u221a(8/\u03c0), \u043f\u043e\u044d\u0442\u043e\u043c\u0443 \u0435\u0434\u0438\u043d\u0438\u0446\u0430 \u0437\u0434\u0435\u0441\u044c \u043d\u0435 \u0432\u044b\u0431\u0440\u0430\u043d\u0430, \u0430 \u0432\u044b\u0432\u0435\u0434\u0435\u043d\u0430. \u041f\u043e\u0440\u043e\u0433, \u0432\u044b\u0448\u0435 \u043a\u043e\u0442\u043e\u0440\u043e\u0433\u043e \u0434\u0435\u043d\u044c \u043d\u0430\u0437\u0432\u0430\u043d \u0432\u044b\u043d\u0435\u0441\u0435\u043d\u043d\u044b\u043c, \u2014 90-\u0439 \u043f\u0440\u043e\u0446\u0435\u043d\u0442\u0438\u043b\u044c \u043c\u0435\u0434\u0438\u0430\u043d\u044b \u0441\u043f\u0438\u0441\u043a\u0430 \u043f\u043e \u0442\u0440\u0451\u0445\u043b\u0435\u0442\u043d\u0435\u043c\u0443 \u0430\u0440\u0445\u0438\u0432\u0443; \u044d\u0442\u043e \u043c\u0435\u0440\u0430 \u0434\u043d\u044f, \u0430 \u043d\u0435 \u0437\u0430\u043f\u0440\u0435\u0442: \u043d\u0430 \u0441\u0447\u0451\u0442, \u043f\u043b\u0435\u0447\u043e \u0438 \u0432\u0435\u0440\u0434\u0438\u043a\u0442 \u043e\u043d\u0430 \u043d\u0435 \u0432\u043b\u0438\u044f\u0435\u0442. \u0421\u043f\u0438\u0441\u043e\u043a \u0441\u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044f \u043f\u043e 25 \u0441\u043f\u043e\u0442\u043e\u0432\u044b\u043c \u043c\u043e\u043d\u0435\u0442\u0430\u043c: \u043f\u044f\u0442\u044c \u0444\u044c\u044e\u0447\u0435\u0440\u0441\u043d\u044b\u0445 \u0432 \u043c\u0435\u0440\u0443 \u043d\u0435 \u0432\u0445\u043e\u0434\u044f\u0442.</div>';
+    sSqz += '<div class="bd-note">1,0 \u2014 \u043e\u0431\u044b\u0447\u043d\u044b\u0439 \u0434\u0435\u043d\u044c: \u0443 \u0431\u0440\u043e\u0443\u043d\u043e\u0432\u0441\u043a\u043e\u0433\u043e \u0431\u043b\u0443\u0436\u0434\u0430\u043d\u0438\u044f E[\u0445\u043e\u0434\u0430] = \u03c3\u00b7\u221a(8/\u03c0), \u043f\u043e\u044d\u0442\u043e\u043c\u0443 \u0435\u0434\u0438\u043d\u0438\u0446\u0430 \u0437\u0434\u0435\u0441\u044c \u043d\u0435 \u0432\u044b\u0431\u0440\u0430\u043d\u0430, \u0430 \u0432\u044b\u0432\u0435\u0434\u0435\u043d\u0430. \u041f\u043e\u0440\u043e\u0433, \u0432\u044b\u0448\u0435 \u043a\u043e\u0442\u043e\u0440\u043e\u0433\u043e \u0434\u0435\u043d\u044c \u043d\u0430\u0437\u0432\u0430\u043d \u0432\u044b\u043d\u0435\u0441\u0435\u043d\u043d\u044b\u043c, \u2014 90-\u0439 \u043f\u0440\u043e\u0446\u0435\u043d\u0442\u0438\u043b\u044c \u043c\u0435\u0434\u0438\u0430\u043d\u044b \u0441\u043f\u0438\u0441\u043a\u0430 \u043f\u043e \u0442\u0440\u0451\u0445\u043b\u0435\u0442\u043d\u0435\u043c\u0443 \u0430\u0440\u0445\u0438\u0432\u0443; \u044d\u0442\u043e \u043c\u0435\u0440\u0430 \u0434\u043d\u044f, \u0430 \u043d\u0435 \u0437\u0430\u043f\u0440\u0435\u0442: \u043d\u0430 \u0441\u0447\u0451\u0442, \u043f\u043b\u0435\u0447\u043e \u0438 \u0432\u0435\u0440\u0434\u0438\u043a\u0442 \u043e\u043d\u0430 \u043d\u0435 \u0432\u043b\u0438\u044f\u0435\u0442. \u0421\u043f\u0438\u0441\u043e\u043a \u0441\u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044f \u043f\u043e 25 \u043c\u043e\u043d\u0435\u0442\u0430\u043c, \u043d\u0430 \u043a\u043e\u0442\u043e\u0440\u044b\u0445 \u043e\u0442\u043a\u0430\u043b\u0438\u0431\u0440\u043e\u0432\u0430\u043d \u043f\u043e\u0440\u043e\u0433; \u0435\u0449\u0451 \u043f\u044f\u0442\u044c \u0432 \u043a\u0430\u043b\u0438\u0431\u0440\u043e\u0432\u043a\u0435 \u043d\u0435 \u0443\u0447\u0430\u0441\u0442\u0432\u043e\u0432\u0430\u043b\u0438 \u0438 \u0432 \u043c\u0435\u0440\u0443 \u043d\u0435 \u0432\u0445\u043e\u0434\u044f\u0442.</div>';
 
     // Строка 3. Стоп относительно шума — читается из dec.inv, ничего не
     // пересчитывается (инв. 20). Без inv читать нечего, и строки нет.
@@ -3381,16 +3402,12 @@ function update() {
         shownRows = [];
         for (var oi = 0; oi < rows.length; oi++) {
             var orow = rows[oi];
-            if (orow.state === 'ok' && orow.cd && orow.coin) {
-                // Порядок причин важен: слабый счёт сильнее положения в
-                // диапазоне, иначе одна монета попадала бы в обе группы.
-                if (!orow.sc || !has(orow.sc.score) || orow.sc.score < TIER_MIN) {
-                    orow.off = true; orow.offWhy = 'low'; offRows.push(orow); continue;
-                }
-                var orp = rangePos(orow.cd, orow.cur);
-                if (!sideRelevant(orp, isLong)) {
-                    orow.offPos = orp; orow.off = true; orow.offWhy = 'pos'; offRows.push(orow); continue;
-                }
+            // One rule, one place: offWhyOf names the group, its order is the
+            // precedence, so a coin never lands in two groups (TZ-95).
+            var owhy = offWhyOf(orow, isLong);
+            if (owhy) {
+                if (owhy === 'pos') orow.offPos = rangePos(orow.cd, orow.cur);
+                orow.off = true; orow.offWhy = owhy; offRows.push(orow); continue;
             }
             shownRows.push(orow);
         }
@@ -3701,11 +3718,19 @@ function update() {
     if (sideOn && offRows.length) {
         var offNames = [];
         for (var fi = 0; fi < offRows.length; fi++) offNames.push(offRows[fi].t.name);
-        var nLow = 0, nPos = 0;
+        // A side-closed row is counted under the verdict's own reason, so the
+        // strip says why in the engine's words and holds no string of its own.
+        var nLow = 0, nPos = 0, sideWhy = [], sideN = {};
         for (var fj = 0; fj < offRows.length; fj++) {
-            if (offRows[fj].offWhy === 'low') nLow++; else nPos++;
+            var fw = offRows[fj].offWhy;
+            if (fw === 'side') {
+                var sw = offRows[fj].vd.why;
+                if (!sideN[sw]) { sideN[sw] = 0; sideWhy.push(sw); }
+                sideN[sw]++;
+            } else if (fw === 'low') nLow++; else nPos++;
         }
         var offTxt = [];
+        for (var fk = 0; fk < sideWhy.length; fk++) offTxt.push(sideN[sideWhy[fk]] + ' \u2014 ' + sideWhy[fk]);
         if (nLow) offTxt.push(nLow + ' \u0441\u043e \u0441\u0447\u0451\u0442\u043e\u043c \u043d\u0438\u0436\u0435 ' + TIER_MIN);
         if (nPos) offTxt.push(nPos + (isLong
             ? ' \u0443 \u0432\u0435\u0440\u0445\u043d\u0435\u0433\u043e \u043a\u0440\u0430\u044f 90\u0434'
@@ -3730,10 +3755,8 @@ function init() {
     renderButtons();
     fetchBotData();
     refreshMarketData();
-    refreshFuturesTickers();
     fetchFundingRates();
     setInterval(refreshMarketData,     30000);
-    setInterval(refreshFuturesTickers, 30000);
     setInterval(fetchBotData,         300000);
     setInterval(fetchFundingRates,    300000);
     setInterval(updateFreshnessDisplay, 30000);

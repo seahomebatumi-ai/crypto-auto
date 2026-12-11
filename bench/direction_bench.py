@@ -35,6 +35,7 @@ CONSTS = [
     "VOL_ABNORMAL", "VOL_HARD", "VOL_STOP", "RES_Z", "RES_R2_CAP",
     "RR_MIN", "TGT_SIGMA_MIN", "ENTRY_CHASE_SD", "REG_STRESS_Z",
     "CAT_WINDOW_D", "STRESS_MULT", "TIER_STRONG", "TIER_MID", "TIER_MIN",
+    "REL_LOW", "REL_HIGH",
 ]
 FUNCS = [
     "has", "firstNum", "clamp01", "sigmaDay", "normCdf", "touchProb",
@@ -43,7 +44,7 @@ FUNCS = [
     "leverageDecision", "scoreCandidate", "qualityScore", "scoreFinish",
     "tierOf", "marketRegime", "tradeGeometry", "momentumScore",
     "catalystCheck", "directionVerdict", "rangePos", "sideRelevant",
-    "byScore", "assignRanks",
+    "offWhyOf", "byScore", "assignRanks",
     "fmtP", "pctTxt", "numAttr",
 ]
 
@@ -689,14 +690,16 @@ def check_display(n=4000, coins=28):
          «номер только у торгуемых и ожидающих» — редакция 19.08 (3),
          развёрнутая инв. 34 в тот же день: номер снова МЕСТО В РЕЙТИНГЕ,
          а не утверждение о сделке;
-      4) нумерация ведётся ПО СТОРОНЕ НЕЗАВИСИМО, поэтому одна монета имеет
-         право на номер в ОБОИХ списках — это следствие п. 3, а не дефект.
-         Инв. 30 при этом не ослаблен и не тронут: гарантию «одна сторона»
-         несёт action, и её проверяет --props (счётчик `both`), а не номер.
+      4) one coin holds a number on ONE side at most (TZ-95, the owner's rule
+         of 11.12.2026, inv. 30): the lists are folded by production's own
+         offWhyOf before numbering, exactly as update() folds them, and a coin
+         numbered in BOTH lists of one world is a failure — one comparison per
+         coin per world. The earlier reading, «a number on both sides is
+         allowed», is withdrawn with the display it described.
     """
     code = harness(FUNCS, r"""
 // Инв. 43: `cmp` растёт В ТОЧКЕ СРАВНЕНИЯ и возвращается в JSON — ровно
-// так же, как ordFail и badNo. `lists`, `trades`, `waits`, `greys`, `bothNo`
+// так же, как ordFail, badNo и bothNo. `lists`, `trades`, `waits`, `greys`
 // остаются ИЗМЕРЕНИЯМИ: они печатаются, но ничего не утверждают.
 var out = { tier: [], cmp: 0, ordFail: 0, gapFail: 0, badNo: 0, bothNo: 0,
             lists: 0, trades: 0, waits: 0, greys: 0 };
@@ -746,10 +749,15 @@ for (var L = 0; L < %d; L++) {
       var vd = directionVerdict(pc.cd, 'P', pc.name, pc.cur, pc.p24, pc.qv,
                  isLong, reg, dec, pc.hi, pc.lo,
                  residual7(pc.cd, btc), Date.UTC(2026, 7, 19), btc);
-      rows.push({ t: { name: pc.name }, cd: pc.cd, vd: vd,
+      rows.push({ t: { name: pc.name }, cd: pc.cd, vd: vd, state: 'ok',
+                  coin: {}, cur: pc.cur,
                   sc: (vd.score !== null) ? { score: vd.score } : null });
     }
     rows.sort(byScore);
+    // The list as update() folds it (TZ-95): production's offWhyOf, never a copy.
+    for (var fo = 0; fo < rows.length; fo++) {
+      if (offWhyOf(rows[fo], isLong)) rows[fo].off = true;
+    }
     assignRanks(rows);
     out.lists++;
     for (var i2 = 1; i2 < rows.length; i2++) {
@@ -776,18 +784,15 @@ for (var L = 0; L < %d; L++) {
     }
     sides[sIdx] = rows;
   }
-  // 4. Монеты с номером С ОБЕИХ сторон. Считаются, но провалом больше не
-  // являются: нумерация ведётся ПО СТОРОНЕ независимо, и номер вернулся к
-  // смыслу «место в рейтинге этой стороны». Число печатается, чтобы разворот
-  // ожидания был ИЗМЕРЕН, а не подразумевался (инв. 37).
-  // bothNo НЕ инкрементирует cmp: число печатается, но провалом не является
-  // (инв. 34), а счёт проверок считает СВЕРКИ, а не измерения.
+  // 4. One coin, one list (TZ-95, inv. 30): a coin numbered on BOTH sides
+  // of one world is a failure. One comparison per coin per world (inv. 43).
   for (var c2 = 0; c2 < %d; c2++) {
     var nA = 0, nB = 0;
     for (var q = 0; q < sides[0].length; q++)
       if (sides[0][q].t.name === 'C' + c2) nA = sides[0][q].no;
     for (var q2 = 0; q2 < sides[1].length; q2++)
       if (sides[1][q2].t.name === 'C' + c2) nB = sides[1][q2].no;
+    out.cmp++;
     if (nA > 0 && nB > 0) out.bothNo++;
   }
 }
@@ -809,9 +814,10 @@ console.log(JSON.stringify(out));
     if r["ordFail"]: fails.append("порядок не по счёту: %d" % r["ordFail"])
     if r["gapFail"]: fails.append("дыра в нумерации: %d" % r["gapFail"])
     if r["badNo"]:   fails.append("номер там, где не положен: %d" % r["badNo"])
+    if r["bothNo"]:  fails.append("монета с номером на обеих сторонах: %d" % r["bothNo"])
     msg = ("отображение: %d списков -> торгуемых %d, ожиданий %d, серых %d; "
            "границы тиров 70/50/35 включительно, нумерация сплошная; "
-           "монет с номером с обеих сторон %d (разрешено, инв. 34)"
+           "монет с номером с обеих сторон %d (инв. 30)"
            % (r["lists"], r["trades"], r["waits"], r["greys"], r["bothNo"]))
     if fails:
         msg += "\n  ПРОВАЛ: " + "; ".join(fails)
