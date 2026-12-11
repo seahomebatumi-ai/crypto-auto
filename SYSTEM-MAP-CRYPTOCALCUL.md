@@ -14,7 +14,7 @@ quoted verbatim in Russian because that is what the code prints.
 
 ## 0. Fingerprint
 
-**Revision 2026-12-11-a.** No file of the table below moves. Methodology `2026-12-11-a` re-reads a dated entry where its change would appear and drops the score section TZ-94 took out of the brief; development is frozen by the owner's rule of 11.12.2026 (§10).
+**Revision 2026-12-11-b.** No file of the table below moves; TZ-95 moves `index.html` and three benches on its merge. The owner's two decisions of 11.12.2026 enter — the board prices from the perpetual (§3.14), one coin is ranked on one side at most (inv. 30) — under his development freeze of the same day (§10).
 
 **`bench/backtest_bench.py` has no row in the file table.** The table pins the four files a TZ header fingerprints:
 three production artifacts plus the calibration record (below). A bench in that table would put a hash in every TZ
@@ -48,7 +48,7 @@ written, and a blocking gate is the one control that may not have such a directi
 
 | Anchor | Exact string that must be present |
 |---|---|
-| revision | `**Revision 2026-12-11-a.**` |
+| revision | `**Revision 2026-12-11-b.**` |
 | direction engine | `### 3.12 Direction engine — veto cascade` |
 | catalyst registry | `### 3.15 Catalyst registry` |
 | exhaustion measure | `### 3.16 List exhaustion — the day-range measure` |
@@ -83,7 +83,7 @@ by step from the runner's own log of run `35704029320`.
 seahomebatumi-ai/crypto-auto --log` — with the negative control read RED on the same
 instrument, so a count and the gate's ability to fail are read together. TZ-51's session read
 run `35704029320` `success` on every step: step 4 `checks run: 74   FAIL 0`, step 14 `checks
-run: 506   FAIL 0`, sections E 32, F 29, G 63, H 107, I 95, J 8, K 11 and **L 18**. **A
+run: 506   FAIL 0`. **A
 conclusion is one measurement and a count is another** (inv. 22, 43); the Architect replayed
 neither and audits the arithmetic and the committed text. **Step 5's own count has never been
 recorded in this map**: it is the residual that makes the total add up (255 708), arithmetic,
@@ -147,8 +147,9 @@ read by the frontend over plain XHR. The bot does not write it and it never
 enters the Gist. If it fails to load, the layer goes dark with a banner and the
 board keeps working (inv. 40).
 
-**Venue is declared, not observed (§3.14):** 25 coins are Binance Spot, five —
-**XMR, LIT, HYPE, MORPHO, ARB** — Binance Futures only.
+**The board reads the Binance USD-M perpetual for every price (§3.14):** BTC and all
+thirty. Five — **XMR, LIT, HYPE, MORPHO, ARB** — are also declared perpetual-only for the
+instruments on GitHub's runners, which read the spot mirror for the other 25.
 
 **Gist files**
 
@@ -156,10 +157,9 @@ board keeps working (inv. 40).
 - `debug.json` — per coin: `candles_total`, `matched_90d/14d`, `returns_90d/14d`, `error`, `ranks_fetched`, `fdv_fetched`
 - `history.json` — ≤ 720 points (~30 days): ub/ur/db/dr/ub90/db90 + rank `r`
 
-**Frontend's own three Binance sources**
+**Frontend's own two Binance sources**
 
-- spot ticker `api/v3/ticker/24hr?symbols=` — 30 s, only pairs without `fut:true`
-- futures ticker `fapi/v1/ticker/24hr?symbol=` — 30 s, one request per `fut:true` token
+- futures ticker `fapi/v1/ticker/24hr` — 30 s, the whole list in one request (TZ-95)
 - funding `fapi/v1/premiumIndex` — 5 min
 
 **Universe: 30 pairs.** Frozen at 28 from June 2026 until **03.09.2026**, when the Boss
@@ -871,19 +871,12 @@ same seeded world, so this is a computation over repository content and not a fe
 - **With the anchor forced off**, the same run reads 7 848 comparisons, **zero** differences
   and **zero** presence mismatches.
 
-**That the resolution leg did not move is the strongest thing in this reading**, and nothing
-currently checks it: §3.10 asserts it in prose, and the partition above is the measurement.
-**The repair is therefore a partition, never a narrower field set** — deleting `rr` and
-`tgtSig` from the comparison would be an assertion removed to make a bench pass (hard floor
-item 2) and would stop checking the very leg the prose promises. Reserved as TZ-37 (§10,
-inv. 69). **Closed by TZ-37, merged.** D4 is now the pair inv. 69 requires: `D4a`, the identity
-re-asserted with the chase rule forced off — 7 848 comparisons, zero differences, zero presence
-mismatches — and `D4b`, the partition on the live path over the same 7 926, with both
-populations non-zero and every defect bucket at zero. The reading above is what `D4b` now
-asserts field by field rather than what a session measured once. **Its construction is a named
-function and gate step 14 calls it**, so the partition cannot rot between dispatches the way the
-identity it replaced did (inv. 62), and both of the wrong repairs inv. 69 names stayed refused:
-no field was dropped from the comparison and the flag alone was not accepted as the answer.
+**That the resolution leg did not move is the strongest thing in this reading, and since
+TZ-37 a partition holds it, never a narrower field set** (inv. 69): `D4a` re-asserts the
+identity with the chase rule forced off, `D4b` is the partition on the live path with both
+populations non-zero and every defect bucket at zero, and gate step 14 calls its named
+construction (inv. 62). Deleting `rr` and `tgtSig` from the comparison would be an
+assertion removed to make a bench pass (hard floor item 2).
 
 **Capital-efficiency question, answered by identity.** P&L per dollar of margin =
 `L · move`, and the engine sets `L ≈ risk_budget / dist`, so ranking by capital EV
@@ -1101,6 +1094,13 @@ The range rule is load-bearing: a coin mid-range with a wide 90-day range can
 clear R:R ≥ 2 on both sides simultaneously. Geometry filters bad trades; it does
 not arbitrate direction. The regime does (inv. 30).
 
+**The list and the board carry the same guarantee (owner's decision of 11.12.2026,
+TZ-95).** The three regime refusals set `closed`; `offWhyOf` folds such a row on that
+side ahead of the low-score and range-edge folds, so a coin is ranked on one side at most
+and on neither in stress, and the fold strip counts it under the verdict's own words. A
+board turned to a side the list did not compute prints the engine's verdict for that side
+(`boardVerdict`).
+
 **Two passes, and the trade is decided on the SECOND one (TZ-33).** The first pass runs at
 `cur` for one purpose — to locate the ANCHOR, the price this verdict publishes as its entry:
 `geo.wait` where the chase rule fired, `cur` where it did not. Where it fired,
@@ -1154,23 +1154,14 @@ with strong momentum sits near its 90-day extremum, so remaining reward is small
 and R:R breaks against `RR_MIN`. The veto is substantively CORRECT in the observed
 cases, and «a continuation target would have produced a better outcome» is a
 hypothesis without a backtest, which inv. 32 forbids acting on.
-**Opening condition MET and the answer is NO — measured 05.09.2026, run #16.**
-`bench/backtest_bench.py --target`, built by TZ-27, repaired by TZ-28 and gated on the
-reconciliation by TZ-29, ran the archive with both arms off one shared risk leg, so
-`inv.dist`, `inv.price`, `moneyBelowMin` and `ok` are the same numbers in both and only the
-reward moves. Above quorum on both sides: the production 90d extremum reads `Ω` 0.025
-[0.010; 0.043] long and 0.016 [0.002; 0.036] short, and the continuation channel reads 0.202
-at its nearest reachable rung and falls from there (§3.10a). **Every CI95 on every rung is
-entirely below `1/RR_MIN = 0.50`, and `k*` does not exist in the grid on either side.** The
-tension named above is therefore REAL and its obvious repair is REFUTED: swapping the
-mean-reversion target for a continuation one does not buy the odds `RR_MIN` is asking for.
-The veto is not merely correct in the observed cases — it is correct against the alternative
-that motivated the doubt. **Re-measured 09.09.2026 on a different twelve-coin universe and on
-both `--target` arms, the verdict is the same** — every CI95 below the bar, no `k*` on either
-side (§3.10a) — so the refutation now rests on two samples that share neither instrument nor
-membership. **`tradeGeometry` therefore keeps the extremum target**, §10's row
-on it is withdrawn rather than open, and a TZ proposing the change now argues against a
-measurement rather than against a silence (inv. 32).
+**Opening condition MET and the answer is NO — measured 05.09.2026 (run #16), and again
+09.09.2026 on a different twelve-coin universe and both `--target` arms.** With one shared
+risk leg the production extremum reads `Ω` 0.025 [0.010; 0.043] long and 0.016
+[0.002; 0.036] short, the continuation channel 0.202 at its nearest reachable rung and
+falling (§3.10a): **every CI95 on every rung is entirely below `1/RR_MIN = 0.50`, and `k*`
+does not exist on either side.** The tension is REAL and its obvious repair is REFUTED, so
+**`tradeGeometry` keeps the extremum target** and a TZ proposing the change argues against
+a measurement rather than against a silence (inv. 32).
 
 **The run also says the TARGET was never the binding constraint — the HORIZON is.** At 168 h
 most setups resolve nowhere: `P(никуда)` is 69 % long and 60 % short, so `Ω` is computed on
@@ -1201,6 +1192,10 @@ instrument: nothing is displayed, nothing feeds back into any calculation
 `history.json` keeps betas, R² and rank only, while `scoreCandidate`,
 `tradeGeometry` and `leverageDecision` need exactly the fields it does not keep —
 every unjournaled day is lost permanently.
+
+**Since TZ-95 the board prices from the perpetual and the journal, on a runner, from the
+spot mirror** (inv. 24): a journaled verdict is the board's at the spot basis, a median
+6.9 bp (§3.14) — a research record, never what the owner saw.
 
 **Fingerprints, carried here rather than in `§ 0` because no TZ touching the backtest gate
 opens this subsystem:** `journal/write.js` **849 lines**, `19722fb53d75b6d25a8f957f74f97422`;
@@ -1309,16 +1304,23 @@ year of daily records is ~52 independent 7-day windows.
 **Growth:** ~73 KB per day of snapshot data, plus outcome files. This is the only
 unbounded artifact in the repository and the one thing the monthly audit watches.
 
-### 3.14 Asset venue contract — 25 spot, 5 futures-only
+### 3.14 Asset venue contract — the board on perpetuals, five declared
+
+**The owner's decision of 11.12.2026: every number the board prints is the Binance USD-M
+perpetual's** — BTC and all thirty coins, one `fapi/v1/ticker/24hr` snapshot every 30 s
+(TZ-95). The declaration below selects no price on the board. It keeps its standing for
+the instruments that run on GitHub's runners — the journal (§3.13), the day-range
+calibration (§3.16) and the backtest (§3.10) — which Binance's production hosts refuse
+(inv. 24) and which therefore read the spot mirror.
 
 **Boss's architectural decision.** Five of the 30 assets — **XMR, LIT, HYPE, MORPHO and
-ARB** — exist for this system on **Binance Futures only**. The other 25 trade on Binance
-Spot. This is a declared property of the asset inside this list, not an observation about
-what some host answered on a given morning.
+ARB** — exist for this system on **Binance Futures only**. This is a declared property of
+the asset inside this list, not an observation about what some host answered on a given
+morning.
 
 ```
-fut:true   XMR · LIT · HYPE · MORPHO · ARB     perpetual only in this system
-default    the remaining 25                    spot ticker + perpetual funding
+fut:true   XMR · LIT · HYPE · MORPHO · ARB     perpetual only, on the board and on a runner
+default    the remaining 25                    perpetual on the board, spot mirror on a runner
 ```
 
 **The two sets have different reasons and the same standing.** XMR, LIT and HYPE have no
@@ -1328,9 +1330,14 @@ this system asks. That is the whole force of «declared, not observed»: a rule 
 the host would have classified the two sets differently and would have been wrong about
 both.
 
-**Consequence 1 — price source (inv. 12).** `fut:true` tokens are excluded from
-the spot `?symbols=` list and priced only from `cachedFutTickers`; the dead-market
-detector works on `count` alone.
+**Consequence 1 — price source (inv. 5, 12).** `update()` takes every row and BTC from one
+snapshot, and the dead-market detector works on `count` alone, the perpetual ticker
+carrying no book. **Measured 10.12.2026 on 30 days of `data.binance.vision` hourly bars:**
+the perpetual closed a median 6.9 bp from spot, p99 29.6 bp, at most 65 bp (YFI), almost
+always below it; its quote volume runs 1.6–12× spot's, which lifts `qualityScore`'s volume
+term. Replayed through production on 2 645 journaled coin-days, scores rose a median 1.9
+points, the side a coin belongs to moved on 5 coin-days and an action on 14 of 5 290 side
+verdicts — the five declared rows were always scored this way.
 
 **Consequence 2 — a ghost spot pair does not revoke the declaration (inv. 41).**
 `data-api.binance.vision` still answers for `XMRUSDT` and `LITUSDT` with a
@@ -1338,46 +1345,26 @@ delisted, zero-volume row. The row exists; the market does not. Classifying by
 what the host returned disagreed with the declaration and showed up as a
 permanently degraded `status`.
 
-**Consequence 3 — the bench divergence in §7 is a source property; the CLASS held and the
-MAGNITUDE was refuted.** Measured 05.09.2026 on all 30 coins (run #16): the reconciliation
-classed 21 cells `venue-basis`, 0 `coverage` and 0 `unexplained`, and the five coins carrying
-every one of those cells are exactly the five `fut:true` assets. **Since TZ-34 the basis licence follows the SERIES and not the declaration**, so that count is
-no longer a property of the `fut:true` set: a declared asset whose archive is spot earns
-nothing, and an undeclared coin cached on the perpetual earns the licence. Both directions are
-asserted end-to-end through `--verify`'s own exit code, and a third assertion holds that the
-declaration changes NOTHING — the two lanes must agree exactly (§3.10, inv. 67).
+**Consequence 3 — the bench's divergence follows the SERIES, not the declaration.** Since
+TZ-34 the reconciliation's basis licence is earned by a series cached on the perpetual,
+never by the flag, and three assertions hold it through `--verify`'s own exit code (§3.10,
+inv. 67). A divergence CLASS is predictable from the venue; its SIZE is a property of the
+asset's basis and is never carried over from another coin — MORPHO read 2.4–3.8 pp and ARB
+14.3–24.8 pp where 7–9 pp had been forecast. The `unexplained` cells of 08–09.09 sat on
+spot assets and are a specification of their own (§7, §10).
 
-**Two later readings break the second half of that sentence and not the first, and the
-second of them is much larger than the first.** On 08.09 UNI, XLM and ZEC classed
-`unexplained`; on 09.09 **eighteen coins did, across 35 cells** (§7, §10), and the licence
-count fell 21 → 20. Every one of the eighteen is a SPOT asset, so this venue contract
-does not explain any of them: it explains a perpetual measured against a spot index, and
-none of these is a perpetual. **A class meaning «everything else» explains nothing by
-itself**, and the size of this one is what moved it out of §3.14 and into a specification
-of its own. **The prediction
-that MORPHO and ARB would show «the same divergence for the same reason» was wrong in both
-directions**: this map wrote 7–9 pp on returns, MORPHO reads 2.4–3.8 pp and ARB reads
-14.3–24.8 pp. The reason was right and the size was carried over from three other coins and
-stated as an expectation. **A divergence CLASS is predictable from the venue contract; its
-SIZE is a property of the individual asset's basis and is not** — the same rule inv. 52 makes
-for a reachability reading, applied to a number this map produced itself.
-
-**Consequence 4 — coverage is 25/30 and every added futures-only asset widens the gap.**
-Every statistical statement built on the journal or on the day-range measure is a
-statement about 25 assets, and it stayed 25 while the list grew by two. Closing the gap
-would require a second price source bought for five rows.
+**Consequence 4 — the runner-side instruments cover 25 of 30.** Every statistical
+statement built on the journal or on the day-range measure is a statement about the 25
+undeclared assets, and it stays 25 whatever the list gains as `fut:true`.
 
 A `fut:true` row is reversed by an owner decision — for XMR or LIT, a Binance relisting
 with real volume would be the occasion — and since TZ-15 that is four moves in one change,
 not two: `tokens[]`, this paragraph, the §3.17 caption, and the exact-string expectation
 section M pins it with. The gate stays red until all four move together, which is the safe
 direction — a declaration and the sentence describing it cannot drift apart quietly
-(inv. 20, 50). **TZ-26 proved the coupling by paying it:** the caption's spot count 25 did
-not move when the list reached 30 and its futures count did, «три фьючерсные» →
-«пять фьючерсных», in `index.html` and in the section-M expectation together. Both counts
-in that caption are code sites of this contract in everything but syntax, and the futures
-one is now also hand-written in `bench/journal_bench.js` and in the calibration record's
-header (§10).
+(inv. 20, 50). Both counts in that caption are code sites of this contract in everything but
+syntax, and the five is also hand-written in `bench/journal_bench.js` and in the
+calibration record's header (§10).
 
 ### 3.15 Catalyst registry — `catalysts.json`
 
@@ -1502,14 +1489,10 @@ diffusive day reads 1 on average. The archive measures a pooled coin-day mean of
 **0.9509** against a null simulated in the same run at **1.0012** — a 5.03 % gap,
 inside the 15 % the rule allowed: the denominator is correctly scaled, and a
 mismatch between the bot's `volatility` and a reconstructed one would have moved
-the mean and did not. The earlier claim that close-based σ pushes the reading above
-1 by construction is **withdrawn** — the intra-hour understatement and the √24
-scaling of microstructure-inflated hourly returns cancel to within noise.
+the mean and did not.
 
 **What the archive does show is over-dispersion against the null**, on both
-objects. Coin-days (TZ-11): median 0.81 vs 0.93, p90 1.59 vs 1.38, maximum 15.6 vs
-3.2. List medians (TZ-13, the object the consumer thresholds): p0 0.2407 vs 0.5850,
-p50 0.7769 vs 0.9325, p90 1.3911 vs 1.2393, p100 10.6653 vs 2.6604. That is
+objects — list medians p90 1.3911 against 1.2393, p100 10.6653 against 2.6604. That is
 volatility clustering (§7) thinning the middle and fattening both tails — the
 property the banner exists to surface, not an artefact to calibrate away.
 
@@ -1531,13 +1514,17 @@ and §3.10b's resolution ceiling is untouched.
 coins is not a statement about the list, and the banner is the one list-wide
 element on screen.
 
-**The estimator and its calibration share a universe: 25 spot assets (inv. 41).**
-The three `fut:true` assets read their range off the perpetual while `volatility`
-comes from a spot index (§3.14 Consequence 3), so `listExhaustion` skips rows whose
-`tokens[]` entry carries `fut:true`; the venue test short-circuits AHEAD of the `cd`
-test, so such a row can never reach `dayRangeRatio` whatever fields it carries, and
-the quorum is applied AFTER the exclusion — a list reaching eight only by counting
-`fut:true` rows has no median.
+**The estimator and its calibration share a universe: the 25 undeclared assets
+(inv. 41).** The five `fut:true` assets were never in the calibration, so
+`listExhaustion` skips rows whose `tokens[]` entry carries `fut:true`; the venue test
+short-circuits AHEAD of the `cd` test, so such a row can never reach `dayRangeRatio`
+whatever fields it carries, and the quorum is applied AFTER the exclusion — a list
+reaching eight only by counting `fut:true` rows has no median. **Since TZ-95 the 25
+read their day range off the perpetual, the volatility staying the bot's.** Replayed on
+2 645 journaled coin-days of 106 days from `data.binance.vision`'s hourly bars at each
+record's minute, the coin ratio rose a median 0.9 % (p05 −1.7 %, p95 +6.4 %), the list
+median 1.0 %, and both venues classed all 106 days alike — 17 abnormal on each: the
+constant stands.
 
 **The threshold and its consumer are the same random variable (inv. 47).**
 `listExhaustion` compares the **median of the list**, so the constant is a
@@ -1570,15 +1557,8 @@ statistic by #3 on a second runner with a warm cache. The record is
 | null | 248 640 simulated date medians, p90 **1.2393**, MC s.e. 0.00117 |
 | empirical p90 | **1.3911** → **1.39** at two decimals |
 
-All four registered conditions passed, none marginally: the coin-day mean sits
-5.03 % from the null's against an allowance of 15 %, and the empirical p90 lands
-above the null's p95 (1.3626) and below its p99 (1.6271) — high enough that a quiet
-market does not reach it a tenth of the time, low enough not to be a broken
-pipeline. The known-answer control read **0.99980** over 10⁶ coin-days against a
-registered 1.000 ± 0.005, and the same walk built from hourly CLOSES read 0.8613 —
-the control detects the exact error it exists to catch. Step counts of 24/48/96/240
-per day move the control by less than 0.0002, so the Brownian-bridge day is exact
-in distribution rather than a discretisation.
+All four registered conditions passed, none marginally, and the known-answer control
+read **0.99980** against a registered 1.000 ± 0.005; the record holds the rest.
 
 **The row is the contract, with exactly one parse site per quantity (inv. 48).**
 `update()` assigns `row.cur`, `row.hi24` and `row.lo24` from the ticker once,
@@ -1615,10 +1595,8 @@ writer — proven by perturbation rather than inspection: scaling `hi24`/`lo24` 
 perturbation, `geo.wait` on SHORT, moves identically on the pre-TZ-14 revision — the
 entry-chase anchor's long-standing dependency on the 24-hour range. That two-sided
 form of the test is the general one: a perturbation that moves a field on both
-revisions has proven nothing about the change. TZ-15 ran the identical protocol on a
-harness written fresh and read 0 of **1 240** fields with the record byte-identical
-again; the two field counts are properties of each harness's enumeration, and the
-result replicating across two independent harnesses is worth more than either run.
+revisions has proven nothing about the change. TZ-15 replicated it on a harness written
+fresh, 0 of **1 240** fields.
 **TZ-33 widened that confound and did not weaken the proof.** `hi24`/`lo24` now feed the
 anchor, so the same perturbation moves `anchor`, `decA`, `geo` and every level derived from
 them rather than one field — the entry-chase dependency this paragraph already names,
@@ -1637,11 +1615,8 @@ sentence in the same change (inv. 50) — and cannot forget, because gate sectio
 pins the caption as one exact string and turns red on any rewrite.
 
 Two decile tables are on file: the coin-day one in
-`CryptoReports/TZ-11-exhaustion-threshold-report.md`, the list-median one in the
-record itself. Replayed on journaled days through the production functions:
-**1.69** on 2026-08-21 (6 of 25 coins above 2.0) and **2.43** on 2026-08-22 (20 of
-25) — against 1.39 both are abnormal days, which is what two of the most violent
-sessions of the quarter should read. Days are not a distribution and bound nothing.
+`CryptoReports/TZ-11-exhaustion-threshold-report.md`, the list-median one in the record
+itself.
 
 ### 3.17 «РИСК ВЫНОСА» — the day's own risk
 
@@ -1712,14 +1687,14 @@ cite them, so an invariant is rewritten in place and never renumbered.
 2. New coins enter only through `TOKENS` (bot) + `tokens[]` (frontend); check CoinGecko id, spot pair, futures pair, quota. No spot pair but a perp → `fut:true` is mandatory, and a perp the owner intends to trade as a perp gets it too — the flag is a declaration, not a report on Binance (§3.14). **The universe is frozen between owner decisions, never against them:** it stood at 28 from June 2026 to 03.09.2026 and stands at 30 now, and a coin arrives only the way MORPHO and ARB did — an owner decision that moves the contract's hard floor first, then `TOKENS`, then `tokens[]` (inv. 59). Three further couplings are not optional: the CoinGecko id is unverified until `debug.json` shows `error: null` and `matched_90d > 120` on a runner, the payload's own symbol list must gain the coin or the analytical gate refuses every price (§11), and the per-run CoinGecko call count moves with the list (§5).
 3. `history.json` ≤ 720 points; reads must handle `truncated` via `raw_url`.
 4. `STALE_WARN 75` / `STALE_CRIT 130` min ↔ the hourly Shortcut tempo (no cron, §1); change only as a pair. **Inside the 02:00–09:00 night pause a red threshold does not by itself mean failure:** age is compared against the last SCHEDULED run at 01:50, tolerance one missed hour; two missed hours is a failure.
-5. Spot ticker `?symbols=`: HTTP 400 → the frontend sticks to the full 1.2 MB ticker until reload. Keep delisted pairs out; mark futures-native ones `fut:true`.
+5. The board's ticker is the perpetuals' whole 24-hour list in one request with no symbol parameter (TZ-95): no pair can fail it, a delisted perpetual is absent and its card reads «НЕТ ПАРЫ», and a failed read keeps the last snapshot until the next 30-second tick. The journal's spot-mirror `?symbols=` keeps the old hazard: one delisted pair fails the whole request.
 6. `applySavedOrder`: new coins go to the END of the saved order.
 7. The client-side password is decoration. Secrets live only in GitHub Actions env — **with exactly five exceptions, all on the VPS (contract §7 item 6):** the Telegram bot token and the Binance API key with reading permission only, bound to the VPS's address, since contract v24; the repository's deploy key the VPS's clones push with, which v24 left uncounted; since v25, the analysis run's own Claude login; and, since contract v31, the SoSoValue API key, read only by the ETF lane's unit, which runs no model. Each lives in a root-only file outside the repository, reaches only the unit that uses it as a systemd credential — the deploy key two units since contract v30, the run unit and the paper-test recorder, which runs no model under its own user — and is never printed, logged or committed. **A unit that runs a model session runs as its own unprivileged user, never as root, and holds its own Claude login and the deploy key and nothing else** — `InaccessiblePaths=` is not a boundary against root, and TZ-54 measured the root run unit reading what it hid (§10, row «The assistant's build sequence»). A key with trading rights exists nowhere (§10, row «The engine places no order on the exchange»).
 8. Every bot `requests` call carries `timeout=30`.
 9. **The frontend must survive the absence of any new coeffs field** — both bot↔frontend combinations must work.
 10. Rebranding a coin: change the display name and the Binance pair; **KEEP the CoinGecko id** — ids are permanent, a new id loses 90 days of history.
-11. Three protective card states: «НЕТ ПАРЫ» · «ТОРГИ ОСТАНОВЛЕНЫ» (`count = 0` or empty book → calculations off) · amber «Расхождение источников» (price outside 0.5×min…1.5×max).
-12. `fut:true` tokens: price only from `cachedFutTickers`, excluded from the spot `?symbols=` list; the dead-market detector works on `count` alone.
+11. Three protective card states: «НЕТ ПАРЫ» · «ТОРГИ ОСТАНОВЛЕНЫ» (`count = 0` → calculations off; the empty-book test reads fields the perpetual ticker does not carry) · amber «Расхождение источников» (price outside 0.5×min…1.5×max).
+12. **The board's prices are the perpetual's, for every row and for BTC** (owner's decision of 11.12.2026): one snapshot fills `cachedMarketData` and its symbol index `cachedFutTickers`, so no row mixes two moments or two venues, and the dead-market detector works on `count` alone. `fut:true` selects no price on the board (§3.14).
 13. **Leverage math is validated — change only with a full bench re-run.** Three ceilings (§3.2), 7-day horizon for all three, minimum, round DOWN. Margin risk is the fourth (§3.4).
 14. **Everything the Boss controls must derive from `currentLev`.** A block computing from the RESULT while the pressed button says otherwise produces a screen where liquidation moves and probabilities do not.
 15. Board block order lives ONLY in the concatenation at the end of `boardHtml`; the block code must not be reordered (variables `notional`, `qty`, `mrg`, `qtyTxt` are declared in the size block and used below).
@@ -1737,13 +1712,13 @@ cite them, so an invariant is rewritten in place and never renumbered.
 27. **«ЗАЩИТА ПОЗИЦИИ» and `res7` are pure display.** No output of either enters leverage, score, ranking or the invalidation level. Making a display block influence a decision is a separate change with its own justification.
 28. **A class assembled by concatenation is invisible to text search.** `renderButtons` builds exactly two: `'side-btn' + ' a-' + mode` and `'stress-btn' + ' s-' + mode`. Any future CSS cleanup must resolve such sites by enumerating THEIR OWN loop; merging the two enumerations invents `s-long`/`s-short` and hides real orphans. Automated in `bench/clean_bench.py`.
 29. **A verifying mode must RETURN an exit code.** A function without `return` yields `None`, `sys.exit(main() or 0)` turns it into zero, and a failed comparison looks successful while the screen honestly prints the failure. Printing is not returning.
-30. **One coin — ONE side.** The guarantee comes from the regime layer, not from geometry: stress → neither, trend → only the market's direction, range → only the higher mean-reversion score. A mid-range coin passes R:R ≥ 2 on BOTH sides; removing the regime rule restores the contradiction. **The analytical engine keeps the guarantee and changes its source again** (methodology `2026-10-21-a`): its side is the book's — `vps/book.py` holds at most one position per coin by its own rule — and the market word gates nothing, because no gate on the book carries a measured value (inv. 32; §10 row «The book is cut by a model and cannot be replayed»). The board's mapping above is unchanged.
+30. **One coin — ONE side.** The guarantee comes from the regime layer, not from geometry: stress → neither, trend → only the market's direction, range → only the higher mean-reversion score. A mid-range coin passes R:R ≥ 2 on BOTH sides; removing the regime rule restores the contradiction. **The analytical engine keeps the guarantee and changes its source again** (methodology `2026-10-21-a`): its side is the book's — `vps/book.py` holds at most one position per coin by its own rule — and the market word gates nothing, because no gate on the book carries a measured value (inv. 32; §10 row «The book is cut by a model and cannot be replayed»). The board's mapping above is unchanged. **The list keeps the guarantee too** (TZ-95): a coin is ranked on one side at most and on neither in stress, and a board turned to the other side states the engine's refusal (§3.12).
 31. **A catalyst can ONLY veto.** It can never raise a score and never override a geometry veto. A catalyst placed above geometry is what produced a short on the floor of a range.
 32. **Geometry does not predict and is not required to.** On a random walk `E[R] = 0` under ANY selection — a theorem, confirmed by the `--control` run (−0.001 at 2SE 0.080). Any future claim that «a veto raised accuracy» must first explain where drift or costs came from.
 33. **One channel, one meaning, and no channel argues with the glyph.** NUMBER + WORD speak about PLACE IN THE RANKING and STRENGTH OF ATTENTION; the GLYPH (`stateMark`) speaks about ENTRY STATE: empty = trade, `~ $price` = wait for the pullback, `✕` = no trade. The distinction may never be carried by colour alone and may never erase the number. Both surfaces take glyph and verdict text from the SAME functions (`stateMark`, `verdictNote`) — a board silent about the card's prohibition is the same defect. Colour carries STATE, not score quality: at `action === 'none'` the badge fades to `#888` while the tier colour remains on `trade` and `wait`. Tier vocabulary is «Сильный / Средний / Кандидат / Фон», badge format «Сильный #1 — 91», thresholds `TIER_STRONG/TIER_MID/TIER_MIN` = 70/50/35. The market-cap rank carries no «#»: that symbol belongs to the score ranking alone.
-34. **The number is a PLACE IN THE RANKING and every scored card has one.** Order is strictly by score (`byScore`, a 0.05 tie window resolved by market-cap rank), numbering continuous 1..N over the displayed list. Entry state may neither reorder the list nor take a number away. Only rows without a score and rows collapsed as irrelevant to the side (`row.off`) go unnumbered. `byScore`, `assignRanks`, `tierBadge`, `stateMark`, `verdictNote` are separate functions precisely so a bench can check them.
+34. **The number is a PLACE IN THE RANKING and every scored card has one.** Order is strictly by score (`byScore`, a 0.05 tie window resolved by market-cap rank), numbering continuous 1..N over the displayed list. Entry state may neither reorder the list nor take a number away. Only rows without a score and rows folded off the side (`row.off`, by `offWhyOf`: the regime gave the coin the other side or none, a score under `TIER_MIN`, the wrong range edge) go unnumbered. `byScore`, `assignRanks`, `offWhyOf`, `tierBadge`, `stateMark`, `verdictNote` are separate functions precisely so a bench can check them.
 35. **Only an allowed trade prints an entry price and a target, and every number on the line is computed at ONE price — the one the line names as the entry.** `planLine` is empty at `action === 'none'`: printing «entry / target» where geometry or regime refused invents a recommendation the model does not have. Nothing on the line is recomputed and nothing is mixed: the entry is `vd.wait` on a waiting row and `cur` otherwise, the stop is `vd.decA.inv.price` — the decision taken AT that entry — the ratio is the anchored `geo.rr`, and the target is the same 90-day extremum `tradeGeometry` used (inv. 20, 66). **The earlier form of this invariant named `dec.inv.price` and was DISPROVEN by TZ-33:** that is the decision taken at `cur`, true only on a `СЕЙЧАС` row, and on a `ЖДАТЬ` row it prescribed a line whose stop sat closer to its own published entry than `INV_FLOOR_SD` permits (§3.12). An invariant naming a source field rather than a source PRICE cannot distinguish the two. The line exists only for tiers Сильный and Средний.
-36. **A score below `TIER_MIN` leaves the main board but never disappears silently.** Such coins go into the same expandable strip as coins at the irrelevant edge of the range, with separate reason counters. Check order is fixed: weak score first, then position — otherwise one coin lands in both groups and the counters stop matching the strip length. Degraded rows (no pair / dead market / no metrics) are NEVER hidden: they are operational warnings, not candidates.
+36. **A score below `TIER_MIN` leaves the main board but never disappears silently.** Such coins go into the same expandable strip as coins at the irrelevant edge of the range, with separate reason counters. Check order is fixed in `offWhyOf`: the regime's side first (inv. 30), then weak score, then position — otherwise one coin lands in two groups and the counters stop matching the strip length. Degraded rows (no pair / dead market / no metrics) are NEVER hidden: they are operational warnings, not candidates.
 37. **Silence must be explained, and the explanation must be machine-readable.** A run that recorded nothing must return a NON-ZERO code; every run must leave one grep-able line with `generated_at`; the night pause must differ from a failure by rule (`freshnessState`), not by eye. A gap in the sample with no recorded reason is indistinguishable from «no events», and a sample with unexplained gaps supports no statistical statement. Hence the journal writes a missing date as a gap LINE, not as an absent line. **A bench not wired into `bench.yml` never executes and is not a control.**
 38. **The journal is an instrument, and a record in it is immutable.** (1) The verdict is produced by EXECUTING the production script — functions are cut out of `index.html` and called by name (inv. 21). **A second implementation of any rule, threshold or formula is banned in any language and any file.** (2) A file once written is never reopened — not to append an outcome, not to fix a typo; the outcome lives in a separate file joined by key, and a re-run that finds an existing file writes `dup` and exits zero. Immutability is physical, not promised, because a record that can be rewritten stops being evidence exactly when the result is unwelcome. (3) Next to the verdict lies what can explain it: the acting catalyst set and its hash, the script fingerprint and the commit.
 39. **Only a CONFIRMED catalyst may veto.** The registry is a freely editable file and a veto changes the verdict, so the right to close a side is granted by exactly `conf === 'confirmed'` — exact, case-sensitive; a missing field, `'CONFIRMED'` or any typo is NOT a confirmation, and every refusal errs safe. Confirmation requires a **primary source** (protocol, exchange, foundation) matched by host on a dot boundary against the PRIMARY allow-list; aggregators repeating each other are not a quorum, and the allow-list changes only through a TZ. An unconfirmed entry may annotate, and only its OWN side. Inv. 31 is neither weakened nor strengthened by this.
@@ -2225,8 +2200,7 @@ cite them, so an invariant is rewritten in place and never renumbered.
 
 - **CoinGecko: the bot runs WITHOUT a key.** `main.yml` passes only `GIST_TOKEN`, so `api_key = None` → public access, no monthly quota, IP-rate-limited on the runner, handled by `REQUEST_GAP_SEC = 1.0` and three retries.
 - **The free Demo key must NOT be attached at the current schedule.** Demo gives 100 calls/min but caps at 10 000/month; consumption is 17 runs/day × 32 calls ≈ 16 300/month plus `push`-triggered runs, and it rose by ~1 000/month when the universe reached 30. A Demo key would create a cut-off around the 18th–19th that does not exist today. Attach only together with a cut to ≤ 9 runs/day. **The keyless quota is the real ceiling on universe width:** each added coin costs 17 calls a day, so the list has room and the limit is worth naming before it binds rather than after.
-- Binance spot ticker with `symbols`: weight 40, ~12 KB (full ticker: weight 80, ~1.2 MB).
-- Binance `fapi/ticker/24hr?symbol=`: weight 1 × number of `fut:true` tokens, every 30 s.
+- Binance `fapi/v1/ticker/24hr`, the whole list: weight 40 every 30 s — 80 of the 2 400 an address may spend a minute — 307 KB of JSON for 826 rows on 10.12.2026.
 - Gist API: files > 1 MB are truncated (handled through `raw_url`).
 - Detection ceiling of the bench: |IC| ≈ 0.06–0.07 single test, ≈ 0.09 for a search (§3.10b).
 - The day-range measure sees one day at a time and has no memory: it says how far
@@ -2240,14 +2214,14 @@ cite them, so an invariant is rewritten in place and never renumbered.
 1. `python3 -m py_compile main.py`; `node --check` on the extracted `<script>`.
 2. `debug.json`: every coin has `matched_90d > 120`, `returns_14d ≳ 300`, `error = null`.
 3. Frontend: no NO DATA / NO BETA cards; Conf, ρ, МДЛ and both R² coloured; slider edges → `pred > 0`.
-4. `fut:true` cards: price arrives, and the spot list does not contain them (ticker ~12 KB, not 1.2 MB).
+4. Every card and BTC price from the perpetuals' ticker, one request; a symbol absent from it reads «НЕТ ПАРЫ».
 5. Board: block order per §3.7; exactly one button lit per group; `notional` unchanged when switching МОНЕТЫ/USDT; a leverage change in coin mode moves margin, not quantity; funding shows both sum and % of margin; «ЦЕНА ВРЕМЕНИ» computes from the pressed button, not from the RESULT (inv. 14). Reference case (UNI, E = $10.00, 4X): 1000 USDT → notional $4000, 400 UNI; switch to coins → 400 UNI, margin $1000, same notional; `qty = 1000` → notional $10 000, margin $2500; at 2X margin $5000, notional unchanged. Funding +0.0100 %/8h at notional $11 110 → $23.33 per 7 days.
 6. Board in SHORT mode: «ШОРТ СОЗРЕЕТ, КОГДА» shows `N / M` and both thresholds; absent entirely in LONG; on a `coeffs.json` without `eff14`/`r7`/`r30` the block disappears and the rest of the card lives.
 7. Two-way compatibility (inv. 9).
 8. `coeffs.json`: `btc` carries non-null `r7/r14/r30`; the frontend works on an OLD `coeffs.json` without them.
 9. Frames: all board blocks and the hero show the metal ring; the two alarms keep red/amber borders WITHOUT metal; corner radii intact.
 10. `res7` (§3.9): the `Своё 7д` line with its sigma on the card, visible in ОБЗОР; the board block inside «ПОЧЕМУ ЭТА МОНЕТА»; `market + own` reconciles with `r7` to the displayed digit; on a coin without 90d betas the block disappears and the card lives; at `sc = null` the section stays and says the score was not computed.
-11. Direction engine: no coin carries both ЛОНГ and ШОРТ; a card with `action = 'none'` prints no entry or target; the glyph and the tier badge agree (inv. 33–35).
+11. Direction engine: no coin carries both ЛОНГ and ШОРТ or is ranked on both lists, and a board turned to the other side states the refusal; a card with `action = 'none'` prints no entry or target; the glyph and the tier badge agree (inv. 33–35).
 12. Catalyst layer: with the file served, the banner is absent and a `confirmed` entry vetoes the opposite side; with the file removed, the banner appears with a reason and the board keeps working (inv. 40).
 13. Hard margin ceiling (§3.4): at `capped = true` the fourth row stays informational without the «← ограничитель» marker and the caption reads «Три независимых потолка…»; at `capped = false` it joins the list, can bind the RESULT, and the caption reads «Четыре…». Under no data does it produce «БЕЗ БЕЗОПАСНОГО ПЛЕЧА» (inv. 26).
 14. Position protection (§3.11): the block is twelfth; break-even is further from entry when funding is «я плачу» and nearer when «мне платят»; with price at entry the status line says so; on a coin without `volatility` only the probabilities disappear.
@@ -2469,6 +2443,8 @@ until someone re-runs the command.
 | The Architect's documents were never cut | **measured 27.11.2026: this map 347 KB, 374 KB on 12.11.2026 (inv. 73); the CANON 42 345 bytes, its first reading** | step (2)'s close — the first three presses under `2026-11-30-a` inside fifteen turns — then one Architect delivery cutting history out of both, each through `kit grow`. Neither the trader nor the Executor reads either whole: the cut buys Architect sessions, not presses |
 | Two `press.py` defects reach the trader | **open — measured 10.12.2026** | the next TZ opening `vps/press.py`: the BTC map's `next resistance` is the nearest above the price even inside the zone whose top is the bear cancel — 48 147 under a cancel of 48 750 on 10.12, the trader printing R2's edge by judgement — and `press.py` with no mode presses a new record, which the BOOK hunter did on 03.12 and the trader on 10.12 |
 | Order-book depth reaches no answer | **not built, gated** | a reading on the archive that the depth at entry moves an entry or a stop of the book held, then a TZ. The owner asked for it beside funding and unlocks; no lane reads it and no edge is measured (row «The owner's alert channel carries promotions and misses contract notices»), so a depth line today is surface |
+| The board's 90-day levels are hourly closes, not the perpetual's traded extremes | **open — measured 10.12.2026 from the Architect's session** | a report-only TZ on the archive — the board's stops and targets anchored at the perpetual's traded extremes against the bot's levels, stop-outs and R over the journaled days — then an Architect decision. `min_price`, `max_price`, `min30` and `max30` are the extremes of CoinGecko's hourly snapshots: BTC's 41 334 is its lowest hourly close (41 328 on spot), not its low. Against `data.binance.vision`'s perpetual hours of the same 90 days the traded low sat a median 2.9 % below the bot's — XRP 9.2 %, GRAM 8.4 %, HBAR 6.9 %, the 04.12 cascade — and the high 1.4 % above; spot's wick lies within 1 % of the perpetual's, so the gap is the snapshot, not the venue. These levels anchor every stop (`invalidationInfo`) and target (`tradeGeometry`) the board prints, and a long's structural stop can sit above a wick already traded. **The source is the first decision:** a runner reads the perpetual only from the archive, a day behind (inv. 24, 64); the VPS reads it live |
+| One coin ranked on both lists; the board read spot | **open — TZ-95 issued 11.12.2026** | TZ-95's merge; then the map's next revision moves the gate's count off the runner's log — `render_bench.py` 16 171 → 19 651, `direction_bench.py --display` 15 629 → 19 605, the total 1 336 181 → 1 343 637 as the Architect ran it — and this row leaves for the table below |
 
 **Closed — one line each** (since `2026-11-26-a`): a settled row leaves the table above as one row here, the rule it
 leaves; its full text stays in git at the revision before it closed — the first fourteen at `2026-11-25-c`, commit
@@ -2506,7 +2482,9 @@ leaves; its full text stays in git at the revision before it closed — the firs
 | The score record may be unreadable by the run unit | measured 10.12.2026 | the press's `score` lane read it (`ok`), and since TZ-94 no answer prints it |
 
 **Standing decisions.** The universe is closed at 30 and opens only on an owner
-decision — it was 28 from June 2026 to 03.09.2026 (inv. 2, 59) · weights are never tuned ·
+decision — it was 28 from June 2026 to 03.09.2026 (inv. 2, 59) · the board reads the
+Binance USD-M perpetual for every price and ranks one coin on one side at most — the
+owner's decisions of 11.12.2026 (§3.14, inv. 30) · weights are never tuned ·
 the
 directional layer is closed at the current evidence level: the machine owns risk,
 sizing, honesty and geometry, the human owns direction via catalysts and REVIEW · the
