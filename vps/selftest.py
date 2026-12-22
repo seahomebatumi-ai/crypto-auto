@@ -525,7 +525,7 @@ with open(os.environ["SELFTEST_O_CLAUDE_SAW"], "w") as fh:
     fh.write(os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", "<absent>"))
 with open(os.environ["SELFTEST_O_CLAUDE_SAW"] + "-pins", "w") as fh:
     json.dump({k: os.environ.get(k) for k in ("ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL",
-                                          "ANTHROPIC_DEFAULT_HAIKU_MODEL")}, fh)
+                                          "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_EFFORT")}, fh)
 json.dump({"type": "result", "subtype": "stub_subtype", "is_error": False, "result": os.environ["SELFTEST_O_RESULT"],
            "num_turns": 3, "duration_ms": 1234, "api_error_status": 418, "terminal_reason": "stub_terminal",
            "stop_reason": "stub_stop", "modelUsage": json.loads(os.environ.get("SELFTEST_O_MODELS", "{}")),
@@ -579,8 +579,8 @@ def stub_cli(paths):
 
 def section_o(s):
     cmd = run.CLAUDE
-    s.check("run.CLAUDE carries --model immediately followed by claude-opus-5-5",
-            any(cmd[i] == "--model" and cmd[i + 1] == "claude-opus-5-5" for i in range(len(cmd) - 1)))
+    s.check("run.CLAUDE carries --model immediately followed by claude-opus-5-6",
+            any(cmd[i] == "--model" and cmd[i + 1] == "claude-opus-5-6" for i in range(len(cmd) - 1)))
     s.check("run.CLAUDE carries --effort immediately followed by high",
             any(cmd[i] == "--effort" and cmd[i + 1] == "high" for i in range(len(cmd) - 1)))
     # TZ-83: the appended sentence names the contract's Part A by its one command, and never the whole file.
@@ -592,15 +592,15 @@ def section_o(s):
             len([l for l in contract.split("\n") if l.startswith("# PART B")]) == 1)
     s.check("no element of run.CLAUDE equals opus", "opus" not in cmd)
     # TZ-66: each alias a subagent call can name is pinned to one full id.
-    s.check("run.PINS resolves sonnet to claude-sonnet-5-5",
-            run.PINS.get("ANTHROPIC_DEFAULT_SONNET_MODEL") == "claude-sonnet-5-5")
+    s.check("run.PINS resolves sonnet to claude-sonnet-5-6",
+            run.PINS.get("ANTHROPIC_DEFAULT_SONNET_MODEL") == "claude-sonnet-5-6")
     s.check("run.PINS resolves opus to run.MODEL", run.PINS.get("ANTHROPIC_DEFAULT_OPUS_MODEL") == run.MODEL)
-    s.check("run.PINS resolves haiku to claude-sonnet-5-5, the page reader's id since TZ-83",
-            run.PINS.get("ANTHROPIC_DEFAULT_HAIKU_MODEL") == "claude-sonnet-5-5")
+    s.check("run.PINS resolves haiku to claude-sonnet-5-6, the page reader's id since TZ-83",
+            run.PINS.get("ANTHROPIC_DEFAULT_HAIKU_MODEL") == "claude-sonnet-5-6")
     tmp = tempfile.mkdtemp(prefix="vps-selftest-o.")
     env_keys = ("PATH", "CREDENTIALS_DIRECTORY", "RUNTIME_DIRECTORY", run.LOGIN_ENV,
                 "SELFTEST_O_CLAUDE_SAW", "SELFTEST_O_WRITER_SAW", "SELFTEST_O_RESULT",
-                "SELFTEST_O_MODELS") + tuple(run.PINS)
+                "SELFTEST_O_MODELS") + tuple(run.PINS) + tuple(run.SUBAGENT_EFFORT)
     saved_env = {k: os.environ.get(k) for k in env_keys}
     patched = [(common, "OUTBOX_DIR"), (common, "REQUESTS_DIR"), (run, "WRITER"), (run, "own_memory_max"),
                (run, "own_swap_max"), (run, "mem_available"), (run, "swap_free"), (run, "ADMISSION_POLL_S"),
@@ -625,11 +625,12 @@ def section_o(s):
                            "ANTHROPIC_DEFAULT_OPUS_MODEL": "selftest-decoy-opus",
                            "ANTHROPIC_DEFAULT_SONNET_MODEL": "selftest-decoy-sonnet",
                            "ANTHROPIC_DEFAULT_HAIKU_MODEL": "selftest-decoy-haiku",
+                           "CLAUDE_CODE_SUBAGENT_EFFORT": "selftest-decoy-effort",
                            "SELFTEST_O_MODELS": json.dumps({
-                               "claude-opus-5-5": {"inputTokens": 1, "outputTokens": 2, "thinkingTokens": 3,
+                               "claude-opus-5-6": {"inputTokens": 1, "outputTokens": 2, "thinkingTokens": 3,
                                                    "cacheReadInputTokens": 4, "cacheCreationInputTokens": 5,
                                                    "webSearchRequests": 6, "costUSD": 0.25},
-                               "claude-sonnet-5-5": {}, "claude-haiku-selftest": {}})})
+                               "claude-sonnet-5-6": {}, "claude-haiku-selftest": {}})})
         common.OUTBOX_DIR, common.REQUESTS_DIR = paths["outbox"], paths["requests"]
         run.WRITER = os.path.join(paths["bin"], "writer-stub.py")
         run.CLAUDE = stub_cli(paths)
@@ -649,7 +650,11 @@ def section_o(s):
         s.check("run.py put no login into its own environment", os.environ.get(run.LOGIN_ENV) == decoy)
         with open(claude_saw + "-pins") as fh:
             pins_seen = json.load(fh)
-        s.check("the stub claude sees every pin of run.PINS, not the unit's own values", pins_seen == run.PINS)
+        # TZ-96: and the subagents' effort, held at the session's own level.
+        s.check("run.SUBAGENT_EFFORT names one variable, at run.EFFORT",
+                run.SUBAGENT_EFFORT == {"CLAUDE_CODE_SUBAGENT_EFFORT": run.EFFORT})
+        s.check("the stub claude sees every pin of run.PINS and the subagents' effort, not the unit's own values",
+                pins_seen == dict(run.PINS, **run.SUBAGENT_EFFORT))
         s.check("run.py put no pin into its own environment",
                 os.environ.get("ANTHROPIC_DEFAULT_SONNET_MODEL") == "selftest-decoy-sonnet")
         for field, value in (("subtype", "stub_subtype"), ("api_error_status", "418"),
@@ -659,7 +664,7 @@ def section_o(s):
         second = [l for l in summary.splitlines() if l.startswith("crypto-run: models=")]
         s.check("the second summary line names every id used, then the one outside run.PINS",
                 len(second) == 1 and second[0].startswith(
-                    "crypto-run: models=claude-haiku-selftest,claude-opus-5-5,claude-sonnet-5-5 "
+                    "crypto-run: models=claude-haiku-selftest,claude-opus-5-6,claude-sonnet-5-6 "
                     "unpinned=claude-haiku-selftest denied_tools="))
         # TZ-56 §12.4: the third summary line carries the stub's usage and cost.
         third = [l for l in summary.splitlines() if l.startswith("crypto-run: memory_max=")]
@@ -670,13 +675,13 @@ def section_o(s):
         # TZ-83: one usage line per model id, its fields in the fixed order, `-` for a field the entry lacks.
         fourth = [l for l in summary.splitlines() if l.startswith("crypto-run: usage model=")]
         s.check("one usage line per model id, in id order",
-                [l.split()[2] for l in fourth] == ["model=claude-haiku-selftest", "model=claude-opus-5-5",
-                                                   "model=claude-sonnet-5-5"])
+                [l.split()[2] for l in fourth] == ["model=claude-haiku-selftest", "model=claude-opus-5-6",
+                                                   "model=claude-sonnet-5-6"])
         s.check("the opus line carries every field of its entry",
-                "crypto-run: usage model=claude-opus-5-5 input=1 output=2 thinking=3 cache_read=4 cache_creation=5 "
+                "crypto-run: usage model=claude-opus-5-6 input=1 output=2 thinking=3 cache_read=4 cache_creation=5 "
                 "web_searches=6 cost_usd=0.25" in fourth)
         s.check("an entry with no field prints `-` for each",
-                "crypto-run: usage model=claude-sonnet-5-5 input=- output=- thinking=- cache_read=- cache_creation=- "
+                "crypto-run: usage model=claude-sonnet-5-6 input=- output=- thinking=- cache_read=- cache_creation=- "
                 "web_searches=- cost_usd=-" in fourth)
         s.check("the summary never carries the login", planted not in summary and decoy not in summary)
         s.check("the request was consumed first", "requests=1 " in summary and os.listdir(paths["requests"]) == [])
@@ -5491,7 +5496,7 @@ def section_ag(s):
                            "SELFTEST_O_CLAUDE_SAW": os.path.join(tmp, "claude-saw"),
                            "SELFTEST_O_WRITER_SAW": os.path.join(tmp, "writer-saw"), "SELFTEST_AG_SAW": saw,
                            "SELFTEST_O_RESULT": run.ANSWER_HEAD + " SELFTEST-AG",
-                           "SELFTEST_O_MODELS": json.dumps({"claude-opus-5-5": {"inputTokens": 7, "outputTokens": 8,
+                           "SELFTEST_O_MODELS": json.dumps({"claude-opus-5-6": {"inputTokens": 7, "outputTokens": 8,
                                                                                 "costUSD": 0.5}})})
         common.OUTBOX_DIR, common.REQUESTS_DIR, common.STATE_DIR = paths["outbox"], paths["requests"], state
         run.WRITER = os.path.join(paths["bin"], "writer-stub.py")
@@ -5521,7 +5526,7 @@ def section_ag(s):
             usage = json.load(fh)
         s.check("the usage names the session's turns, tokens and cost and never the answer",
                 usage["num_turns"] == 3 and usage["output_tokens"] == 22 and usage["cost_usd"] == 0.5
-                and usage["models"]["claude-opus-5-5"]["output"] == 8 and "SELFTEST-AG" not in json.dumps(usage))
+                and usage["models"]["claude-opus-5-6"]["output"] == 8 and "SELFTEST-AG" not in json.dumps(usage))
         s.check("the press's commit precedes the session's usage",
                 subprocess.run(["git", "-C", clone, "log", "-2", "--format=%s"], capture_output=True,
                                text=True).stdout.split("\n")[:2] == ["analyst: usage 2099-01-01", "analyst: press 2099-01-01"])
