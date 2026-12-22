@@ -21,6 +21,14 @@ Checks per scenario
   8  one book rendered LONG and SHORT ranks no coin on both (TZ-95)
   9  a ranked coin's board flipped to the other side states the refusal
  10  the ticker is the perpetuals' 24-hour list; no spot API host remains
+ 11  the 90- and 30-day levels on every row are the perpetual's own (TZ-97)
+ 12  a pair whose levels were not read keeps the bot's, and the list names it
+ 13  the source-mismatch test still reads the bot's levels, not the perpetual's
+ 14  funding prints its true interval, and a 4-hour coin's week costs twice as
+     much as an 8-hour coin's at the same rate
+ 15  prices that stopped updating say so: header, list and open board
+ 16  the plan line keeps clear of the card's right column
+Checks 11-15 run production's own fetchers on a stub network (inv. 48).
 
 Scenarios: LONG and SHORT x {normal book, degraded rows present,
 off-side rows expanded}, plus an empty-bot-data run.
@@ -88,11 +96,145 @@ global.alert = function(){};
 
 __SCRIPT__
 
+// ── TZ-97: production's own fetchers on a stub network ─────────────────────
+// A thenable that settles at once: the request, the parse, the store and the
+// render are production's, and only the answer comes from the fixture.
+function settled(ok, v) {
+    var p = {
+        then:function(f){
+            if (!ok) return p;
+            try { var r = f(v); return (r && typeof r.then === 'function') ? r : settled(true, r); }
+            catch (e) { return settled(false, e); }
+        },
+        catch:function(f){
+            if (ok) return p;
+            try { return settled(true, f(v)); } catch (e) { return settled(false, e); }
+        },
+        finally:function(f){ f(); return p; }
+    };
+    return p;
+}
+function probe97(s) {
+    var o = { name:s.name, probe:true, ok:true, err:null };
+    o.missing = ['levelsUrl','levelsOf','levelsFor','withLevels','fetchLevels','levelsBanner',
+                 'fundPer8h','fetchFundingHours','tickStaleMin','tickBanner'].filter(function(n){
+        return eval('typeof ' + n) !== 'function'; });
+    if (o.missing.length) return o;
+    var asked = [], down = {};
+    tokens.forEach(function(t){ if (!s.bars[t.s]) s.bars[t.s] = s.spare; });
+    global.fetch = function(url){
+        asked.push(url);
+        if (down.all) return settled(false, new Error('net'));
+        var body = null, m = /\/fapi\/v1\/klines\?symbol=([A-Z0-9]+)&/.exec(url);
+        if (m) body = down[m[1]] ? null : s.bars[m[1]];
+        else if (url.indexOf('/fapi/v1/fundingInfo') > 0) body = s.hours;
+        else if (url.indexOf('/fapi/v1/ticker/24hr') > 0) body = s.market;
+        return settled(true, { ok:!!body, status:body ? 200 : 500,
+                               json:function(){ return settled(true, body); } });
+    };
+    function snap(){
+        var out = { rows:[], html:CAPTURED['results'] || '', btc:CAPTURED['btc-range'] || '',
+                    stamp:document.getElementById('last-update').innerText,
+                    dot:document.getElementById('status-dot').style.backgroundColor };
+        lastRows.forEach(function(r){
+            if (r.state !== 'ok') return;
+            out.rows.push({ name:r.t.name, s:r.t.s, lo90:r.cd.min_price, hi90:r.cd.max_price,
+                            lo30:r.cd.min30, hi30:r.cd.max30 });
+        });
+        return out;
+    }
+    function board(sym, side){
+        boardSym = sym; boardSide = side; CAPTURED['board'] = '';
+        renderBoard();
+        var h = CAPTURED['board'] || ''; boardSym = null;
+        return h;
+    }
+    try {
+        s.botData.generated_at = new Date().toISOString();
+        o.names = tokens.map(function(t){ return t.name; });
+        botData = s.botData; cachedFunding = s.funding; currentSide = s.side;
+        currentStress = 'normal'; currentLev = 3; showOff = true; boardSym = null; entryState = {};
+        var before = JSON.stringify(botData);
+        // before any level was asked: the bot's, and nothing is claimed
+        refreshMarketData();
+        o.first = snap();
+        o.fund8q = board('ONDO', s.side);
+        // the first pass
+        asked = [];
+        fetchLevels();
+        o.asked = asked.slice(0);
+        o.perp = snap();
+        o.untouched = JSON.stringify(botData) === before;
+        // one pair's set expires and its read fails; no other pair is asked again
+        perpLevels['SUIUSDT'].at = Date.now() - LEVEL_MAX_AGE_MS - 1;
+        down.SUIUSDT = true; asked = [];
+        fetchLevels();
+        o.askedOne = asked.slice(0);
+        o.one = snap();
+        delete down.SUIUSDT;
+        fetchLevels();
+        o.back = snap();
+        // no pair answers
+        var kept = perpLevels; perpLevels = {}; down.all = true;
+        fetchLevels();
+        o.none = snap();
+        perpLevels = kept; delete down.all;
+        // production's reading of short, malformed and over-long answers
+        var good = s.bars.BTCUSDT, bad = good.slice(0);
+        bad[40] = [0, '1', '1', 'x', '1'];
+        o.of = { good:levelsOf(good), short:levelsOf(good.slice(1)), bad:levelsOf(bad), nil:levelsOf(null),
+                 error:levelsOf({ code:-1121, msg:'Invalid symbol.' }),
+                 long:levelsOf([[0, '1', '1e9', '0.001', '1']].concat(good)) };
+        // the bot's file carries a wrong coin's range: the perpetual's levels may not hide it
+        var cd = null;
+        botData.analysis_data.forEach(function(c){ if (c.symbol === 'SUI') cd = c; });
+        var keepMin = cd.min_price, keepMax = cd.max_price, px = 0;
+        lastRows.forEach(function(r){ if (r.t.name === 'SUI') px = r.cur; });
+        cd.min_price = px / 4; cd.max_price = px / 2;
+        update();
+        o.mismatch = snap().html;
+        cd.min_price = keepMin; cd.max_price = keepMax;
+        update();
+        o.matched = snap().html;
+        // the funding interval
+        cachedFundHours = {};
+        update();
+        o.fund8 = board('ONDO', s.side);
+        cachedFundHours = null;
+        fetchFundingHours();
+        o.fund4 = board('ONDO', s.side);
+        o.labels = snap().html;
+        o.fee = 2 * FEE_TAKER;
+        // the age of the prices
+        var T = 1e12;
+        o.stale = [[null, false], [null, true], [T, true], [T - 90000, true], [T - 90001, true],
+                   [T - 90001, false], [T - 360000, true]].map(function(c){
+            return String(tickStaleMin(c[0], c[1], T)); });
+        botOk = true;
+        refreshMarketData();
+        o.live = snap(); o.liveBoard = board('SUI', s.side);
+        tickAt = Date.now() - 360000; down.all = true;
+        refreshMarketData();
+        o.old = snap(); o.oldBoard = board('SUI', s.side);
+        delete down.all;
+        refreshMarketData();
+        o.again = snap();
+        tickAt = null; cachedMarketData = []; down.all = true; CAPTURED['results'] = '';
+        refreshMarketData();
+        o.never = snap();
+    } catch (e) {
+        o.ok = false;
+        o.err = String(e && e.stack || e);
+    }
+    return o;
+}
+
 // ── driver ────────────────────────────────────────────────────────────────
 var SC = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
 var OUT = [];
 for (var i = 0; i < SC.length; i++) {
     var s = SC[i];
+    if (s.probe) { OUT.push(probe97(s)); continue; }
     var rec = { name:s.name, ok:true, err:null, html:'', rows:[],
                 ticker:(typeof marketTickerUrl === 'function') ? marketTickerUrl() : null };
     try {
@@ -452,6 +594,170 @@ def audit(rec):
     return checks, fails
 
 
+# ── TZ-97: the perpetual's levels, the funding interval, the prices' age ────
+FOUR_H = ['ONDO', 'RENDER', 'ENA', 'TAO', 'GRAM', 'HYPE', 'SKY', 'LIT']
+LEVELS_TXT = '\u0423\u0420\u041e\u0412\u041d\u0418 90\u0414'          # УРОВНИ 90Д
+ALL_TXT = '\u0432\u0441\u0435 \u043c\u043e\u043d\u0435\u0442\u044b'   # все монеты
+FROZEN_TXT = '\u041d\u0415 \u041e\u0411\u041d\u041e\u0412\u041b\u042f\u042e\u0422\u0421\u042f'
+NO_PRICE_TXT = '\u0426\u0415\u041d BINANCE FUTURES \u041d\u0415\u0422'
+MISMATCH_TXT = '\u0420\u0430\u0441\u0445\u043e\u0436\u0434\u0435\u043d\u0438\u0435 \u0438\u0441\u0442\u043e\u0447\u043d\u0438\u043a\u043e\u0432'
+
+
+def daily_bars(rnd, price):
+    """90 fapi-shaped daily bars around a price. The 90-day extremes stand
+    before the last 30 bars, so the two windows never share an edge."""
+    bars = []
+    for i in range(90):
+        wide = 0.55 if i < 60 else 0.25
+        lo = price * (1 - rnd.uniform(0.02, wide))
+        hi = price * (1 + rnd.uniform(0.02, wide))
+        bars.append([i * 86400000, str(price), '%.8f' % hi, '%.8f' % lo, str(price)])
+    return bars
+
+
+def probe_case():
+    c = build(97, 'long')
+    rnd = random.Random(9797)
+    c['name'], c['probe'] = 'tz97', True
+    # fapi's list is one array: the book's futures-only row stands in it too.
+    c['market'] = c['market'] + list(c['fut'].values())
+    c['bars'] = {}
+    for t in c['market']:
+        c['bars'][t['symbol']] = daily_bars(rnd, float(t['lastPrice']))
+    c['spare'] = daily_bars(rnd, 1.0)
+    # A day low under every bar: the ticker's own range is newer than the set.
+    for t in c['market']:
+        if t['symbol'] == 'ETHUSDT':
+            t['lowPrice'] = '%.8f' % (min(float(b[3]) for b in c['bars']['ETHUSDT']) * 0.99)
+    c['hours'] = [{'symbol': s + 'USDT', 'fundingIntervalHours': 4} for s in FOUR_H]
+    c['hours'].append({'symbol': 'ZZZUSDT', 'fundingIntervalHours': 1})
+    c['funding'] = dict((s + 'USDT', 0.0005) for s in SYMS)
+    return c
+
+
+def audit97(rec, case):
+    """Checks 11-15. The reference is the fixture: a level is the least low or
+    the greatest high of the bars the stub served, joined with the ticker's
+    day; twice the payments cost twice the money."""
+    fails, n = [], [0]
+
+    def ck(ok, what):
+        n[0] += 1
+        if not ok:
+            fails.append('tz97: ' + what)
+
+    ck(not rec['missing'], 'the page has no %s' % ', '.join(rec['missing']))
+    if rec['missing']:
+        return n[0], fails
+    ck(rec['ok'], 'the probe threw\n%s' % rec['err'])
+    if not rec['ok']:
+        return n[0], fails
+
+    bot = dict((r['symbol'], r) for r in case['botData']['analysis_data'])
+    tick = dict((t['symbol'], t) for t in case['market'])
+    book = [s for s in SYMS if s in rec['names']]
+    ck(len(book) > 20, 'only %d of the coins stand in the book' % len(book))
+
+    def own(r):
+        b, t = case['bars'][r['s']], tick[r['s']]
+        lo = [float(x[3]) for x in b]
+        hi = [float(x[2]) for x in b]
+        d = float(t['lowPrice']), float(t['highPrice'])
+        return (min(lo + [d[0]]), max(hi + [d[1]]),
+                min(lo[60:] + [d[0]]), max(hi[60:] + [d[1]]))
+
+    def bots(r):
+        b = bot[r['name']]
+        return b['min_price'], b['max_price'], b['min30'], b['max30']
+
+    def rows(snap, want, but=()):
+        ck(sorted(r['name'] for r in snap['rows']) == sorted(book), 'the rows are %r' % snap['rows'])
+        for r in snap['rows']:
+            exp = bots(r) if r['name'] in but else want(r)
+            got = (r['lo90'], r['hi90'], r['lo30'], r['hi30'])
+            for g, e, k in zip(got, exp, ('min90', 'max90', 'min30', 'max30')):
+                ck(g is not None and abs(g - e) <= 1e-9 * abs(e),
+                   '%s %s is %r, the fixture says %r' % (r['name'], k, g, e))
+
+    def levels_line(snap):
+        m = re.search(r'<div class="ops-line"[^>]*>(%s[^<]*)</div>' % LEVELS_TXT, snap['html'])
+        return m.group(1) if m else ''
+
+    # 11. the perpetual's levels on every row, and on BTC's own line
+    rows(rec['first'], bots)
+    ck(not levels_line(rec['first']), 'the list names pairs before the first pass has ended')
+    asked = rec['asked']
+    ck(len(asked) == len(set(asked)) == len(rec['names']) + 1, 'the first pass asked %r' % asked)
+    ck(all(re.match(r'^https://fapi\.binance\.com/fapi/v1/klines\?symbol=[A-Z0-9]+USDT'
+                    r'&interval=1d&limit=90$', u) for u in asked), 'a level request left fapi: %r' % asked[:2])
+    rows(rec['perp'], own)
+    ck(rec['untouched'], "the bot's object was written")
+    ck(not levels_line(rec['perp']), 'the list names a pair whose levels were read')
+    lo, hi = own({'s': 'BTCUSDT'})[:2]
+    for v in (lo, hi):
+        ck('$%s<' % format(js_round(v), ',') in rec['perp']['btc'],
+           "BTC's line lost %d: %r" % (js_round(v), rec['perp']['btc']))
+    of, (l9, h9, l3, h3) = rec['of'], [f(float(b[k]) for b in w) for f, k, w in (
+        (min, 3, case['bars']['BTCUSDT']), (max, 2, case['bars']['BTCUSDT']),
+        (min, 3, case['bars']['BTCUSDT'][60:]), (max, 2, case['bars']['BTCUSDT'][60:]))]
+    want = {'min90': l9, 'max90': h9, 'min30': l3, 'max30': h3}
+    ck(of['good'] == want, 'levelsOf returned %r for %r' % (of['good'], want))
+    ck(of['long'] == want, 'levelsOf read a bar older than 90 days')
+    for k in ('short', 'bad', 'nil', 'error'):
+        ck(of[k] is None, 'levelsOf accepted a %s answer: %r' % (k, of[k]))
+
+    # 12. an unread pair keeps the bot's levels and is named, alone
+    ck(len(rec['askedOne']) == 1 and 'symbol=SUIUSDT&' in rec['askedOne'][0],
+       'a fresh set was asked again: %r' % rec['askedOne'])
+    rows(rec['one'], own, but=('SUI',))
+    ck(levels_line(rec['one']).split(': ')[-1] == 'SUI', 'the list says %r' % levels_line(rec['one']))
+    rows(rec['back'], own)
+    ck(not levels_line(rec['back']), 'the line outlived its cause')
+    rows(rec['none'], bots)
+    ck(levels_line(rec['none']).split(': ')[-1] == ALL_TXT, 'the list says %r' % levels_line(rec['none']))
+
+    # 13. the mismatch test reads the bot's levels (inv. 11)
+    ck(rec['mismatch'].count(MISMATCH_TXT) == 1, 'a wrong coin in the bot\'s file is not flagged')
+    ck(MISMATCH_TXT not in rec['matched'], 'a right coin is flagged')
+
+    # 14. funding: the interval on the card and the board, and its money
+    lab = dict(re.findall(r'token-name tap"[^>]*>([A-Z0-9]+)<(?:(?!token-name).)*?Fund: [+-][\d.]+%/([^<]+)<',
+                          rec['labels'], re.S))
+    ck(sorted(lab) == sorted(book), 'funding labels stand on %r' % sorted(lab))
+    for s in book:
+        ck(lab.get(s) == ('4h' if s in FOUR_H else '8h'), '%s funding reads /%s' % (s, lab.get(s)))
+
+    def money(html):
+        a = re.search(r'Funding \+0\.0500%/([^<]+)</span>.*?\$([\d\u00a0]+\.\d\d) / 7', html, re.S)
+        b = re.search(r'\u0438\u0437\u0434\u0435\u0440\u0436\u043a\u0438 ([\d.]+)% ', html)
+        return (a.group(1), float(a.group(2).replace('\u00a0', '')), float(b.group(1)) / 100) if a and b else None
+    q, m8, m4 = money(rec['fund8q']), money(rec['fund8']), money(rec['fund4'])
+    ck(q and m8 and m4, 'a board prints no funding: %r %r %r' % (q, m8, m4))
+    if q and m8 and m4:
+        ck((q[0], m8[0], m4[0]) == ('8?\u0447', '8\u0447', '4\u0447'), 'the board reads %r' % ((q[0], m8[0], m4[0]),))
+        ck(m8[1] > 0 and abs(m4[1] - 2 * m8[1]) <= 0.011, 'a week costs %r at 4 h, %r at 8 h' % (m4[1], m8[1]))
+        ck(q[1] == m8[1], 'an unread interval is not priced at 8 h')
+        ck(abs((m4[2] - rec['fee']) - 2 * (m8[2] - rec['fee'])) <= 0.00016,
+           'break-even costs %r at 4 h, %r at 8 h' % (m4[2], m8[2]))
+
+    # 15. the age of the prices, on its three surfaces
+    ck(rec['stale'] == ['null', 'Infinity', 'null', 'null', '2', '2', '6'], 'tickStaleMin reads %r' % rec['stale'])
+    for k, board in (('live', 'liveBoard'), ('again', None)):
+        ck(FROZEN_TXT not in rec[k]['html'] and 'var(--green)' == rec[k]['dot'], '%s prices read as frozen' % k)
+        ck('Binance' not in rec[k]['stamp'] and '! ' != rec[k]['stamp'][:2], '%s stamp: %r' % (k, rec[k]['stamp']))
+        ck(board is None or FROZEN_TXT not in rec[board], 'the board calls live prices frozen')
+    old = rec['old']
+    ck(re.search(FROZEN_TXT + ' 6 ', old['html']), 'the list is silent about 6-minute-old prices')
+    ck(re.search(FROZEN_TXT + ' 6 ', rec['oldBoard']), 'the board is silent about 6-minute-old prices')
+    ck(re.search(r'^! \S+ 6 ', old['stamp']) and old['dot'] == 'var(--red)',
+       'the header is silent: %r %r' % (old['stamp'], old['dot']))
+    rows(old, own)
+    nev = rec['never']
+    ck(NO_PRICE_TXT in nev['html'] and 'Binance' in nev['stamp'] and nev['dot'] == 'var(--red)',
+       'a page that never had a price says %r' % nev['stamp'])
+    return n[0], fails
+
+
 def main():
     cases = []
     for seed in range(11, 31):
@@ -463,7 +769,9 @@ def main():
     cases.append(build(999, 'short', empty_bot=True))
     cases.append(build(998, 'none'))
 
-    recs = run(cases)
+    case97 = probe_case()
+    recs = run(cases + [case97])
+    rec97 = recs.pop()
     total, fails = 0, []
     for rec in recs:
         c, f = audit(rec)
@@ -506,6 +814,26 @@ def main():
     total += 1
     if '//api.binance.com' in script_of(HTML):
         fails.append('the page still names the spot API host')
+
+    # 11-15. TZ-97, on one book and production's own fetchers.
+    c, f = audit97(rec97, case97)
+    total += c
+    fails += f
+
+    # 16. The plan line keeps clear of the card's right column: it reserves at
+    # least what .reason-line, the line under it, reserves in the page's CSS.
+    src = io.open(HTML, encoding='utf-8').read()
+    need = re.search(r'\.reason-line \{[^}]*padding-right: (\d+)px', src)
+    plans = 0
+    for rec in recs:
+        for st in re.findall(r'<div style="([^"]*line-height:1\.5;[^"]*)">(?=(?:(?!</div>).)*R:R 1:)', rec['html'], re.S):
+            plans += 1
+            total += 1
+            got = re.search(r'padding-right:(\d+)px', st)
+            if not need or not got or int(got.group(1)) < int(need.group(1)):
+                fails.append('%s: a plan line runs under the right column (%r)' % (rec['name'], st))
+    if plans == 0:
+        fails.append('no plan line was compared')
     print('render_bench: %d scenarios, %d checks, %d failures'
           % (len(recs), total, len(fails)))
     print('render_bench: one coin, one list -- %d book pairs compared' % paired)
