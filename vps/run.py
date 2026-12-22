@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""The run unit's program (TZ-54 B3, TZ-55 B2, TZ-56 B2, TZ-59 B1, TZ-60 B3, TZ-83, TZ-84, TZ-87): the writer, the
-press, then one headless role-2 session, admitted only when the host's available memory less
+"""The run unit's program (TZ-54 B3, TZ-55 B2, TZ-56 B2, TZ-59 B1, TZ-60 B3, TZ-83, TZ-84, TZ-87, TZ-98): the writer,
+the press, then one headless role-2 session, admitted when the host's available memory less
 RESERVE_BYTES covers this unit's ceiling and its free swap covers this unit's swap
-ceiling; the answer goes to the outbox. The run has its own user and its own clone.
+ceiling, or when the free swap covers both (TZ-98); the answer goes to the outbox. The run has its own user and its
+own clone.
 
     run.py [--tree <dir>]          default /var/lib/cryptorun/crypto-auto
-    run.py --limits                the unit's ExecStartPre=, as root: this start's
+    run.py --limits                the unit's ExecStartPre=, as root: the finished sessions of this project ended
+                                   (vps/cleanup.py, TZ-98), then this start's
                                    MemoryMax= and MemorySwapMax= (TZ-56 12.2); exits 0
 
 The run's own Claude login is read from $CREDENTIALS_DIRECTORY and placed in the
@@ -31,10 +33,13 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import cleanup  # noqa: E402
 import common  # noqa: E402
 
 ADMISSION_POLL_S = 30
-ADMISSION_MAX_S = 1800
+# TZ-98: only a host whose swap is spent refuses now, and waiting does not empty it: the owner is told in five
+# minutes, not in thirty.
+ADMISSION_MAX_S = 300
 EXIT_NOT_ADMITTED = 75
 WRITER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "writer.py")
 # TZ-87: the press, under its own ceiling inside this unit's; a press that fails or overruns starts the session anyway.
@@ -159,16 +164,19 @@ def swap_free():
 def admissible(available, free_swap, ceiling, swap_ceiling):
     """TZ-56 B2.2 (12.2): MemAvailable less RESERVE_BYTES covers memory.max and,
     where memory.swap.max is a number above 0, SwapFree covers that number. A
-    limit that is `max` or unreadable sets no condition."""
-    if isinstance(ceiling, int) and available - common.RESERVE_BYTES < ceiling:
-        return False
+    limit that is `max` or unreadable sets no condition.
+    TZ-98: MemAvailable leaves out what an idle process holds and the kernel moves to swap for a run that needs the
+    room, so it falls short only where SwapFree cannot take the whole budget, both numbers, either. Measured: TZ-54's
+    D2 started at 65 216 512 bytes available, ungated, and completed in 605 s."""
     if isinstance(swap_ceiling, int) and swap_ceiling > 0 and free_swap < swap_ceiling:
         return False
+    if isinstance(ceiling, int) and available - common.RESERVE_BYTES < ceiling:
+        return isinstance(swap_ceiling, int) and free_swap >= ceiling + swap_ceiling
     return True
 
 
 def admit(seen=None):
-    """Step 2: wait until admissible(), polling every 30 s for at most 1 800 s.
+    """Step 2: wait until admissible(), polling every ADMISSION_POLL_S for at most ADMISSION_MAX_S.
     Returns (admitted, waited_s). `seen`, a dict, receives the limits admission
     read and the meminfo values of the poll that admitted, or of the last poll."""
     ceiling, swap_ceiling = own_memory_max(), own_swap_max()
@@ -189,10 +197,17 @@ def admit(seen=None):
 
 def set_limits():
     """--limits, run as root by the unit's ExecStartPre= and doing nothing else:
+    the finished sessions of this project ended first (TZ-98), so that their memory is the run's, then
     this start's MemoryMax= and MemorySwapMax= from the host at this instant
-    (TZ-56 12.2), set on this unit for the runtime. One log line; always 0 — a
+    (TZ-56 12.2), set on this unit for the runtime. Two log lines; always 0 — a
     failure leaves the pair already in force, and admission still holds the run
     to it. Reads no credential, consumes no request, touches no tree."""
+    try:
+        finished, open_ = cleanup.finished_sessions(time.time())
+        common.log("crypto-run: sessions finished=%d ended=%d kept=%d"
+                   % (len(finished), cleanup.end_sessions(finished), len(open_)))
+    except Exception as exc:
+        common.log("crypto-run: sessions not read %s" % exc.__class__.__name__)
     f = {"unit": "-", "mem_available": "-", "swap_free": "-", "budget": "-",
          "memory_max": "-", "memory_swap_max": "-", "set": "-"}
     try:

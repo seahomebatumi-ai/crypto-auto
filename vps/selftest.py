@@ -368,6 +368,103 @@ def section_k(s):
     kept, removed = cleanup.select_records(entries, now)
     s.check("kept e00..e39", kept == ["e%02d" % h for h in range(40)])
     s.check("removed e40..e44, o15, o16, o20", removed == ["e%02d" % h for h in range(40, 45)] + ["o15", "o16", "o20"])
+    k_sessions(s, now)
+
+
+def k_sessions(s, now):
+    """TZ-98: which Claude Code sessions are finished, on a made-up /proc and records, and how they are ended."""
+    tmp = tempfile.mkdtemp(prefix="vps-selftest-k.")
+    proc, records, root = (os.path.join(tmp, name) for name in ("proc", "records", "root/crypto-auto"))
+    npm, native = "/usr/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe", "/root/.local/share/claude/versions/2.1.355"
+    tree = root + "/.claude/worktrees/bridge-cse_"
+
+    def process(pid, parent, exe, cwd, start=None, state="S"):
+        os.makedirs(os.path.join(proc, str(pid)))
+        os.symlink(exe, os.path.join(proc, str(pid), "exe"))
+        os.symlink(cwd, os.path.join(proc, str(pid), "cwd"))
+        with open(os.path.join(proc, str(pid), "stat"), "w", encoding="utf-8") as fh:
+            fh.write("%d (a) name) %s %d %s %d 0\n" % (pid, state, parent, " ".join(["0"] * 17), start or pid * 10))
+
+    def record(cwd, age, name="s.jsonl"):
+        path = os.path.join(records, re.sub(r"[^A-Za-z0-9]", "-", cwd), name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        open(path, "w").close()
+        os.utime(path, (now - age, now - age))
+
+    idle = cleanup.SESSION_IDLE_S
+    try:
+        process(100, 1, "/usr/bin/bash", "/root")
+        process(200, 100, npm, root)                                       # the server
+        process(201, 200, npm, tree + "A_1")                               # finished
+        record(tree + "A_1", idle + 1)
+        process(202, 200, native, tree + "B")                              # finished, the native build
+        record(tree + "B", 6 * 86400)
+        process(203, 200, npm + " (deleted)", tree + "C (deleted)")        # finished, its program and tree replaced
+        record(tree + "C", idle + 1)
+        process(210, 200, npm, tree + "D")                                 # silent for the limit exactly
+        record(tree + "D", idle)
+        process(211, 200, npm, tree + "E")                                 # a command of its own at work
+        record(tree + "E", 6 * 86400)
+        process(212, 211, "/usr/bin/bash", tree + "E")
+        process(213, 200, npm, tree + "F")                                 # no records found
+        process(214, 200, npm, tree + "G")                                 # its subagent wrote a minute ago
+        record(tree + "G", 6 * 86400)
+        record(tree + "G", 60, "s/subagents/agent-1.jsonl")
+        process(220, 100, npm, root)                                       # the owner's own terminal
+        record(root, 6 * 86400)
+        process(300, 100, npm, tmp + "/other")                             # another project's server and session
+        process(301, 300, npm, tmp + "/other")
+        record(tmp + "/other", 6 * 86400)
+        process(302, 300, npm, root + "-copy")                             # a directory that only begins alike
+        record(root + "-copy", 6 * 86400)
+        process(400, 1, "/usr/bin/python3.12", "/var/lib/cryptorun/crypto-auto")   # the run and its own CLI
+        process(401, 400, "/usr/local/libexec/crypto-auto/claude-code/2.1.355/claude", "/var/lib/cryptorun/crypto-auto")
+        process(230, 200, npm, tree + "A_1", state="Z")                    # gone, not yet noticed by its server
+        finished, kept = cleanup.finished_sessions(now, proc, root, records)
+        s.check("finished: silent past the limit, whichever build, its program or tree replaced",
+                finished == [(201, 2010), (202, 2020), (203, 2030)])
+        s.check("kept: silent for the limit exactly, a command at work, no records, a subagent still writing",
+                kept == [(210, 2100), (211, 2110), (213, 2130), (214, 2140)])
+
+        asked = []
+
+        def leaves(pid, sig):
+            asked.append((pid, sig))
+            if pid != 202:                                                 # 202 does not go
+                shutil.rmtree(os.path.join(proc, str(pid)))
+
+        ended = cleanup.end_sessions([(201, 2010), (202, 2020), (203, 9999), (999, 1)], proc, leaves, 0.3)
+        s.check("SIGTERM to each session that is still that process, no other", asked == [(201, signal.SIGTERM),
+                                                                                          (202, signal.SIGTERM)])
+        s.check("only a session that left counts as ended", ended == 1)
+        child = subprocess.Popen(["sleep", "600"])
+        try:
+            real = [(child.pid, cleanup._stat(child.pid, "/proc")[1])]
+            s.check("a real process ends and counts", cleanup.end_sessions(real) == 1 and child.wait(5) == -signal.SIGTERM)
+        finally:
+            child.kill()
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    # run.py --limits ends them before it reads the memory, and a reading that fails sets the limits all the same.
+    saved = (cleanup.finished_sessions, cleanup.end_sessions, run.mem_available, run._own_cgroup)
+    steps = []
+    try:
+        run._own_cgroup = lambda: "/selftest.scope"                        # no service: nothing is set on this host
+        run.mem_available = lambda: steps.append("memory") or 512 * MiB
+        cleanup.finished_sessions = lambda at: ([(1, 1), (2, 2)], [(3, 3)])
+        cleanup.end_sessions = lambda found: steps.append("end %d" % len(found)) or len(found)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            code = run.set_limits()
+        s.check("--limits ends the finished sessions, then reads the memory", code == 0 and steps == ["end 2", "memory"]
+                and "crypto-run: sessions finished=2 ended=2 kept=1\n" in out.getvalue())
+        cleanup.finished_sessions = lambda at: 1 // 0
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            code = run.set_limits()
+        s.check("sessions that cannot be read leave the limits computed", code == 0
+                and "crypto-run: sessions not read ZeroDivisionError\n" in out.getvalue()
+                and " memory_max=469762048 " in out.getvalue())
+    finally:
+        cleanup.finished_sessions, cleanup.end_sessions, run.mem_available, run._own_cgroup = saved
 
 
 # --- L: redact with a planted value ---------------------------------------------------
@@ -688,22 +785,41 @@ def section_o(s):
         answers = [n for n in os.listdir(paths["outbox"]) if "-answer-" in n]
         s.check("the answer went to the outbox", len(answers) == 1)
 
-        # Admission (TZ-56 B2.2, §12.2), decided at once: one poll, no wait.
+        # Admission (TZ-56 B2.2, §12.2; TZ-98), decided at once: one poll, no wait. The memory conditions are read
+        # at a swap one byte short of both numbers, so that only they decide.
         run.ADMISSION_POLL_S, run.ADMISSION_MAX_S = 1, 0
+        short = 256 * MiB + 128 * MiB - 1
         cases = ((512 * MiB, 64 * MiB, 256 * MiB, 128 * MiB, False, "SwapFree below memory.swap.max: refused"),
                  (512 * MiB, 128 * MiB, 256 * MiB, 128 * MiB, True, "SwapFree covering memory.swap.max: admitted"),
-                 (128 * MiB, 4096 * MiB, 256 * MiB, 128 * MiB, False, "MemAvailable below memory.max: refused"),
+                 (128 * MiB, short, 256 * MiB, 128 * MiB, False,
+                  "MemAvailable below memory.max, SwapFree short of both: refused"),
+                 (128 * MiB, short + 1, 256 * MiB, 128 * MiB, True,
+                  "MemAvailable below memory.max, SwapFree covering both: admitted"),
+                 (0, 4096 * MiB, 256 * MiB, 0, True, "memory.swap.max 0, SwapFree covering memory.max: admitted"),
+                 (128 * MiB, 4096 * MiB, 256 * MiB, "max", False,
+                  "MemAvailable below memory.max, memory.swap.max `max`: refused"),
                  (512 * MiB, 0, 256 * MiB, 0, True, "memory.swap.max 0: no swap condition"),
                  (512 * MiB, 0, 256 * MiB, "max", True, "memory.swap.max `max`: no swap condition"),
                  (512 * MiB, 0, 256 * MiB, None, True, "memory.swap.max absent: no swap condition"),
-                 (256 * MiB + 64 * MiB, 4096 * MiB, 256 * MiB, 128 * MiB, True,
+                 (256 * MiB + 64 * MiB, short, 256 * MiB, 128 * MiB, True,
                   "MemAvailable = memory.max + 64 MiB: admitted"),
-                 (256 * MiB + 64 * MiB - 1, 4096 * MiB, 256 * MiB, 128 * MiB, False,
+                 (256 * MiB + 64 * MiB - 1, short, 256 * MiB, 128 * MiB, False,
                   "MemAvailable = memory.max + 64 MiB - 1: refused"))
         for available, free_swap, ceiling, swap_ceiling, want, label in cases:
             run.mem_available, run.swap_free = (lambda v=available: v), (lambda v=free_swap: v)
             run.own_memory_max, run.own_swap_max = (lambda v=ceiling: v), (lambda v=swap_ceiling: v)
             s.check(label, run.admit() == (want, 0))
+        # TZ-98: the last case refuses a whole press: one notice, S6, which names the remedy, and no session.
+        before = set(os.listdir(paths["outbox"]))
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = run.main(["--tree", tree])
+        told = [json.load(open(os.path.join(paths["outbox"], n), encoding="utf-8"))
+                for n in set(os.listdir(paths["outbox"])) - before]
+        s.check("a refused press: exit 75 and one notice, S6", code == run.EXIT_NOT_ADMITTED
+                and [(t["kind"], t["text"]) for t in told] == [("notice", common.S6)])
+        s.check("S6 names the remedy: the finished sessions, archived",
+                "\u0417\u0430\u0430\u0440\u0445\u0438\u0432\u0438\u0440\u0443\u0439" in common.S6
+                and "Claude Code" in common.S6)
     finally:
         for mod, name, value in saved_attrs:
             setattr(mod, name, value)
