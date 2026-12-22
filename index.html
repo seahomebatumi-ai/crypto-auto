@@ -745,6 +745,13 @@ var botData          = { analysis_data: [], generated_at: null };
 var cachedMarketData = [];
 var cachedFunding    = {};
 var sliderInitialized = false;
+// Price freshness (TZ-97, inv. 5). A failed ticker read keeps the last snapshot, and a frozen
+// price must never look like a live one: past TICK_STALE_MS -- three missed 30-second reads --
+// the header's stamp and dot, the list and the open board all say so.
+var TICK_STALE_MS = 90000;
+var tickAt        = null;    // ms of the last good ticker read
+var tickFailed    = false;   // the newest ticker read failed
+var botOk         = null;    // the newest read of the bot's file: null = none has ended yet
 
 var GIST_URL       = 'https://gist.githubusercontent.com/seahomebatumi-ai/3f50574a29bc37434c18cc8480779ccb/raw/coeffs.json';
 var STALE_WARN_MIN = 75;
@@ -872,6 +879,151 @@ function marketTickerUrl() {
     return 'https://fapi.binance.com/fapi/v1/ticker/24hr';
 }
 
+// Minutes the prices are old; null while they are live; Infinity where no read ever succeeded
+// and the newest one failed. Pure, so a bench calls it with its own moments.
+function tickStaleMin(atMs, failed, nowMs) {
+    if (atMs === null) return failed ? Infinity : null;
+    var age = nowMs - atMs;
+    return age > TICK_STALE_MS ? Math.max(1, Math.round(age / 60000)) : null;
+}
+
+// One operational line in regimeBanner's own styling: no new CSS, no new keyframes (inv. 19).
+function warnLine(txt, color) {
+    return '<div class="ops-line" style="margin:2px 0 8px;padding:6px 10px;border-left:3px solid ' + color
+         + ';font-size:0.82em;letter-spacing:0.04em;color:' + color + ';">' + txt + '</div>';
+}
+
+function tickBanner() {
+    var m = tickStaleMin(tickAt, tickFailed, Date.now());
+    if (m === null) return '';
+    return warnLine(m === Infinity
+        ? '\u0426\u0415\u041d BINANCE FUTURES \u041d\u0415\u0422 \u2014 \u043d\u0435\u0442 \u0441\u0432\u044f\u0437\u0438 \u0441 \u0431\u0438\u0440\u0436\u0435\u0439'
+        : '\u0426\u0415\u041d\u042b BINANCE FUTURES \u041d\u0415 \u041e\u0411\u041d\u041e\u0412\u041b\u042f\u042e\u0422\u0421\u042f ' + m + ' \u043c\u0438\u043d \u2014 \u043f\u043e \u043d\u0438\u043c \u043d\u0435 \u0432\u0445\u043e\u0434\u0438\u0442\u044c', 'var(--red)');
+}
+
+// ── 90- and 30-day levels: the perpetual's own traded extremes (TZ-97) ─────
+// The bot's min/max are the extremes of hourly snapshots of a cross-exchange average, and a stop
+// anchored to them can stand inside a range the perpetual has already traded. The page reads the
+// perpetual's daily bars itself -- one request a pair, weight 1 -- and joins the ticker's own
+// 24-hour range, so a set read less than LEVEL_MAX_AGE_MS ago leaves no hour uncovered. A pair with no
+// set keeps the bot's four levels (inv. 9) and levelsBanner names it.
+var LEVEL_BARS       = 90;
+var LEVEL_BARS_30    = 30;
+var LEVEL_TTL_MS     = 3600000;
+var LEVEL_MAX_AGE_MS = 86400000;
+var perpLevels       = {};      // pair -> { min90, max90, min30, max30, at }
+var levelsTried      = false;   // the first pass has ended
+
+function levelPairs() { return [{ name: 'BTC', s: 'BTCUSDT' }].concat(tokens); }
+
+function levelsUrl(pair) {
+    return 'https://fapi.binance.com/fapi/v1/klines?symbol=' + pair + '&interval=1d&limit=' + LEVEL_BARS;
+}
+
+// Daily bars -> the four levels, or null for a short or malformed answer. Pure.
+function levelsOf(bars) {
+    if (!bars || !(bars.length >= LEVEL_BARS)) return null;
+    var out = { min90: Infinity, max90: 0, min30: Infinity, max30: 0 };
+    for (var i = bars.length - LEVEL_BARS; i < bars.length; i++) {
+        var hi = bars[i] ? parseFloat(bars[i][2]) : NaN;
+        var lo = bars[i] ? parseFloat(bars[i][3]) : NaN;
+        if (!(lo > 0) || !(hi >= lo) || !isFinite(hi)) return null;
+        out.min90 = Math.min(out.min90, lo);
+        out.max90 = Math.max(out.max90, hi);
+        if (i >= bars.length - LEVEL_BARS_30) {
+            out.min30 = Math.min(out.min30, lo);
+            out.max30 = Math.max(out.max30, hi);
+        }
+    }
+    return out;
+}
+
+function levelsFor(pair, nowMs) {
+    var lv = perpLevels[pair];
+    return (lv && nowMs - lv.at < LEVEL_MAX_AGE_MS) ? lv : null;
+}
+
+// The metrics with the perpetual's levels in place of the bot's four. A copy: the bot's own object
+// is never written, because the source-mismatch test reads its levels (inv. 11).
+function withLevels(cd, lv, hi24, lo24) {
+    if (!cd || !lv) return cd;
+    var out = {}, k;
+    for (k in cd) if (Object.prototype.hasOwnProperty.call(cd, k)) out[k] = cd[k];
+    var lo = has(lo24) && lo24 > 0 ? lo24 : Infinity;
+    var hi = has(hi24) && hi24 > 0 ? hi24 : 0;
+    out.min_price = Math.min(lv.min90, lo);
+    out.max_price = Math.max(lv.max90, hi);
+    out.min30     = Math.min(lv.min30, lo);
+    out.max30     = Math.max(lv.max30, hi);
+    return out;
+}
+
+function fetchLevels() {
+    var now = Date.now(), left = 0;
+    levelPairs().forEach(function(t) {
+        var p = t.s;
+        if (perpLevels[p] && now - perpLevels[p].at < LEVEL_TTL_MS) return;
+        left++;
+        fetch(levelsUrl(p))
+            .then(function(res) {
+                if (!res.ok) throw new Error('http ' + res.status);
+                return res.json();
+            })
+            .then(function(bars) {
+                var lv = levelsOf(bars);
+                if (lv) { lv.at = Date.now(); perpLevels[p] = lv; }
+            })
+            .catch(function() {})
+            .then(function() {
+                left--;
+                if (left === 0) { levelsTried = true; update(); }
+            });
+    });
+}
+
+// A pair whose levels are not the perpetual's is named for as long as that lasts (inv. 40).
+function levelsBanner() {
+    if (!levelsTried) return '';
+    var all = levelPairs(), miss = [], now = Date.now();
+    all.forEach(function(t) { if (!levelsFor(t.s, now)) miss.push(t.name); });
+    if (!miss.length) return '';
+    return warnLine('\u0423\u0420\u041e\u0412\u041d\u0418 90\u0414 \u2014 \u041f\u041e \u0427\u0410\u0421\u041e\u0412\u042b\u041c \u0414\u0410\u041d\u041d\u042b\u041c \u0411\u041e\u0422\u0410, \u041d\u0415 \u0421 \u0424\u042c\u042e\u0427\u0415\u0420\u0421\u0410: '
+        + (miss.length === all.length ? '\u0432\u0441\u0435 \u043c\u043e\u043d\u0435\u0442\u044b' : miss.join(', ')), 'var(--accent)');
+}
+
+// ── Funding interval (TZ-97) ───────────────────────────────────────────────
+// Binance settles funding every 8 hours unless fundingInfo names the pair: nine of the thirty settle
+// every 4, so a rate printed «/8h» and multiplied by 21 payments a week was half of what the week
+// costs. cachedFunding stays the raw rate the exchange's own screen shows; fundPer8h restates it for
+// FUND_PAY_7D (inv. 20), and scoreFinish keeps reading the raw one.
+var FUND_H_DEFAULT  = 8;
+var cachedFundHours = null;     // pair -> hours, null until fundingInfo has answered
+
+function fundHours(pair) {
+    var h = cachedFundHours ? cachedFundHours[pair] : null;
+    return (has(h) && h > 0) ? h : FUND_H_DEFAULT;
+}
+function fundHoursTxt(pair) { return cachedFundHours ? String(fundHours(pair)) : FUND_H_DEFAULT + '?'; }
+function fundPer8h(pair) {
+    var fr = cachedFunding[pair];
+    return has(fr) ? fr * FUND_H_DEFAULT / fundHours(pair) : fr;
+}
+
+function fetchFundingHours() {
+    fetch('https://fapi.binance.com/fapi/v1/fundingInfo')
+        .then(function(res) {
+            if (!res.ok) throw new Error('http ' + res.status);
+            return res.json();
+        })
+        .then(function(data) {
+            var by = {};
+            data.forEach(function(item) { by[item.symbol] = parseFloat(item.fundingIntervalHours); });
+            cachedFundHours = by;
+            update();
+        })
+        .catch(function() {});
+}
+
 // ── Порядок карточек ────────────────────────────────────────────────────────
 var ORDER_KEY = 'cryptoEngineTokenOrder';
 
@@ -897,9 +1049,13 @@ function saveOrder() {
 // ── Сетевые запросы ─────────────────────────────────────────────────────────
 document.addEventListener('visibilitychange', function() {
     if (document.visibilityState === 'visible') {
+        updateFreshnessDisplay();
+        if (tickStaleMin(tickAt, tickFailed, Date.now()) !== null) update();
         fetchBotData();
         refreshMarketData();
         fetchFundingRates();
+        fetchFundingHours();
+        fetchLevels();
     }
 });
 
@@ -908,12 +1064,13 @@ function fetchBotData() {
         .then(function(res) { return res.json(); })
         .then(function(data) {
             botData = data;
-            document.getElementById('status-dot').style.backgroundColor = 'var(--green)';
+            botOk = true;
             updateFreshnessDisplay();
             update();
         })
         .catch(function() {
-            document.getElementById('status-dot').style.backgroundColor = 'var(--red)';
+            botOk = false;
+            updateFreshnessDisplay();
         });
 }
 
@@ -961,6 +1118,17 @@ function freshnessState(ageMin, now) {
 function updateFreshnessDisplay() {
     var el = document.getElementById('last-update');
     if (!el) return;
+    // The dot is green only while both feeds answer; the price's age outranks the bot's (TZ-97).
+    var stale = tickStaleMin(tickAt, tickFailed, Date.now());
+    var dot   = document.getElementById('status-dot');
+    if (dot && (botOk !== null || stale !== null)) {
+        dot.style.backgroundColor = (botOk && stale === null) ? 'var(--green)' : 'var(--red)';
+    }
+    if (stale !== null) {
+        el.innerText   = stale === Infinity ? '! \u041d\u0435\u0442 \u0446\u0435\u043d Binance' : '! \u0426\u0435\u043d\u044b: ' + stale + ' \u043c\u0438\u043d \u043d\u0430\u0437\u0430\u0434';
+        el.style.color = 'var(--red)';
+        return;
+    }
     if (!botData.generated_at) {
         el.innerText   = 'Нет данных';
         el.style.color = 'var(--red)';
@@ -1006,6 +1174,9 @@ function refreshMarketData() {
             }
             cachedMarketData = data;
             cachedFutTickers = bySym;
+            tickAt     = Date.now();
+            tickFailed = false;
+            updateFreshnessDisplay();
             if (!sliderInitialized && data.length > 0) {
                 var btcObj = null;
                 for (var i = 0; i < data.length; i++) {
@@ -1018,8 +1189,16 @@ function refreshMarketData() {
             }
             update();
         })
-        // A failed read keeps the last snapshot; the next 30-second tick retries.
-        .catch(function() {})
+        // A failed read keeps the last snapshot and says so once it is stale; the next
+        // 30-second tick retries.
+        .catch(function() {
+            tickFailed = true;
+            updateFreshnessDisplay();
+            if (tickStaleMin(tickAt, tickFailed, Date.now()) === null) return;
+            if (cachedMarketData.length) { update(); return; }
+            var res = document.getElementById('results');
+            if (res) res.innerHTML = tickBanner();
+        })
         .finally(function() {
             setTimeout(function() {
                 if (logo) logo.classList.remove('loading');
@@ -2284,8 +2463,9 @@ function planLine(row, isLong) {
         out.push('<span style="color:var(--red);">\u0421\u0422\u041e\u041f ' + fmtP(decA.inv.price) + '</span>');
     }
     if (has(geo.rr)) out.push('<span style="color:#9a9aa8;">R:R 1:' + geo.rr.toFixed(1) + '</span>');
+    // The right column belongs to the card's absolute labels, exactly as on .reason-line.
     return '<div style="font-size:0.78em;font-weight:700;letter-spacing:0.02em;'
-         + 'margin:3px 0 5px;line-height:1.5;">' + out.join(' \u00B7 ') + '</div>';
+         + 'margin:3px 0 5px;line-height:1.5;padding-right:110px;">' + out.join(' \u00B7 ') + '</div>';
 }
 
 // Режим последнего рендера — читается доской, не пересчитывается там (инв. 15).
@@ -2423,7 +2603,7 @@ function boardHtml(row, pos) {
        + (has(cd.volatility) ? ' \u00B7 Vol ' + (cd.volatility * 100).toFixed(2) + '%/\u0447' : '')
        + '</div></div>';
 
-    h += '<div class="bd-wrap">';
+    h += '<div class="bd-wrap">' + tickBanner();
 
 
     var sHero = '';
@@ -2769,7 +2949,7 @@ function boardHtml(row, pos) {
     // Computed here because it needs qty/mrg/notional from the size block;
     // its place in the reading order lives ONLY in the glue below (inv. 15).
     var prot = protectionPlan(E, cur, isLong, cd.volatility, dec.inv,
-                              cachedFunding[pair], notional, mrg, qty,
+                              fundPer8h(pair), notional, mrg, qty,
                               currentLev, dec.ok ? dec.L : null);
     var sProt = '';
     if (prot) {
@@ -2982,19 +3162,21 @@ function boardHtml(row, pos) {
         var fr = cachedFunding[pair];
         if (has(fr)) {
             var payMe = isLong ? (fr < 0) : (fr > 0);
-            var cost  = Math.abs(fr) * FUND_PAY_7D * Lp * 100;
+            var fr8   = fundPer8h(pair);
+            var cost  = Math.abs(fr8) * FUND_PAY_7D * Lp * 100;
             // Деньги, а не только проценты (правка Босса 10.08).
             // FUND_PAY_7D = 21 = 3 выплаты в сутки x 7 дней; с 11.08 это
             // именованная константа, её же читает безубыток (§3.11, инв. 20).
             // Ставка берётся от ОБЪЁМА позиции, поэтому
-            // costUsd = |fr| * FUND_PAY_7D * notional; это ровно cost% от маржи.
-            var costUsd = Math.abs(fr) * FUND_PAY_7D * notional;
+            // costUsd = |fr8| * FUND_PAY_7D * notional; это ровно cost% от маржи.
+            // fr8 is the rate restated per 8 hours: nine coins settle every 4 (TZ-97).
+            var costUsd = Math.abs(fr8) * FUND_PAY_7D * notional;
             // Весь блок одним цветом: зелёный — платят мне, красный — плачу я
             // (правка Босса 09.08). Смысл и расчёт не тронуты.
             var fCol  = payMe ? 'var(--green)' : 'var(--red)';
             sTime += '<div class="bd-kv" style="border-top:1px solid #2b2b34;padding-top:9px;margin-top:11px;">'
                + '<span class="bd-k" style="color:' + fCol + ';">Funding ' + (fr >= 0 ? '+' : '')
-               + (fr * 100).toFixed(4) + '%/8\u0447</span>'
+               + (fr * 100).toFixed(4) + '%/' + fundHoursTxt(pair) + '\u0447</span>'
                + '<span class="bd-v" style="color:' + fCol + ';">'
                + (payMe ? '+' : '\u2212') + fmtUsd(costUsd) + ' / 7\u0434</span></div>'
                + '<div class="bd-kv" style="margin-top:0;"><span class="bd-k"></span>'
@@ -3295,8 +3477,11 @@ function update() {
         }
     }
 
-    // Диапазон BTC 90д — данные бота, старый coeffs.json переживается (инв. 9).
-    var btcStats = botData.btc || null;
+    // BTC's 90-day range: the perpetual's traded extremes (TZ-97), the bot's where they are unread;
+    // an old coeffs.json is survived (inv. 9).
+    var nowMs    = Date.now();
+    var btcStats = withLevels(botData.btc || null, levelsFor('BTCUSDT', nowMs),
+                              parseFloat(btcObj.highPrice), parseFloat(btcObj.lowPrice));
     var brEl = document.getElementById('btc-range');
     if (brEl) {
         if (btcStats && btcStats.max_price > btcStats.min_price) {
@@ -3359,6 +3544,10 @@ function update() {
             }
         }
         if (!row.cd || row.cd.error) { row.state = 'nodata'; rows.push(row); return; }
+        // The levels are the perpetual's (TZ-97); the bot's own object stays on row.bot for the
+        // source-mismatch test, the one reader that needs it (inv. 11).
+        row.bot = row.cd;
+        row.cd  = withLevels(row.cd, levelsFor(t.s, nowMs), row.hi24, row.lo24);
 
         if (sideOn) {
             // Слой 4 движка (§3.12). Счёт больше не единственный выход строки:
@@ -3429,7 +3618,7 @@ function update() {
     // Unconditional, unlike the regime banner: a layer that is off has to say so
     // whichever side is selected, and it is an operational warning, not a
     // candidate (same standing as the degraded rows, inv. 36 / 40).
-    html += catalystBanner();
+    html += tickBanner() + levelsBanner() + catalystBanner();
     if (sideOn) html += regimeBanner(reg, isLong);
 
     shownRows.forEach(function(row, pos) {
@@ -3464,8 +3653,10 @@ function update() {
         var p24  = parseFloat(coin.priceChangePercent);
         var minP = cd.min_price, maxP = cd.max_price;
 
-        var srcMismatch = has(maxP) && maxP > 0
-            && (cur > maxP * 1.5 || cur < minP * 0.5);
+        // Against the bot's own levels: it catches a wrong CoinGecko id (inv. 11).
+        var botMin = row.bot.min_price, botMax = row.bot.max_price;
+        var srcMismatch = has(botMax) && botMax > 0
+            && (cur > botMax * 1.5 || cur < botMin * 0.5);
         var mismatchHtml = srcMismatch
             ? '<div style="color:#f3ba2f;font-weight:600;font-size:0.75em;margin:2px 0;">&#9888; Расхождение источников: цена вне 90д-диапазона бота &mdash; проверь пару/ID</div>'
             : '';
@@ -3576,7 +3767,7 @@ function update() {
             var fundColor = isLong ? (fundRate > 0 ? 'var(--red)' : 'var(--green)')
                                    : (fundRate > 0 ? 'var(--green)' : 'var(--red)');
             fundHtml = '<span style="color:' + fundColor + ';font-size:0.8em;font-style:italic;margin-left:8px;">'
-                + 'Fund: ' + (fundRate >= 0 ? '+' : '') + (fundRate * 100).toFixed(4) + '%/8h</span>';
+                + 'Fund: ' + (fundRate >= 0 ? '+' : '') + (fundRate * 100).toFixed(4) + '%/' + fundHoursTxt(t.s) + 'h</span>';
         } else if (!sideOn && has(cd.fdv_mc)) {
             fundHtml = '<span style="color:#5f5f6c;font-size:0.8em;font-style:italic;margin-left:6px;">/</span>'
                 + '<span style="color:' + fdvColor + ';font-size:0.8em;font-style:italic;margin-left:5px;">'
@@ -3756,9 +3947,14 @@ function init() {
     fetchBotData();
     refreshMarketData();
     fetchFundingRates();
+    fetchFundingHours();
+    fetchLevels();
     setInterval(refreshMarketData,     30000);
     setInterval(fetchBotData,         300000);
     setInterval(fetchFundingRates,    300000);
+    setInterval(fetchFundingHours,   3600000);
+    // Every five minutes, and only a pair with no set or one older than LEVEL_TTL_MS is asked.
+    setInterval(fetchLevels,          300000);
     setInterval(updateFreshnessDisplay, 30000);
 }
 
