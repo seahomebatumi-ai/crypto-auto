@@ -40,8 +40,8 @@ ROOT_KNOWN_HOSTS=/root/.ssh/known_hosts
 # TZ-72: the run's own Claude Code -- npm's linux-x64 build at this version, whose one file must hash to this
 # SHA-256 -- installed by this script and by nothing else, at $LIBEXEC/claude-code/$CLI_VERSION/claude
 # (contract §7 item 15). vps/run.py names the same version; selftest section AA holds the two equal.
-CLI_VERSION=2.1.308
-CLI_SHA256=356733f185fa988e6bf3aa9a555269fdd167982a2e2a80d3c8a78037bb92ad58
+CLI_VERSION=2.1.355
+CLI_SHA256=74c5538dddbdbacc701f55ada9b49f5b28790929678fcefe7e2e0c0331e48eb2
 CLI_URL="https://registry.npmjs.org/@anthropic-ai/claude-code-linux-x64/-/claude-code-linux-x64-$CLI_VERSION.tgz"
 
 mode="${1-}"

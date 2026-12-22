@@ -64,7 +64,7 @@ PROMPT = ("ANALYZE TODAY'S CRYPTO MARKET AND DETERMINE THE STRATEGY FOR ENTERING
 APPEND = ("Before anything else, run sed '/^# PART B/q' EXECUTOR-INSTRUCTIONS.md at the repository root "
           "and read what it prints, and nothing of that file below it: it is your contract, and the user "
           "message is a trigger from its \u00a74.")
-MODEL  = "claude-opus-5-5"
+MODEL  = "claude-opus-5-6"
 # TZ-84: the trader back at high -- the first press at xhigh (TZ-83), 26.11.2026, spent 86 % of the owner's
 # five-hour window, his report of that day; the pinned CLI lists the level for this model in its own catalog.
 EFFORT = "high"
@@ -73,18 +73,22 @@ LIMIT_STATUS = "429"
 # TZ-66: each alias a subagent call can name resolves to one full id in the session's environment. The Agent
 # tool's per-call model outranks any agent definition (Claude Code docs, "Subagents", read 19.10.2026), and the
 # methodology names the hunter's as `sonnet`; the sheriff runs on MODEL, the session's own.
-# TZ-72: the hunter and the CLI's page reader on the current generation, which CLI_VERSION knows and 2.1.282
-# did not (TZ-71's A2) -- each id read answering on this host first.
-HUNTER_MODEL = "claude-sonnet-5-5"
+# TZ-72: the hunter and the CLI's page reader on the current generation, and CLI_VERSION moves with it: a CLI older
+# than its models runs them as unknown ids -- a 200 000-token window and 32 000 output tokens where a known id gets
+# 1 000 000 and 128 000 (TZ-96, measured on 2.1.308 against 2.1.355).
+HUNTER_MODEL = "claude-sonnet-5-6"
 # TZ-67: the CLI's own helper model -- the one that reads every fetched page for the hunter -- named by
 # TZ-66's A3 in every run since 09.10.2026 and pinned to that id; TZ-72 moves the pin; TZ-83 moves the page
-# reader to Sonnet 5.5 (the owner's proposal of 25.11.2026), so the haiku alias resolves to that id.
-HELPER_MODEL = "claude-sonnet-5-5"
+# reader to Sonnet (the owner's proposal of 25.11.2026), so the haiku alias resolves to the hunter's id.
+HELPER_MODEL = "claude-sonnet-5-6"
 PINS = {"ANTHROPIC_DEFAULT_OPUS_MODEL": MODEL, "ANTHROPIC_DEFAULT_SONNET_MODEL": HUNTER_MODEL,
         "ANTHROPIC_DEFAULT_HAIKU_MODEL": HELPER_MODEL}
+# TZ-96: a subagent whose call names no effort ran at the session's on 2.1.308 and falls to its model's own default,
+# medium, on 2.1.355; the CLI's variable holds it at the session's, and a call that names a level keeps that level.
+SUBAGENT_EFFORT = {"CLAUDE_CODE_SUBAGENT_EFFORT": EFFORT}
 # TZ-72: the run's own Claude Code, which vps/install.sh fetches from npm's registry at this version and
 # installs only where its SHA-256 is the one that script pins -- never the host's shared /usr/bin/claude.
-CLI_VERSION = "2.1.308"
+CLI_VERSION = "2.1.355"
 CLI = "/usr/local/libexec/crypto-auto/claude-code/" + CLI_VERSION + "/claude"
 CLAUDE = [CLI, "-p", PROMPT,
           "--output-format", "json", "--model", MODEL, "--effort", EFFORT,
@@ -235,12 +239,13 @@ def writer_env():
 
 
 def claude_env():
-    """The environment of the claude child alone: this unit's, the model pins over any
-    value it carries (TZ-66), and the run's own Claude login read from
+    """The environment of the claude child alone: this unit's, the model pins and the
+    subagents' effort over any value it carries (TZ-66, TZ-96), and the run's own Claude login read from
     $CREDENTIALS_DIRECTORY (TZ-55 B2.3). Raises common.CredentialMissing when the
     login is absent."""
     env = writer_env()
     env.update(PINS)
+    env.update(SUBAGENT_EFFORT)
     env[LOGIN_ENV] = common.load_credential(LOGIN_CREDENTIAL)
     return env
 
