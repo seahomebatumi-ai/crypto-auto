@@ -1,13 +1,13 @@
 # ANALYST INSTRUCTIONS — Crypto Market Analysis Engine
 
-**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-12-11-a.**
+**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-12-22-a.**
 
 **Authority.** Authoritative in GitHub and read there alone, written by the Architect and uploaded whole by the Boss;
 the analyst never edits it (`EXECUTOR-INSTRUCTIONS.md` §7 item 14). A rule not here is not in force, a rule here is
 repeated nowhere else, and where it and the contract touch the contract wins. English; Russian labels («…») verbatim.
 
-**`2026-12-11-a` re-reads a dated entry where its change would appear and drops the score section the brief no longer
-carries** (§16 step 3; map §10). **§6 and §6a do not move, `sec6_md5` stays.**
+**`2026-12-22-a` names the hunter of each step of the hunt's order and bounds every search no step names** (§16).
+**§6 and §6a do not move, `sec6_md5` stays.**
 
 **Who reads what:** the trader §15, then its one command (§15); each hunter §16 and what it names; the sheriff §17
 alone; §4a is the press's, read by code and the Architect and by no model.
@@ -1840,8 +1840,7 @@ prompt's first line names you. The trader froze every price before you started a
 find what is coming, you write what the hunt writes, and you return one report;** where the large players build, the
 flow, the derivatives and the ETF record are the press's (§4a), and you read none of them. You publish nothing and you
 decide nothing the Boss reads — no level, no side of a trade, no verdict word, no grade, no size, no line
-of the answer. The trader decides all of them from what the two hunters return, and your report is wrong wherever it
-reads like an answer.
+of the answer: your report is wrong wherever it reads like one.
 
 **Your reading, and nothing else of this file** — each by its command, in this order:
 
@@ -1871,11 +1870,16 @@ never opened** (§5), on the frozen payload the trader read: no read of yours is
 complete, and the BOOK hunter starts once the LIST hunter has returned, whatever it completed:
 
 - **The LIST hunter:** A's steps 1 to 6 with the list's movers, then the owner's vectors, then S on the list's «Signal
-  coins». Steps 1 and 2 serve the whole run — every exchange line, and the unlock read of every list, book and forward
-  row of your prompt, go to the state and your report — and the index of step 2 stays at `/tmp/<stem>-emissions.json`.
+  coins», and nothing of steps 7 and 8. Steps 1 and 2 serve the whole run — every exchange line, and the unlock read of
+  every list, book and forward row of your prompt, go to the state and your report — and the index of step 2 stays at
+  `/tmp/<stem>-emissions.json`.
 - **The BOOK hunter:** A's step 7, the book's movers and the stale type lanes, then S on the book and forward rows and
   the other «Signal coins», then C, then D. What the LIST hunter read is in the state as it left it and is not read
   again; a coin your hunt dates a cliff for is looked up in that index file, read anew only where the file is absent.
+
+**A search is the dearest read of the hunt** — about 15 000 tokens of results each (map §10) — **so every search your
+part names is run, once, and beyond them you search only for a publisher, a minute or a class a hit still lacks:** two
+or three at a time, each answer read before the next, never for a fact the state, your prompt or this hunt already holds.
 
 **The steps:**
 
@@ -1941,10 +1945,9 @@ complete, and the BOOK hunter starts once the LIST hunter has returned, whatever
   found — no sum, no average, no figure carried from another run.
 - **F — the record, the state and the report** (below).
 
-**A run short of capacity loses its tail, never its head** (§5 step 5): stop where you must, name the step
-you stopped in, and return the report — no report is the one failure the trader cannot repair (§15). **You
-launch no subagent** — every read and search of
-your part is yours, in your own turn — **and your final message is the HUNT REPORT and nothing else:** a
+**Short of capacity, stop where you must, name the step** and return the report — no report is the one failure the
+trader cannot repair (§15). **You launch no subagent** — every read and search of your part is yours — **and
+your final message is the HUNT REPORT and nothing else:** a
 subagent's last message is all the trader receives, so you end only when the report is written, never on a
 status.
 
@@ -1975,21 +1978,21 @@ refused and named — and each hunter's record records each step of its part and
    each where the hunt so far holds nothing on it — the owner's moving coins are the head;
 5. **the stale lanes of «Turnover order»**, in step 4's order;
 6. **item 90's coverage measurement;**
-7. **§6's systemic searches, then its book searches**, every hit followed to its publisher — a cliff
-   a book hit dates goes first to the unlock lane (§6a);
-8. **item 98's book movers** — one search pair each (item 98) where the
+7. **the BOOK hunter's: §6's systemic searches, then its book searches**, every hit followed to its publisher — a
+   cliff a book hit dates goes first to the unlock lane (§6a);
+8. **the BOOK hunter's: item 98's book movers** — one search pair each where the
    hunt so far holds nothing on the coin, and the coin's own records where that pair holds nothing
    either;
-9. **the owner's vectors** (§11), **then the stale type lanes.**
+9. **the owner's vectors** (§11), the LIST hunter's straight after step 6, **then the stale type lanes**, the BOOK
+   hunter's.
 
 **The order is the owner's: his own coins first, the rest of the market after them** — his decision of
-19.10.2026. Steps 1 to 3 are a few reads for the whole universe and
-run first for that reason alone; from step 4 on, nothing outside the list is read before the LIST hunter has
-returned. **§6a's «(§5 step 4)» — the cliff a book hit dates — names step 7 of
+19.10.2026; from step 4 on, nothing outside the list is read before the LIST hunter has returned.
+**§6a's «(§5 step 4)» — the cliff a book hit dates — names step 7 of
 this order:** §6 and §6a keep their bytes until their next rule edit, because a byte moved there re-opens
 every lane (`sec6_md5`). **A run sees what was published before its freeze and nothing after it:**
 an announcement published later reaches the NEXT run, as a mover whose cause that run must search
-for (item 98), and no source this file names can move it earlier.
+for (item 98).
 
 **The owner's vector on UNI** — large holders accumulating (§11) — is the LIST hunter's, answered from the press's
 positioning classes, which the trader reads: report it open with the host you read, and keep it open while the claim
@@ -2018,13 +2021,11 @@ verdict — «н/п» and the reason where one does not apply — and:
   request, landing host, symbol count and ts; every record line naming a symbol of c or x — title,
   publishDate, the minute its body gives or that it gives none, its class and where it went; and
   every listing or delivery date of such a symbol inside the window
-- your part in §5 step 5's order: each step, completed or not, and the step you stopped in
 - the sec6_md5 this run computed, with §6a's command verbatim
 - the three largest movers of x passing §3B's filters and the three list coins furthest from the
   median of c, and for each the event the hunt held or the search run after it (§7 item 98)
 - every event found beyond the holding window, as written to the horizon store
 - the book rows' lookups (§16): per row its filter-3 lookup and its unlock read or search, in slot order
-- the hunt's sixteen items of §7, one line each with its verdict
 - the STRONG sweep (§16): per coin the query, its moment and every hit taken with host, date and class
 - every venue fact: the record or hit, its host, its publication time and what it says
 
