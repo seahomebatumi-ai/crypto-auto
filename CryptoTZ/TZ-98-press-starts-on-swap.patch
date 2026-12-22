@@ -1,0 +1,403 @@
+diff --git a/vps/cleanup.py b/vps/cleanup.py
+index 36b01de651a19e46e668f55782f8dc7b696e0bf6..660750a11d84c6335b285b76137ea1de74eface0 100644
+--- a/vps/cleanup.py
++++ b/vps/cleanup.py
+@@ -1,18 +1,26 @@
+ #!/usr/bin/env python3
+-"""Retention of run records and the spool (TZ-54 B7, TZ-55 B6).
++"""Retention of run records and the spool (TZ-54 B7, TZ-55 B6), and the end of finished sessions (TZ-98).
+ 
+     cleanup.py [--dry-run]
+ 
+-Touches exactly: the run unit's own record directory under the run user's
++Removes exactly: the run unit's own record directory's old entries under the run user's
+ /var/lib/cryptorun/.claude/projects/, the outbox and requests spools (a .dead
+ outbox file ages out like any other), and announcements.jsonl. No other
+ directory under any .claude/ and no clone. --dry-run prints what would be
+-removed and removes nothing.
++removed or ended and does neither.
++
++TZ-98: a Claude Code session opened from the owner's phone is a process its remote-control server keeps for good:
++Claude Code ends none by itself (anthropics/claude-code issue 93549), and on 01.10.2026 this host held seven of them,
++the oldest six days old. finished_sessions() names the ones of this project that are done, end_sessions() sends each
++SIGTERM: daily from here, and before every run from run.py --limits. Nothing is lost -- the conversation is on disk,
++and a message sent to it starts it again.
+ """
+ import argparse
+ import json
+ import os
++import re
+ import shutil
++import signal
+ import sys
+ import time
+ 
+@@ -29,6 +37,13 @@ OUTBOX_MAX_AGE_S = 7 * 86400
+ REQUEST_MAX_AGE_S = 86400
+ ANNOUNCEMENT_MAX_AGE_MS = 30 * 86400 * 1000
+ ANNOUNCEMENTS = os.path.join(common.STATE_DIR, "announcements.jsonl")
++# TZ-98: the owner's clone, where every session of this project works, in it or in a worktree under it; the records
++# Claude Code writes of them, one directory per working directory; and the silence after which a session is done.
++SESSION_ROOT = "/root/crypto-auto"
++SESSION_RECORDS = "/root/.claude/projects"
++SESSION_IDLE_S = 3600
++SESSION_WAIT_S = 10
++PROC = "/proc"
+ 
+ 
+ def select_records(entries, now):
+@@ -83,8 +98,81 @@ def trim_announcements(path, now_ms, dry_run):
+     return dropped
+ 
+ 
++def _stat(pid, proc):
++    """(parent pid, start time) of a process, or None once it is gone or only waits for its parent to notice."""
++    try:
++        with open(os.path.join(proc, str(pid), "stat"), encoding="utf-8", errors="replace") as fh:
++            fields = fh.read().rsplit(")", 1)[1].split()
++        return None if fields[0] in ("Z", "X") else (int(fields[1]), int(fields[19]))
++    except (OSError, IndexError, ValueError):
++        return None
++
++
++def _link(pid, name, proc):
++    """A process's `exe` or `cwd`, without the mark the kernel puts on a path since removed; "" when unreadable."""
++    try:
++        path = os.readlink(os.path.join(proc, str(pid), name))
++    except OSError:
++        return ""
++    return path[:-len(" (deleted)")] if path.endswith(" (deleted)") else path
++
++
++def _is_claude(exe):
++    return "/claude-code/" in exe or "/claude/versions/" in exe or os.path.basename(exe) in ("claude", "claude.exe")
++
++
++def _last_record(cwd, records):
++    """The newest write among the records Claude Code keeps for a working directory, or None when it has none."""
++    newest = None
++    for top, _, names in os.walk(os.path.join(records, re.sub(r"[^A-Za-z0-9]", "-", cwd))):
++        for name in names:
++            try:
++                written = os.path.getmtime(os.path.join(top, name))
++            except OSError:
++                continue
++            newest = written if newest is None else max(newest, written)
++    return newest
++
++
++def finished_sessions(now, proc=PROC, root=SESSION_ROOT, records=SESSION_RECORDS):
++    """(finished, kept), each [(pid, start time)]: the sessions a remote-control server holds for this project -- a
++    Claude Code process whose parent is one too, its directory root or below it. Finished is one with no process of
++    its own at work and no record written for SESSION_IDLE_S; one whose records are not found is kept. The server, a
++    session in the owner's own terminal and another project's are neither."""
++    table = {int(name): _stat(name, proc) for name in os.listdir(proc) if name.isdigit()}
++    table = {pid: seen for pid, seen in table.items() if seen is not None}
++    claude = {pid for pid in table if _is_claude(_link(pid, "exe", proc))}
++    at_work = {parent for parent, _ in table.values()}
++    finished, kept = [], []
++    for pid in sorted(claude):
++        parent, start = table[pid]
++        cwd = _link(pid, "cwd", proc)
++        if parent not in claude or not (cwd == root or cwd.startswith(root + "/")):
++            continue
++        last = _last_record(cwd, records)
++        done = pid not in at_work and last is not None and now - last > SESSION_IDLE_S
++        (finished if done else kept).append((pid, start))
++    return finished, kept
++
++
++def end_sessions(found, proc=PROC, kill=os.kill, wait_s=SESSION_WAIT_S):
++    """SIGTERM to each (pid, start time) that is still that process, then a wait for them to leave; how many left."""
++    def there():
++        return [(pid, start) for pid, start in found if (_stat(pid, proc) or (0, None))[1] == start]
++    asked = there()
++    for pid, _ in asked:
++        try:
++            kill(pid, signal.SIGTERM)
++        except OSError:
++            pass
++    deadline = time.monotonic() + wait_s
++    while there() and time.monotonic() < deadline:
++        time.sleep(0.2)
++    return len(asked) - len(there())
++
++
+ def main(argv=None):
+-    parser = argparse.ArgumentParser(description="retention of run records and spool")
++    parser = argparse.ArgumentParser(description="retention of run records and spool, and the end of finished sessions")
+     parser.add_argument("--dry-run", action="store_true")
+     args = parser.parse_args(argv)
+     now = time.time()
+@@ -100,9 +188,12 @@ def main(argv=None):
+     for path in outbox + requests:
+         remove(path, args.dry_run)
+     trimmed = trim_announcements(ANNOUNCEMENTS, int(now * 1000), args.dry_run)
++    finished, open_ = finished_sessions(now)
++    ended = 0 if args.dry_run else end_sessions(finished)
+     print("cleanup: run_records kept=%d removed=%d outbox_removed=%d requests_removed=%d "
+-          "announcements_removed=%d dry_run=%s"
+-          % (kept, removed, len(outbox), len(requests), trimmed, "yes" if args.dry_run else "no"), flush=True)
++          "announcements_removed=%d sessions_finished=%d sessions_ended=%d sessions_kept=%d dry_run=%s"
++          % (kept, removed, len(outbox), len(requests), trimmed, len(finished), ended, len(open_),
++             "yes" if args.dry_run else "no"), flush=True)
+     return 0
+ 
+ 
+diff --git a/vps/common.py b/vps/common.py
+index 38aef25e24be7a89022b90809ca41c207c9ae834..4d84c59e44e06f9a2847bcf3fc34df4ef7bca4b0 100644
+--- a/vps/common.py
++++ b/vps/common.py
+@@ -64,10 +64,14 @@ S4 = ("\u0410\u043d\u0430\u043b\u0438\u0437 \u0443\u0436\u0435 \u0438\u0434\u045
+       "\u041e\u0441\u0442\u0430\u043d\u043e\u0432\u0438\u0442\u044c: \u0421\u0422\u041e\u041f.")
+ S5 = ("\u0417\u0430\u043f\u0443\u0441\u043a \u0441 \u0441\u0435\u0440\u0432\u0435\u0440\u0430 "
+       "\u043f\u043e\u043a\u0430 \u0432\u044b\u043a\u043b\u044e\u0447\u0435\u043d.")
+-S6 = ("\u0410\u043d\u0430\u043b\u0438\u0437 \u043d\u0435 \u0437\u0430\u043f\u0443\u0449\u0435\u043d: "
+-      "\u043f\u0430\u043c\u044f\u0442\u044c \u0441\u0435\u0440\u0432\u0435\u0440\u0430 "
+-      "\u0437\u0430\u043d\u044f\u0442\u0430 \u0434\u0440\u0443\u0433\u043e\u0439 "
+-      "\u0441\u0435\u0441\u0441\u0438\u0435\u0439.")
++# TZ-98: the text names the one thing that frees memory: a finished session leaves once it is archived.
++S6 = ("\u0410\u043d\u0430\u043b\u0438\u0437 \u043d\u0435 \u0437\u0430\u043f\u0443\u0449\u0435"
++      "\u043d: \u043d\u0430 \u0441\u0435\u0440\u0432\u0435\u0440\u0435 \u043d\u0435 \u0445\u0432"
++      "\u0430\u0442\u0430\u0435\u0442 \u043f\u0430\u043c\u044f\u0442\u0438. \u0417\u0430\u0430"
++      "\u0440\u0445\u0438\u0432\u0438\u0440\u0443\u0439 \u0437\u0430\u0432\u0435\u0440\u0448"
++      "\u0451\u043d\u043d\u044b\u0435 \u0441\u0435\u0441\u0441\u0438\u0438 Claude Code \u0432 "
++      "\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0438 Claude \u0438 \u043d\u0430"
++      "\u0436\u043c\u0438 \u0441\u043d\u043e\u0432\u0430.")
+ S7 = "\u0410\u043d\u0430\u043b\u0438\u0437 \u043d\u0435 \u0437\u0430\u0432\u0435\u0440\u0448\u0451\u043d."
+ S8 = "\u041a\u043e\u043c\u0430\u043d\u0434\u044b: " + S1 + " \u00b7 \u0421\u0422\u041e\u041f"   # TZ-60 §12.1
+ # TZ-84: an answer whose day log never reached main, and a session the API refused on a spent window.
+diff --git a/vps/run.py b/vps/run.py
+index a4a59c00105920f3611ed544381fe3d6fb6247d3..e660229ff3bf8649b36b0e78e3fddb681d09addd 100644
+--- a/vps/run.py
++++ b/vps/run.py
+@@ -1,11 +1,13 @@
+ #!/usr/bin/env python3
+-"""The run unit's program (TZ-54 B3, TZ-55 B2, TZ-56 B2, TZ-59 B1, TZ-60 B3, TZ-83, TZ-84, TZ-87): the writer, the
+-press, then one headless role-2 session, admitted only when the host's available memory less
++"""The run unit's program (TZ-54 B3, TZ-55 B2, TZ-56 B2, TZ-59 B1, TZ-60 B3, TZ-83, TZ-84, TZ-87, TZ-98): the writer,
++the press, then one headless role-2 session, admitted when the host's available memory less
+ RESERVE_BYTES covers this unit's ceiling and its free swap covers this unit's swap
+-ceiling; the answer goes to the outbox. The run has its own user and its own clone.
++ceiling, or when the free swap covers both (TZ-98); the answer goes to the outbox. The run has its own user and its
++own clone.
+ 
+     run.py [--tree <dir>]          default /var/lib/cryptorun/crypto-auto
+-    run.py --limits                the unit's ExecStartPre=, as root: this start's
++    run.py --limits                the unit's ExecStartPre=, as root: the finished sessions of this project ended
++                                   (vps/cleanup.py, TZ-98), then this start's
+                                    MemoryMax= and MemorySwapMax= (TZ-56 12.2); exits 0
+ 
+ The run's own Claude login is read from $CREDENTIALS_DIRECTORY and placed in the
+@@ -31,10 +33,13 @@ import tempfile
+ import time
+ 
+ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
++import cleanup  # noqa: E402
+ import common  # noqa: E402
+ 
+ ADMISSION_POLL_S = 30
+-ADMISSION_MAX_S = 1800
++# TZ-98: only a host whose swap is spent refuses now, and waiting does not empty it: the owner is told in five
++# minutes, not in thirty.
++ADMISSION_MAX_S = 300
+ EXIT_NOT_ADMITTED = 75
+ WRITER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "writer.py")
+ # TZ-87: the press, under its own ceiling inside this unit's; a press that fails or overruns starts the session anyway.
+@@ -159,16 +164,19 @@ def swap_free():
+ def admissible(available, free_swap, ceiling, swap_ceiling):
+     """TZ-56 B2.2 (12.2): MemAvailable less RESERVE_BYTES covers memory.max and,
+     where memory.swap.max is a number above 0, SwapFree covers that number. A
+-    limit that is `max` or unreadable sets no condition."""
+-    if isinstance(ceiling, int) and available - common.RESERVE_BYTES < ceiling:
+-        return False
++    limit that is `max` or unreadable sets no condition.
++    TZ-98: MemAvailable leaves out what an idle process holds and the kernel moves to swap for a run that needs the
++    room, so it falls short only where SwapFree cannot take the whole budget, both numbers, either. Measured: TZ-54's
++    D2 started at 65 216 512 bytes available, ungated, and completed in 605 s."""
+     if isinstance(swap_ceiling, int) and swap_ceiling > 0 and free_swap < swap_ceiling:
+         return False
++    if isinstance(ceiling, int) and available - common.RESERVE_BYTES < ceiling:
++        return isinstance(swap_ceiling, int) and free_swap >= ceiling + swap_ceiling
+     return True
+ 
+ 
+ def admit(seen=None):
+-    """Step 2: wait until admissible(), polling every 30 s for at most 1 800 s.
++    """Step 2: wait until admissible(), polling every ADMISSION_POLL_S for at most ADMISSION_MAX_S.
+     Returns (admitted, waited_s). `seen`, a dict, receives the limits admission
+     read and the meminfo values of the poll that admitted, or of the last poll."""
+     ceiling, swap_ceiling = own_memory_max(), own_swap_max()
+@@ -189,10 +197,17 @@ def admit(seen=None):
+ 
+ def set_limits():
+     """--limits, run as root by the unit's ExecStartPre= and doing nothing else:
++    the finished sessions of this project ended first (TZ-98), so that their memory is the run's, then
+     this start's MemoryMax= and MemorySwapMax= from the host at this instant
+-    (TZ-56 12.2), set on this unit for the runtime. One log line; always 0 — a
++    (TZ-56 12.2), set on this unit for the runtime. Two log lines; always 0 — a
+     failure leaves the pair already in force, and admission still holds the run
+     to it. Reads no credential, consumes no request, touches no tree."""
++    try:
++        finished, open_ = cleanup.finished_sessions(time.time())
++        common.log("crypto-run: sessions finished=%d ended=%d kept=%d"
++                   % (len(finished), cleanup.end_sessions(finished), len(open_)))
++    except Exception as exc:
++        common.log("crypto-run: sessions not read %s" % exc.__class__.__name__)
+     f = {"unit": "-", "mem_available": "-", "swap_free": "-", "budget": "-",
+          "memory_max": "-", "memory_swap_max": "-", "set": "-"}
+     try:
+diff --git a/vps/selftest.py b/vps/selftest.py
+index 186785b8aba9b23c8ab29db6162375bb25821c05..d9c258cf9e26b68b0f3a80f922106f7e08548052 100644
+--- a/vps/selftest.py
++++ b/vps/selftest.py
+@@ -368,6 +368,103 @@ def section_k(s):
+     kept, removed = cleanup.select_records(entries, now)
+     s.check("kept e00..e39", kept == ["e%02d" % h for h in range(40)])
+     s.check("removed e40..e44, o15, o16, o20", removed == ["e%02d" % h for h in range(40, 45)] + ["o15", "o16", "o20"])
++    k_sessions(s, now)
++
++
++def k_sessions(s, now):
++    """TZ-98: which Claude Code sessions are finished, on a made-up /proc and records, and how they are ended."""
++    tmp = tempfile.mkdtemp(prefix="vps-selftest-k.")
++    proc, records, root = (os.path.join(tmp, name) for name in ("proc", "records", "root/crypto-auto"))
++    npm, native = "/usr/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe", "/root/.local/share/claude/versions/2.1.355"
++    tree = root + "/.claude/worktrees/bridge-cse_"
++
++    def process(pid, parent, exe, cwd, start=None, state="S"):
++        os.makedirs(os.path.join(proc, str(pid)))
++        os.symlink(exe, os.path.join(proc, str(pid), "exe"))
++        os.symlink(cwd, os.path.join(proc, str(pid), "cwd"))
++        with open(os.path.join(proc, str(pid), "stat"), "w", encoding="utf-8") as fh:
++            fh.write("%d (a) name) %s %d %s %d 0\n" % (pid, state, parent, " ".join(["0"] * 17), start or pid * 10))
++
++    def record(cwd, age, name="s.jsonl"):
++        path = os.path.join(records, re.sub(r"[^A-Za-z0-9]", "-", cwd), name)
++        os.makedirs(os.path.dirname(path), exist_ok=True)
++        open(path, "w").close()
++        os.utime(path, (now - age, now - age))
++
++    idle = cleanup.SESSION_IDLE_S
++    try:
++        process(100, 1, "/usr/bin/bash", "/root")
++        process(200, 100, npm, root)                                       # the server
++        process(201, 200, npm, tree + "A_1")                               # finished
++        record(tree + "A_1", idle + 1)
++        process(202, 200, native, tree + "B")                              # finished, the native build
++        record(tree + "B", 6 * 86400)
++        process(203, 200, npm + " (deleted)", tree + "C (deleted)")        # finished, its program and tree replaced
++        record(tree + "C", idle + 1)
++        process(210, 200, npm, tree + "D")                                 # silent for the limit exactly
++        record(tree + "D", idle)
++        process(211, 200, npm, tree + "E")                                 # a command of its own at work
++        record(tree + "E", 6 * 86400)
++        process(212, 211, "/usr/bin/bash", tree + "E")
++        process(213, 200, npm, tree + "F")                                 # no records found
++        process(214, 200, npm, tree + "G")                                 # its subagent wrote a minute ago
++        record(tree + "G", 6 * 86400)
++        record(tree + "G", 60, "s/subagents/agent-1.jsonl")
++        process(220, 100, npm, root)                                       # the owner's own terminal
++        record(root, 6 * 86400)
++        process(300, 100, npm, tmp + "/other")                             # another project's server and session
++        process(301, 300, npm, tmp + "/other")
++        record(tmp + "/other", 6 * 86400)
++        process(302, 300, npm, root + "-copy")                             # a directory that only begins alike
++        record(root + "-copy", 6 * 86400)
++        process(400, 1, "/usr/bin/python3.12", "/var/lib/cryptorun/crypto-auto")   # the run and its own CLI
++        process(401, 400, "/usr/local/libexec/crypto-auto/claude-code/2.1.355/claude", "/var/lib/cryptorun/crypto-auto")
++        process(230, 200, npm, tree + "A_1", state="Z")                    # gone, not yet noticed by its server
++        finished, kept = cleanup.finished_sessions(now, proc, root, records)
++        s.check("finished: silent past the limit, whichever build, its program or tree replaced",
++                finished == [(201, 2010), (202, 2020), (203, 2030)])
++        s.check("kept: silent for the limit exactly, a command at work, no records, a subagent still writing",
++                kept == [(210, 2100), (211, 2110), (213, 2130), (214, 2140)])
++
++        asked = []
++
++        def leaves(pid, sig):
++            asked.append((pid, sig))
++            if pid != 202:                                                 # 202 does not go
++                shutil.rmtree(os.path.join(proc, str(pid)))
++
++        ended = cleanup.end_sessions([(201, 2010), (202, 2020), (203, 9999), (999, 1)], proc, leaves, 0.3)
++        s.check("SIGTERM to each session that is still that process, no other", asked == [(201, signal.SIGTERM),
++                                                                                          (202, signal.SIGTERM)])
++        s.check("only a session that left counts as ended", ended == 1)
++        child = subprocess.Popen(["sleep", "600"])
++        try:
++            real = [(child.pid, cleanup._stat(child.pid, "/proc")[1])]
++            s.check("a real process ends and counts", cleanup.end_sessions(real) == 1 and child.wait(5) == -signal.SIGTERM)
++        finally:
++            child.kill()
++    finally:
++        shutil.rmtree(tmp, ignore_errors=True)
++    # run.py --limits ends them before it reads the memory, and a reading that fails sets the limits all the same.
++    saved = (cleanup.finished_sessions, cleanup.end_sessions, run.mem_available, run._own_cgroup)
++    steps = []
++    try:
++        run._own_cgroup = lambda: "/selftest.scope"                        # no service: nothing is set on this host
++        run.mem_available = lambda: steps.append("memory") or 512 * MiB
++        cleanup.finished_sessions = lambda at: ([(1, 1), (2, 2)], [(3, 3)])
++        cleanup.end_sessions = lambda found: steps.append("end %d" % len(found)) or len(found)
++        with contextlib.redirect_stdout(io.StringIO()) as out:
++            code = run.set_limits()
++        s.check("--limits ends the finished sessions, then reads the memory", code == 0 and steps == ["end 2", "memory"]
++                and "crypto-run: sessions finished=2 ended=2 kept=1\n" in out.getvalue())
++        cleanup.finished_sessions = lambda at: 1 // 0
++        with contextlib.redirect_stdout(io.StringIO()) as out:
++            code = run.set_limits()
++        s.check("sessions that cannot be read leave the limits computed", code == 0
++                and "crypto-run: sessions not read ZeroDivisionError\n" in out.getvalue()
++                and " memory_max=469762048 " in out.getvalue())
++    finally:
++        cleanup.finished_sessions, cleanup.end_sessions, run.mem_available, run._own_cgroup = saved
+ 
+ 
+ # --- L: redact with a planted value ---------------------------------------------------
+@@ -688,22 +785,41 @@ def section_o(s):
+         answers = [n for n in os.listdir(paths["outbox"]) if "-answer-" in n]
+         s.check("the answer went to the outbox", len(answers) == 1)
+ 
+-        # Admission (TZ-56 B2.2, §12.2), decided at once: one poll, no wait.
++        # Admission (TZ-56 B2.2, §12.2; TZ-98), decided at once: one poll, no wait. The memory conditions are read
++        # at a swap one byte short of both numbers, so that only they decide.
+         run.ADMISSION_POLL_S, run.ADMISSION_MAX_S = 1, 0
++        short = 256 * MiB + 128 * MiB - 1
+         cases = ((512 * MiB, 64 * MiB, 256 * MiB, 128 * MiB, False, "SwapFree below memory.swap.max: refused"),
+                  (512 * MiB, 128 * MiB, 256 * MiB, 128 * MiB, True, "SwapFree covering memory.swap.max: admitted"),
+-                 (128 * MiB, 4096 * MiB, 256 * MiB, 128 * MiB, False, "MemAvailable below memory.max: refused"),
++                 (128 * MiB, short, 256 * MiB, 128 * MiB, False,
++                  "MemAvailable below memory.max, SwapFree short of both: refused"),
++                 (128 * MiB, short + 1, 256 * MiB, 128 * MiB, True,
++                  "MemAvailable below memory.max, SwapFree covering both: admitted"),
++                 (0, 4096 * MiB, 256 * MiB, 0, True, "memory.swap.max 0, SwapFree covering memory.max: admitted"),
++                 (128 * MiB, 4096 * MiB, 256 * MiB, "max", False,
++                  "MemAvailable below memory.max, memory.swap.max `max`: refused"),
+                  (512 * MiB, 0, 256 * MiB, 0, True, "memory.swap.max 0: no swap condition"),
+                  (512 * MiB, 0, 256 * MiB, "max", True, "memory.swap.max `max`: no swap condition"),
+                  (512 * MiB, 0, 256 * MiB, None, True, "memory.swap.max absent: no swap condition"),
+-                 (256 * MiB + 64 * MiB, 4096 * MiB, 256 * MiB, 128 * MiB, True,
++                 (256 * MiB + 64 * MiB, short, 256 * MiB, 128 * MiB, True,
+                   "MemAvailable = memory.max + 64 MiB: admitted"),
+-                 (256 * MiB + 64 * MiB - 1, 4096 * MiB, 256 * MiB, 128 * MiB, False,
++                 (256 * MiB + 64 * MiB - 1, short, 256 * MiB, 128 * MiB, False,
+                   "MemAvailable = memory.max + 64 MiB - 1: refused"))
+         for available, free_swap, ceiling, swap_ceiling, want, label in cases:
+             run.mem_available, run.swap_free = (lambda v=available: v), (lambda v=free_swap: v)
+             run.own_memory_max, run.own_swap_max = (lambda v=ceiling: v), (lambda v=swap_ceiling: v)
+             s.check(label, run.admit() == (want, 0))
++        # TZ-98: the last case refuses a whole press: one notice, S6, which names the remedy, and no session.
++        before = set(os.listdir(paths["outbox"]))
++        with contextlib.redirect_stdout(io.StringIO()):
++            code = run.main(["--tree", tree])
++        told = [json.load(open(os.path.join(paths["outbox"], n), encoding="utf-8"))
++                for n in set(os.listdir(paths["outbox"])) - before]
++        s.check("a refused press: exit 75 and one notice, S6", code == run.EXIT_NOT_ADMITTED
++                and [(t["kind"], t["text"]) for t in told] == [("notice", common.S6)])
++        s.check("S6 names the remedy: the finished sessions, archived",
++                "\u0417\u0430\u0430\u0440\u0445\u0438\u0432\u0438\u0440\u0443\u0439" in common.S6
++                and "Claude Code" in common.S6)
+     finally:
+         for mod, name, value in saved_attrs:
+             setattr(mod, name, value)
