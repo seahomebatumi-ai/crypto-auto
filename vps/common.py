@@ -22,12 +22,15 @@ SPOOL_DIR = "/var/spool/crypto-auto"
 OUTBOX_DIR = SPOOL_DIR + "/outbox"
 REQUESTS_DIR = SPOOL_DIR + "/requests"
 STOP_DIR = SPOOL_DIR + "/stop"            # TZ-60 §12.5: the owner's stop requests
+LOGIN_DIR = SPOOL_DIR + "/login"          # TZ-99: .start asks for a new Claude login, .code carries the owner's code
 COPY_DIR = SPOOL_DIR + "/copy"            # TZ-90: the copy bot's spool, written by the paper test, read by the feed
 COPY_OUTBOX = COPY_DIR + "/outbox"        # TZ-90: the paper test's notices, delivered by the copy bot
 COPY_VIEW = COPY_DIR + "/view.json"       # TZ-90: the paper test's picks and open episodes
 RUNS_ENABLED = STATE_DIR + "/runs-enabled"
 RUN_ACTIVE = "/run/crypto-run"            # crypto-run.service's RuntimeDirectory
 STOP_ACTIVE = "/run/crypto-stop"          # crypto-stop.service's RuntimeDirectory
+LOGIN_ACTIVE = "/run/crypto-login"        # crypto-login.service's RuntimeDirectory (TZ-99)
+LOGIN_JSON = STATE_DIR + "/login.json"    # TZ-99: when the login was born, last taken and first refused
 RUN_UNIT = "crypto-run.service"
 CREDENTIALS_ROOT = "/etc/crypto-auto/credentials"
 OWNER_BINDING = CREDENTIALS_ROOT + "/owner-chat-id"
@@ -73,7 +76,7 @@ S6 = ("\u0410\u043d\u0430\u043b\u0438\u0437 \u043d\u0435 \u0437\u0430\u043f\u044
       "\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0438 Claude \u0438 \u043d\u0430"
       "\u0436\u043c\u0438 \u0441\u043d\u043e\u0432\u0430.")
 S7 = "\u0410\u043d\u0430\u043b\u0438\u0437 \u043d\u0435 \u0437\u0430\u0432\u0435\u0440\u0448\u0451\u043d."
-S8 = "\u041a\u043e\u043c\u0430\u043d\u0434\u044b: " + S1 + " \u00b7 \u0421\u0422\u041e\u041f"   # TZ-60 §12.1
+S8 = "\u041a\u043e\u043c\u0430\u043d\u0434\u044b: " + S1 + " \u00b7 \u0421\u0422\u041e\u041f \u00b7 \u0412\u0425\u041e\u0414"   # TZ-60 §12.1, TZ-99
 # TZ-84: an answer whose day log never reached main, and a session the API refused on a spent window.
 S16 = ("\u26a0\ufe0f \u0410\u043d\u0430\u043b\u0438\u0437 \u043e\u0442\u043f\u0440\u0430\u0432\u043b"
        "\u0435\u043d, \u043d\u043e \u0435\u0433\u043e \u0437\u0430\u043f\u0438\u0441\u044c \u043d\u0435 "
@@ -103,6 +106,28 @@ S14 = ("\u0410\u043d\u0430\u043b\u0438\u0437 \u043d\u0435 \u0438\u0434\u0451\u04
        "\u043e\u0441\u0442\u0430\u043d\u0430\u0432\u043b\u0438\u0432\u0430\u0442\u044c \u043d\u0435\u0447\u0435\u0433\u043e.")
 S15 = ("\u041e\u0441\u0442\u0430\u043d\u043e\u0432\u0438\u0442\u044c \u0430\u043d\u0430\u043b\u0438\u0437 "
        "\u043d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c.")
+# TZ-99: a press no session answered, each cause by its name -- a login the API refused, whose new link follows at
+# once; a subscription it refused; its own servers busy -- and the owner's way to a new login, all in his chat.
+S18 = ("\u0410\u043d\u0430\u043b\u0438\u0437 \u043d\u0435 \u0432\u044b\u043f\u043e\u043b\u043d\u0435\u043d: Claude \u043e\u0442\u043a\u043b\u043e\u043d\u0438\u043b \u0432\u0445\u043e\u0434 \u0441\u0435\u0440\u0432\u0435\u0440\u0430. \u0421\u0435\u0439\u0447\u0430\u0441 \u043f\u0440\u0438\u0448\u043b\u044e \u0441\u0441\u044b\u043b\u043a\u0443 \u2014 \u043e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u0435 "
+       "\u0437\u0430\u0439\u043c\u0451\u0442 \u043c\u0438\u043d\u0443\u0442\u0443.")
+S19 = ("\u0410\u043d\u0430\u043b\u0438\u0437 \u043d\u0435 \u0437\u0430\u043f\u0443\u0441\u043a\u0430\u0435\u0442\u0441\u044f: \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0430 Claude \u043d\u0435 \u0434\u0435\u0439\u0441\u0442\u0432\u0443\u0435\u0442 \u2014 \u043f\u043b\u0430\u043d \u0437\u0430\u043a\u043e\u043d\u0447\u0438\u043b\u0441\u044f \u0438\u043b\u0438 \u043d\u0435 \u043f\u0440\u043e\u0448\u043b\u0430 \u043e\u043f\u043b\u0430\u0442\u0430. "
+       "\u041f\u0440\u043e\u0432\u0435\u0440\u044c \u043e\u043f\u043b\u0430\u0442\u0443: claude.ai/settings/billing")
+S20 = "\u0410\u043d\u0430\u043b\u0438\u0437 \u043d\u0435 \u0437\u0430\u0432\u0435\u0440\u0448\u0451\u043d: \u0441\u0435\u0440\u0432\u0435\u0440\u044b Claude \u043f\u0435\u0440\u0435\u0433\u0440\u0443\u0436\u0435\u043d\u044b. \u041d\u0430\u0436\u043c\u0438 \u0435\u0449\u0451 \u0440\u0430\u0437 \u0447\u0435\u0440\u0435\u0437 10 \u043c\u0438\u043d\u0443\u0442."
+S21 = "\u0413\u043e\u0442\u043e\u0432\u043b\u044e \u0441\u0441\u044b\u043b\u043a\u0443 \u0434\u043b\u044f \u0432\u0445\u043e\u0434\u0430 \u2014 \u044d\u0442\u043e \u0434\u043e \u043c\u0438\u043d\u0443\u0442\u044b."
+S22 = ("\U0001f511 **\u041d\u043e\u0432\u044b\u0439 \u0432\u0445\u043e\u0434 Claude \u0434\u043b\u044f \u0430\u043d\u0430\u043b\u0438\u0437\u0430**\n"
+       "1. \u041e\u0442\u043a\u0440\u043e\u0439 \u0441\u0441\u044b\u043b\u043a\u0443 \u0432 Safari \u0438 \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0434\u0438 \u0432\u0445\u043e\u0434.\n"
+       "2. \u0421\u0442\u0440\u0430\u043d\u0438\u0446\u0430 \u043f\u043e\u043a\u0430\u0436\u0435\u0442 \u0434\u043b\u0438\u043d\u043d\u044b\u0439 \u043a\u043e\u0434 \u0441\u043e \u0437\u043d\u0430\u043a\u043e\u043c # \u2014 \u0441\u043a\u043e\u043f\u0438\u0440\u0443\u0439 \u0435\u0433\u043e \u0446\u0435\u043b\u0438\u043a\u043e\u043c.\n"
+       "3. \u041f\u0440\u0438\u0448\u043b\u0438 \u043a\u043e\u0434 \u0441\u044e\u0434\u0430. \u0421\u0441\u044b\u043b\u043a\u0430 \u0434\u0435\u0439\u0441\u0442\u0432\u0443\u0435\u0442 15 \u043c\u0438\u043d\u0443\u0442.\n\n{url}")
+S23 = "\u041a\u043e\u0434 \u043f\u043e\u043b\u0443\u0447\u0435\u043d, \u043f\u0440\u043e\u0432\u0435\u0440\u044f\u044e\u2026"
+S24 = ("\u041a\u043e\u0434 \u043d\u0435 \u043f\u043e\u0434\u0445\u043e\u0434\u0438\u0442: \u043d\u0443\u0436\u043d\u0430 \u0432\u0441\u044f \u0441\u0442\u0440\u043e\u043a\u0430 \u0441\u043e \u0441\u0442\u0440\u0430\u043d\u0438\u0446\u044b, \u0432\u043c\u0435\u0441\u0442\u0435 \u0441\u043e \u0437\u043d\u0430\u043a\u043e\u043c #, \u043f\u043e \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0435\u0439 \u0441\u0441\u044b\u043b\u043a\u0435. "
+       "\u041f\u0440\u0438\u0448\u043b\u0438 \u0435\u0451 \u0435\u0449\u0451 \u0440\u0430\u0437.")
+S25 = "Claude \u043d\u0435 \u043f\u0440\u0438\u043d\u044f\u043b \u043a\u043e\u0434: \u043e\u043d \u0443\u0441\u0442\u0430\u0440\u0435\u043b \u0438\u043b\u0438 \u0443\u0436\u0435 \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u043d. \u041e\u0442\u043f\u0440\u0430\u0432\u044c \u0412\u0425\u041e\u0414 \u2014 \u043f\u0440\u0438\u0448\u043b\u044e \u043d\u043e\u0432\u0443\u044e \u0441\u0441\u044b\u043b\u043a\u0443."
+S26 = "\u0412\u0440\u0435\u043c\u044f \u043d\u0430 \u0432\u0445\u043e\u0434 \u0432\u044b\u0448\u043b\u043e. \u041e\u0442\u043f\u0440\u0430\u0432\u044c \u0412\u0425\u041e\u0414 \u2014 \u043f\u0440\u0438\u0448\u043b\u044e \u043d\u043e\u0432\u0443\u044e \u0441\u0441\u044b\u043b\u043a\u0443."
+S27 = "\u2705 \u0412\u0445\u043e\u0434 \u043e\u0431\u043d\u043e\u0432\u043b\u0451\u043d. \u041d\u0430\u0436\u043c\u0438 " + S1 + "."
+S28 = "\u0412\u0445\u043e\u0434 \u043d\u0435 \u043e\u0431\u043d\u043e\u0432\u043b\u0451\u043d. \u041e\u0442\u043f\u0440\u0430\u0432\u044c \u0412\u0425\u041e\u0414 \u0435\u0449\u0451 \u0440\u0430\u0437."
+S29 = ("\U0001f511 \u0412\u0445\u043e\u0434 Claude \u043d\u0430 \u0441\u0435\u0440\u0432\u0435\u0440\u0435 \u0431\u043e\u043b\u044c\u0448\u0435 \u043d\u0435 \u0434\u0435\u0439\u0441\u0442\u0432\u0443\u0435\u0442 \u2014 \u0430\u043d\u0430\u043b\u0438\u0437 \u043d\u0435 \u0437\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u0441\u044f. \u041e\u0442\u043f\u0440\u0430\u0432\u044c \u0412\u0425\u041e\u0414: "
+       "\u043e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u0435 \u0437\u0430\u0439\u043c\u0451\u0442 \u043c\u0438\u043d\u0443\u0442\u0443.")
+S30 = "\u042d\u0442\u0430 \u0441\u0441\u044b\u043b\u043a\u0430 \u0443\u0436\u0435 \u043d\u0435 \u0434\u0435\u0439\u0441\u0442\u0432\u0443\u0435\u0442. \u041e\u0442\u043f\u0440\u0430\u0432\u044c \u0412\u0425\u041e\u0414 \u2014 \u043f\u0440\u0438\u0448\u043b\u044e \u043d\u043e\u0432\u0443\u044e."
 # Alert templates: TZ-54 §12.1's placeholders (the Tbilisi time, the date, SYMBOL, OLD,
 # NEW, catalogName and title) are the format fields below.
 A1 = ("\u26a1 Binance \u00b7 {hhmm} \u0422\u0431\u0438\u043b\u0438\u0441\u0438 \u00b7 "
@@ -406,6 +431,57 @@ def request_stop(source):
     name = "%d-%s-%d.stop" % (created_ms, source, os.getpid())
     atomic_write(os.path.join(STOP_DIR, name), {"source": source, "created_ms": created_ms}, mode=0o660)
     return "requested"
+
+
+# --- TZ-99: the login lane's spool and record -------------------------------------
+def login_active():
+    return os.path.exists(LOGIN_ACTIVE)
+
+
+def spooled(directory, suffix):
+    """The names in a spool directory that end with suffix and do not start with "."; none where it is missing."""
+    try:
+        return [name for name in os.listdir(directory) if name.endswith(suffix) and not name.startswith(".")]
+    except FileNotFoundError:
+        return []
+
+
+def leave(directory, source, suffix, doc):
+    """One file for another unit to take, named the way a request is named."""
+    created_ms = int(time.time() * 1000)
+    while os.path.exists(os.path.join(directory, "%d-%s-%d%s" % (created_ms, source, os.getpid(), suffix))):
+        created_ms += 1
+    name = "%d-%s-%d%s" % (created_ms, source, os.getpid(), suffix)
+    atomic_write(os.path.join(directory, name), dict(doc, source=source, created_ms=created_ms), mode=0o660)
+
+
+def take(path):
+    """The document of a spooled file, and the file gone; {} where it cannot be read."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except (OSError, ValueError):
+        doc = {}
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
+    return doc if isinstance(doc, dict) else {}
+
+
+def request_login(source, why=None):
+    """A new login asked for: by the owner's word, or by a run whose login the API refused, with the reason's word."""
+    leave(LOGIN_DIR, source, ".start", {"why": why})
+
+
+def read_login():
+    """login.json, or {} where it is not there or not readable."""
+    try:
+        with open(LOGIN_JSON, encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except (OSError, ValueError):
+        return {}
+    return doc if isinstance(doc, dict) else {}
 
 
 def _write_request(source):

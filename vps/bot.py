@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""The Telegram bot (TZ-54 B4, TZ-55 B3, TZ-60 B2): answers the owner's chat and
-nothing else, starts a run from one button, asks for the owner's typed stop and
+"""The Telegram bot (TZ-54 B4, TZ-55 B3, TZ-60 B2, TZ-99): answers the owner's chat and
+nothing else, starts a run from one button, asks for the owner's typed stop, passes his
+word for a new Claude login and its code to crypto-login.service, and
 delivers the outbox. An outbox file one of whose chunks is refused in both forms
 is set aside as <name>.dead, so it never holds the files behind it.
 
@@ -38,6 +39,8 @@ KEYBOARD = {"keyboard": [[{"text": common.S1}]], "resize_keyboard": True, "is_pe
 NO_PREVIEW = {"is_disabled": True}
 DEAD_SUFFIX = ".dead"                 # TZ-55 B3: outbox_files() never lists it; cleanup.py ages it out
 STOP_WORDS = ("stop", "/stop", "\u0441\u0442\u043e\u043f")   # TZ-60 §12.6
+LOGIN_WORDS = ("login", "/login", "\u0432\u0445\u043e\u0434")   # TZ-99
+A_CODE = re.compile(r"\S{20,}")      # TZ-99: one long word; whether it is the link's code, vps/login.py judges
 
 
 # --- TZ-54 §12.3: conversion; TZ-71 adds code spans, fenced blocks and quotes -----
@@ -45,6 +48,7 @@ _HEADER = re.compile(r"^#{1,6} (.+)$")
 _BOLD = re.compile(r"\*\*(.+?)\*\*")
 _CODE = re.compile(r"`([^`]+)`")    # TZ-71: a code span -- Telegram copies its text on a tap
 FENCE = "```"                       # TZ-71: a fenced block, its lines verbatim in one <pre>
+BREAK = "\u2063"                     # TZ-99: a line holding this alone ends a message (methodology section 2)
 QUOTE, FOLD = "> ", ">> "           # TZ-71: a quote, and a quote that opens on a tap
 
 
@@ -171,20 +175,36 @@ def _cut(source, limit):
     return [source[k:k + limit] for k in range(0, len(source), limit)] or [source]
 
 
+def messages(text):
+    """The text's messages: its lines between two BREAK lines (TZ-99)."""
+    out = [[]]
+    for line in text.split("\n"):
+        if line.strip() == BREAK:
+            out.append([])
+        else:
+            out[-1].append(line)
+    return out
+
+
 def chunk(text, limit=CHUNK_LIMIT):
-    """Units packed in order while a chunk's visible length — each unit's
-    visible length plus one for the joining newline — stays within the limit.
+    """Each message of the text packed on its own: units in order while a chunk's visible length — each unit's
+    visible length plus one for the joining newline — stays within the limit, a longer message cut at its last
+    blank line, so that a card or an event stays whole (TZ-99), and between two units where it has none.
     Empty or blank chunks are dropped. Each chunk is (html, plain fallback)."""
-    chunks, units, size = [], [], 0
-    for unit in _units(text.split("\n"), limit):
-        cost = visible_len(unit[0]) + 1
-        if units and size + cost - 1 > limit:
+    chunks = []
+    for lines in messages(text):
+        units, size = [], 0
+        for unit in _units(lines, limit):
+            cost = visible_len(unit[0]) + 1
+            if units and size + cost - 1 > limit:
+                blank = max((k for k in range(1, len(units)) if units[k][1].strip() == ""), default=None)
+                chunks.append(units[:blank])
+                units = units[blank + 1:] if blank else []
+                size = sum(visible_len(u[0]) + 1 for u in units)
+            units.append(unit)
+            size += cost
+        if units:
             chunks.append(units)
-            units, size = [], 0
-        units.append(unit)
-        size += cost
-    if units:
-        chunks.append(units)
     result = []
     for group in chunks:
         body = "\n".join(u[0] for u in group)
@@ -196,14 +216,13 @@ def chunk(text, limit=CHUNK_LIMIT):
 
 
 # --- TZ-54 §12.4: the owner filter ---------------------------------------------
-def is_stop(text):
-    """The owner's stop: the text with surrounding whitespace and a trailing «!» or «.» removed,
-    case-folded, is one of STOP_WORDS."""
-    return isinstance(text, str) and text.strip().rstrip("!.").strip().casefold() in STOP_WORDS
+def is_word(text, words):
+    """The text with surrounding whitespace and a trailing «!» or «.» removed, case-folded, is one of the words."""
+    return isinstance(text, str) and text.strip().rstrip("!.").strip().casefold() in words
 
 
 def classify(update, owner_id, now):
-    """S2, request, stop, S8 or dropped."""
+    """S2, request, stop, login, code, S8 or dropped."""
     msg = update.get("message") if isinstance(update, dict) else None
     if not isinstance(msg, dict):
         return "dropped"
@@ -218,8 +237,12 @@ def classify(update, owner_id, now):
         return "S2"
     if text in ("/run", common.S1):
         return "request"
-    if is_stop(text):
+    if is_word(text, STOP_WORDS):
         return "stop"
+    if is_word(text, LOGIN_WORDS):
+        return "login"
+    if isinstance(text, str) and A_CODE.fullmatch(text.strip()):
+        return "code"
     return "S8"
 
 
@@ -303,7 +326,7 @@ def send_file(api, chat_id, path):
                 common.log("bot: outbox file %s refused in both forms, renamed %s%s" % (name, name, DEAD_SUFFIX))
                 return stats
             if index > 0:
-                rest = "\n".join(p for _, p in chunks[index:])
+                rest = ("\n" + BREAK + "\n").join(p for _, p in chunks[index:])
                 common.atomic_write(path, {"kind": doc.get("kind"), "text": rest,
                                            "created_ms": doc.get("created_ms")})
             return stats
@@ -406,26 +429,40 @@ def send_outbox_once():
     return 0 if all_ok else 1
 
 
-def respond(api, owner, verdict):
-    """The answer to one acted update (TZ-60 §12.6)."""
+def reply(verdict, text=None):
+    """What one acted update asks for, done, and the line that answers it (TZ-60 §12.6, TZ-99)."""
     if verdict == "S2":
-        api.send(owner, common.S2, keyboard=True)
-    elif verdict == "S8":
-        api.send(owner, common.S8, keyboard=True)
-    elif verdict == "stop":
-        if common.run_active() or common.pending_requests():
-            common.request_stop("bot")
-            api.send(owner, common.S12, keyboard=True)
-        else:
-            api.send(owner, common.S14, keyboard=True)
-    elif not common.runs_enabled():
-        api.send(owner, common.S5, keyboard=True)
-    elif common.run_active():
-        api.send(owner, common.S4, keyboard=True)
-    elif common.request_run("bot") == "requested":
-        api.send(owner, common.S3, keyboard=True)
-    else:
-        api.send(owner, common.S5, keyboard=True)
+        return common.S2
+    if verdict == "S8":
+        return common.S8
+    if verdict == "stop":
+        if not (common.run_active() or common.pending_requests()):
+            return common.S14
+        common.request_stop("bot")
+        return common.S12
+    if verdict == "login":
+        common.request_login("bot")
+        return common.S21
+    if verdict == "code":
+        if not common.login_active():
+            return common.S30
+        common.leave(common.LOGIN_DIR, "bot", ".code", {"code": text.strip()})
+        return common.S23
+    if not common.runs_enabled():
+        return common.S5
+    if common.run_active():
+        return common.S4
+    return common.S3 if common.request_run("bot") == "requested" else common.S5
+
+
+def respond(api, owner, verdict, text=None):
+    """The answer to one acted update, sent with the button; a line Telegram did not take goes to the outbox, which
+    is sent until it is taken (TZ-99)."""
+    line = reply(verdict, text)
+    status, doc = api.send(owner, line, keyboard=True)
+    if not (status == 200 and doc.get("ok")):
+        common.log("bot: reply not taken status=%s, left in the outbox" % status)
+        common.write_outbox("notice", line)
 
 
 def read_offset():
@@ -465,7 +502,7 @@ def service():
                     counters["dropped"] += 1
                     continue
                 counters["acted"] += 1
-                respond(api, owner, verdict)
+                respond(api, owner, verdict, update["message"].get("text"))
             if updates:
                 common.atomic_write(COUNTERS_FILE, counters)
                 common.log("bot: updates=%d acted_total=%d dropped_total=%d"

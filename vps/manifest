@@ -5,6 +5,8 @@ crypto-bot.service
 crypto-run.path
 crypto-announce.service
 crypto-stop.path
+crypto-login.path
+crypto-login-check.timer
 crypto-paper.service
 crypto-etf.timer
 crypto-score.timer

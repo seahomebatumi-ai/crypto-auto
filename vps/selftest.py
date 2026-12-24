@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The VPS assistant's selftest (TZ-54 B10, TZ-55 B7, TZ-56 B5, TZ-57 B5, TZ-58 B3, TZ-60 B7,
-TZ-62 B2, TZ-64 B4, TZ-65 B1, TZ-69 B1, TZ-71 B2, TZ-72 B1, TZ-79 B1, TZ-84, TZ-86, TZ-87, TZ-88): the sections of TZ-54 §12.14 with TZ-55 §12.7's,
+TZ-62 B2, TZ-64 B4, TZ-65 B1, TZ-69 B1, TZ-71 B2, TZ-72 B1, TZ-79 B1, TZ-84, TZ-86, TZ-87, TZ-88, TZ-99): the sections of TZ-54 §12.14 with TZ-55 §12.7's,
 TZ-56 §12.6's, TZ-57 §12.8's, TZ-58 §12.7's, TZ-60 §12.11's, TZ-62 §12.4's, TZ-64's, TZ-65's, TZ-69's, TZ-71's and
 TZ-72's changed and new ones, each printing
 `section <X>: checks <n> failed <m>`, then the total.
@@ -27,6 +27,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import time
 import tracemalloc
 import types
@@ -48,6 +49,7 @@ import common  # noqa: E402
 import etf  # noqa: E402
 import exchange  # noqa: E402
 import liq  # noqa: E402
+import login  # noqa: E402
 import paper  # noqa: E402
 import press  # noqa: E402
 import radar  # noqa: E402
@@ -7198,6 +7200,481 @@ def by_tid_flip():
     return sorted(ak_sweep(0), key=lambda f: f["tid"])
 
 
+# --- AM: the run's login, a press no session answered, and the bot's messages (TZ-99) ----------------
+# The screens are CLI 2.1.355's own bytes, read 24.12.2026 on a local stand-in for the sign-in host; after the token the
+# stub moves the cursor where that build writes a newline, the screen that joined a word to the token in TZ-73.
+STUB_CLAUDE_AM = r'''#!/usr/bin/env python3
+import json, os, sys, time
+here = os.path.dirname(os.path.abspath(__file__))
+def say(name):
+    with open(os.path.join(here, name)) as fh:
+        return fh.read().strip()
+with open(os.path.join(here, "calls"), "a") as fh:
+    fh.write(json.dumps([sys.argv[1:], os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"), os.getcwd(),
+                         os.environ.get("CLAUDE_CODE_FULL_SIGN_IN_LINK")]) + "\n")
+if sys.argv[1:2] == ["-p"]:
+    mode, model = say("api"), sys.argv[sys.argv.index("--model") + 1]
+    doc = {"is_error": True, "api_error_status": None, "result": "API Error"}
+    if mode == "dead":
+        doc.update(api_error_status=401, result="Failed to authenticate: OAuth token revoked. Set CLAUDE_CODE_OAUTH_TOKEN")
+    elif mode == "plan":
+        doc.update(api_error_status=403, result="Claude Code can't use your Claude subscription, usually because")
+    elif mode == "busy":
+        doc.update(api_error_status=529, result="API Error: 529 Overloaded")
+    elif mode == "odd" and model == "claude-login-check":
+        doc.update(api_error_status=401, result="Failed to authenticate. API Error: 401 OAuth access token is invalid.")
+    elif model == "claude-login-check":
+        doc.update(api_error_status=404, result="There's an issue with the selected model (claude-login-check).")
+    else:
+        doc.update(is_error=False, result="ok")
+    print(json.dumps(doc))
+    sys.exit(1 if doc["is_error"] else 0)
+out = sys.stdout
+state = "st" + os.urandom(12).hex()
+url = ("https://claude.com/cai/oauth/authorize?code=true&client_id=x&scope=user%3Ainference&code_challenge=c-_1"
+       "&code_challenge_method=S256&state=" + state)
+if say("link") == "none":
+    out.write("\x1b[31mno link\x1b[39m\r\n"); out.flush(); sys.exit(1)
+out.write("Browser didn't open?\x1b[23GUse the URL\x1b[35Gbelow\r\r\n\x1b]8;id=a;" + url + "\x07\x1b[38;5;248m" + url[:200])
+out.flush(); time.sleep(0.3)
+out.write(url[200:] + "\x1b[39m\x1b]8;;\x07\r\r\n\x1b[2GPaste\x1b[8Gcode\x1b[13Ghere\x1b[4G\x1b[7m \x1b[27m"); out.flush()
+code = sys.stdin.readline().strip()
+with open(os.path.join(here, "code"), "w") as fh:
+    fh.write(code)
+if not code.startswith("good"):
+    out.write("\x1b[38;5;211m\u2718\x1b[4GOAuth\x1b[10Gerror: That code wasn't accepted.\x1b[39m\r\r\nPress Enter"); out.flush()
+    time.sleep(30)
+out.write("\x1b[38;5;114m\u2714 Long-lived authentication token created\x1b[39m\r\r\n\x1b[38;5;220m" + say("token")
+          + "\x1b[39m\x1b[1B\x1b[2GStore this token securely.\r\r\n"); out.flush()
+'''
+# CLI 2.1.355's own sentences, read the same day on a local stand-in for the API.
+AM_RESULTS = (
+    (401, "Failed to authenticate: OAuth token revoked. Set CLAUDE_CODE_OAUTH_TOKEN to a new token from `claude setup-token`, "
+          "or unset it and run `claude auth login`.", ("401", "revoked"), "S18"),
+    (401, "Failed to authenticate. API Error: 401 OAuth access token is invalid.", ("401", "invalid"), "S18"),
+    (401, "Failed to authenticate. API Error: 401 OAuth access token has expired. Obtain a new token or refresh your "
+          "existing token.", ("401", "expired"), "S18"),
+    (401, "Failed to authenticate. API Error: 401 Invalid authentication credentials", ("401", "credentials"), "S18"),
+    (403, "Claude Code can't use your Claude subscription, usually because your plan has ended or a payment is past due",
+     ("403", "plan"), "S19"),
+    (403, "Failed to authenticate. API Error: 403 Request not allowed", ("403", "-"), "S7"),
+    (429, "You've hit your session limit", ("429", "-"), "S17"),
+    (529, "API Error: 529 Overloaded", ("529", "-"), "S20"),
+    (404, "There's an issue with the selected model", ("404", "-"), "S7"),
+    (None, "API Error: Unable to connect to API", ("-", "-"), "S7"))
+
+
+class LostApi(bot.Api):
+    """A Telegram that takes nothing."""
+    CHUNK_SPACING_S = 0
+
+    def __init__(self):
+        bot.Api.__init__(self, "selftest-token")
+
+    def call(self, method, params, timeout=common.HTTP_TIMEOUT_S):
+        return 0, {"description": "URLError"}
+
+
+def section_am(s):
+    tmp = tempfile.mkdtemp(prefix="vps-selftest-am.")
+    names = ("OUTBOX_DIR", "REQUESTS_DIR", "LOGIN_DIR", "LOGIN_JSON", "LOGIN_ACTIVE", "RUN_ACTIVE", "RUNS_ENABLED", "STATE_DIR")
+    saved = [(common, n, getattr(common, n)) for n in names]
+    saved += [(login, n, getattr(login, n)) for n in ("CREDENTIAL", "RUN_USER", "CODE_S", "LINK_S", "TOKEN_S")]
+    saved += [(run, n, getattr(run, n)) for n in ("CLI", "CLAUDE", "WRITER", "PRESS", "own_memory_max", "own_swap_max")]
+    saved += [(bot, "CHUNK_SPACING_S", bot.CHUNK_SPACING_S)]
+    saved_env = {k: os.environ.get(k) for k in ("RUNTIME_DIRECTORY", "CREDENTIALS_DIRECTORY", "PATH", run.LOGIN_ENV,
+                                                "SELFTEST_O_WRITER_SAW")}
+    saved_term = signal.getsignal(signal.SIGTERM)
+    try:
+        for d in ("outbox", "requests", "login", "state", "run", "cred", "cli"):
+            os.makedirs(os.path.join(tmp, d))
+        at = lambda *parts: os.path.join(tmp, *parts)
+        common.OUTBOX_DIR, common.REQUESTS_DIR, common.LOGIN_DIR = at("outbox"), at("requests"), at("login")
+        common.STATE_DIR, common.LOGIN_JSON, common.RUNS_ENABLED = at("state"), at("state", "login.json"), at("state", "on")
+        common.LOGIN_ACTIVE, common.RUN_ACTIVE, bot.CHUNK_SPACING_S = at("no-login"), at("no-run"), 0
+        open(common.RUNS_ENABLED, "w").close()
+        am_bot(s, at)
+        am_messages(s)
+        am_press(s, tmp)
+        am_run(s, at)
+        am_login(s, at)
+        am_check(s, at)
+        am_cleanup(s, at)
+    finally:
+        signal.signal(signal.SIGTERM, saved_term)
+        for mod, name, value in saved:
+            setattr(mod, name, value)
+        for k, v in saved_env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        shutil.rmtree(tmp, ignore_errors=True)
+    am_units(s)
+
+
+def am_told(at):
+    """The notices left in the outbox, in order, and the outbox emptied."""
+    out = notices(at("outbox"))
+    for name in os.listdir(at("outbox")):
+        os.unlink(at("outbox", name))
+    return out
+
+
+def am_bot(s, at):
+    now = 1700000000
+    say = lambda text, chat=1: bot.classify({"message": {"chat": {"type": "private", "id": chat}, "date": now, "text": text}}, 1, now)
+    for text, want in (("Вход", "login"), (" ВХОД! ", "login"), ("/login", "login"), ("вход в сделку", "S8"),
+                       ("a" * 40 + "#" + "b" * 43, "code"), ("\n" + "a" * 40 + "#" + "b" * 43 + "\n", "code"),
+                       ("a" * 40, "code"), ("a" * 19, "S8"), ("стоп", "stop"), (common.S1, "request")):
+        s.check("classify: %r is %s" % (text[:24], want), say(text) == want)
+    s.check("classify: another chat's login word and code are dropped",
+            say("вход", 2) == "dropped" and say("a" * 40 + "#" + "b" * 43, 2) == "dropped")
+    s.check("the login word asks for a link: one .start file, S21", bot.reply("login") == common.S21
+            and [common.take(at("login", n))["source"] for n in common.spooled(at("login"), ".start")] == ["bot"])
+    s.check("a code no login waits for is answered, never kept", bot.reply("code", "x" * 30) == common.S30
+            and os.listdir(at("login")) == [])
+    common.LOGIN_ACTIVE = at("login")
+    s.check("a code a login waits for goes to it, trimmed", bot.reply("code", " x#y \n") == common.S23
+            and [common.take(at("login", n))["code"] for n in common.spooled(at("login"), ".code")] == ["x#y"])
+    common.LOGIN_ACTIVE = at("no-login")
+    s.check("the commands name the login word", common.S8.endswith("СТОП · ВХОД"))
+    with contextlib.redirect_stdout(io.StringIO()):
+        bot.respond(MockApi(), 1, "S8")
+        taken = am_told(at)
+        bot.respond(LostApi(), 1, "request")
+    s.check("a reply Telegram took is not sent twice", taken == [])
+    s.check("a reply Telegram did not take waits in the outbox, and the run is asked for all the same",
+            am_told(at) == [common.S3] and len(files_ending(at("requests"), ".req")) == 1)
+    for name in os.listdir(at("requests")):
+        os.unlink(at("requests", name))
+
+
+def am_messages(s):
+    text = "# A\nfirst\n\u2063\n# B\nsecond\n\u2063\n# C\nthird"
+    s.check("a break line ends a message", [p for _, p in bot.chunk(text)] == ["# A\nfirst", "# B\nsecond", "# C\nthird"])
+    s.check("no break line prints", all("\u2063" not in h + p for h, p in bot.chunk(text)))
+    card = lambda k: "\n".join(["**%d. card**" % k] + ["line %d of it, and some more words" % n for n in range(9)])
+    cards = [card(k) for k in range(1, 7)]
+    got = [p for _, p in bot.chunk("\n\n".join(cards), 1000)]
+    s.check("a longer message is cut between two cards, never inside one", len(got) > 1
+            and "\n\n".join(got).split("\n\n") == cards and all(p.startswith("**") for p in got))
+    s.check("every message within the limit", all(bot.visible_len(h) <= 1000 for h, _ in bot.chunk("\n\n".join(cards), 1000)))
+    folder = tempfile.mkdtemp(prefix="vps-selftest-am.")
+    try:
+        outbox_doc(folder, "1-answer-1.json", "answer", "one\n\u2063\n" + MockApi.CUT + "\n\u2063\nthree")
+        path = os.path.join(folder, "1-answer-1.json")
+        stats = bot.send_file(MockApi(), 1, path)
+        with open(path, encoding="utf-8") as fh:
+            rest = json.load(fh)["text"]
+        s.check("the messages left after a cut stay two messages", stats["accepted"] == 1
+                and [p for _, p in bot.chunk(rest)] == [MockApi.CUT, "three"])
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def am_press(s, tmp):
+    # The maps of 27.11, 04.12 and 10.12.2026, where no zone held the price, and of 24.12.2026, where one did.
+    zone = lambda lo, hi: dict(lo=lo, hi=hi)
+    for label, mp, want in (
+            ("27.11", dict(bear=60351.2, bull=58746.1, R=[zone(59877.6, 60351.2), zone(60978.3, 61603.3)],
+                           S=[zone(58746.1, 59053.8), zone(55126.7, 55126.7)]), (60978.3, 55126.7)),
+            ("04.12", dict(bear=57831.0, bull=50818.9, R=[zone(57256.5, 57831.0), zone(58200.1, 58750.0)],
+                           S=[zone(50818.9, 50818.9), zone(50078.3, 50144.0)]), (58200.1, 50144.0)),
+            ("10.12", dict(bear=48750.0, bull=46815.1, R=[zone(48146.9, 48750.0), zone(50818.9, 51104.4)],
+                           S=[zone(46815.1, 47481.2), zone(46045.3, 46529.1)]), (50818.9, 46529.1)),
+            ("24.12", dict(bear=48750.0, bull=48146.9, R=[zone(49580.0, 49580.0), zone(50818.9, 51104.4)],
+                           S=[zone(47289.0, 47470.6), zone(46483.2, 46529.1)]), (49580.0, 47470.6)),
+            ("one zone a side", dict(bear=110.0, bull=90.0, R=[zone(105.0, 110.0)], S=[zone(90.0, 95.0)]), (None, None))):
+        s.check("the path past the cancel prices, %s" % label, press.beyond(mp) == want)
+    with contextlib.redirect_stdout(io.StringIO()) as out:
+        code = press.main([]), press.main(["--tree", tmp])
+    s.check("press.py with no mode presses nothing: exit 2 and the modes", code == (2, 2)
+            and out.getvalue().count("press: name a mode: press | brief | final") == 2 and not os.path.exists(tmp + "/analyst"))
+    kinds = {"BTCUSDT": "flat", "AAAUSDT": "long", "BBBUSDT": "flat", "CCCUSDT": "short", "DDDUSDT": "flat",
+             "EEEUSDT": "short", "FFFUSDT": "long", "IIIUSDT": "flat", "JJJUSDT": "flat", "KKKUSDT": "flat"}
+    os.makedirs(os.path.join(tmp, "p"))
+    tree = af_tree(os.path.join(tmp, "p"))
+    rec = press.press(tree, AF_FREEZE, net=AfNet(kinds), day_of=af_day_of, score_paths=("/nonexistent", "/nonexistent"),
+                      etf_path="/nonexistent", deriv_path="/nonexistent")
+    text = press.digest(rec)
+    lines = text.split("\n")
+    s.check("digest: its title, the freeze and what is missing", lines[0] == "# 📊 ДАННЫЕ СЕРВЕРА — БЕЗ АНАЛИЗА CLAUDE"
+            and lines[1] == "На пт 02.07 · 13:00 Тбилиси" and lines[2].startswith("⚠️ Новости и разлоки не проверены"))
+    s.check("digest: an entry of the list is named, its levels left to the morning's message",
+            "⚡ **AAA лонг** — вход сегодня, уровни в утреннем сообщении" in lines)
+    s.check("digest: a trigger of the list carries its price and the price now",
+            any(l.startswith("⏳ **BBB шорт** — если день закроется ниже $") and " · сейчас $" in l for l in lines))
+    signals = text.split("\u2501" * 24)[0]
+    s.check("digest: no refused coin, none outside the list", len(signals) < len(text)
+            and not any(x in signals for x in ("DDD", "III", "JJJ", "EEE", "FFF", "KKK")))
+    s.check("digest: the press's blocks as they read", all("\n".join(rec["blocks"][k]) in text for k in ("world", "deriv", "positions")))
+    s.check("digest: no ETF section where the record does not stand", "ETF" not in text)
+    s.check("digest: no order, no size", not any(w in text for w in ("Стоп", "Маржа", "плечо", "Позиция:", "👉")))
+    s.check("digest: one message", len(bot.chunk(text)) == 1)
+    s.check("digest: nothing behind a failed gate", press.digest(dict(rec, gate=3)) is None)
+    calm = press.digest(dict(rec, cards=[]))
+    s.check("digest: no signal is said in words", "Сегодня входов нет, и ни одна монета не близка ко входу" in calm)
+
+
+def am_run(s, at):
+    for status, text, want, notice in AM_RESULTS:
+        doc = {"is_error": True, "api_error_status": status, "result": text}
+        s.check("refusal: %s %s" % want, run.refusal(doc) == want)
+        s.check("notice of %s %s: %s" % (want[0], want[1], notice), run.notice_of(*want) == getattr(common, notice))
+    s.check("refusal: an answer is none, whatever it quotes", run.refusal({"is_error": False, "result": "revoked"}) == ("-", "-"))
+    s.check("the login's and the limit's status", (run.LOGIN_STATUS, run.LIMIT_STATUS) == ("401", "429"))
+    kinds = {"BTCUSDT": "flat", "AAAUSDT": "long"}
+    os.makedirs(at("q"))
+    rec = press.press(af_tree(at("q")), AF_FREEZE, net=AfNet(kinds), day_of=af_day_of, score_paths=("/nonexistent",) * 2,
+                      etf_path="/nonexistent", deriv_path="/nonexistent")
+    with open(at("rec.json"), "w", encoding="utf-8") as fh:
+        json.dump(rec, fh, default=str)
+    stub_press = ("import os, shutil, sys\ntree = sys.argv[sys.argv.index('--tree') + 1]\nassert sys.argv[1] == 'press'\n"
+                  "d = os.path.join(tree, 'analyst', 'press')\nos.makedirs(d, exist_ok=True)\n"
+                  "shutil.copy(%r, os.path.join(d, 'STEM.json'))\nprint('press: stem=STEM gate=0')\n" % at("rec.json"))
+    with open(at("press-stub.py"), "w") as fh:
+        fh.write(stub_press)
+    stub = ("#!/usr/bin/env python3\nimport json, sys\njson.dump({'type': 'result', 'subtype': 'success', 'is_error': True, "
+            "'api_error_status': %r, 'result': %r, 'num_turns': 1, 'duration_ms': 2212, 'modelUsage': {}, 'usage': {}}, "
+            "sys.stdout)\nsys.exit(1)\n")
+    common.atomic_write(common.LOGIN_JSON, {"k": "login", "born": "2026-12-10T13:36:00Z"}, mode=0o644)
+    for k, (status, text, want, notice) in enumerate((AM_RESULTS[0], AM_RESULTS[6], (None, None, ("401", "absent"), "S18"),
+                                                      AM_RESULTS[7])):
+        os.makedirs(at("o%d" % k))
+        paths, tree, _ = o_fixtures(at("o%d" % k), stub % (status, text), "sk-ant-oat01-selftest-planted-" + os.urandom(6).hex())
+        if text is None:
+            os.unlink(os.path.join(paths["creds"], run.LOGIN_CREDENTIAL))
+        if want[0] == "529":
+            _git(tree, "remote", "set-url", "--push", "origin", at("nowhere"))
+        os.environ.update({"PATH": paths["bin"] + os.pathsep + (os.environ.get("PATH") or ""), "RUNTIME_DIRECTORY": paths["runtime"],
+                           "CREDENTIALS_DIRECTORY": paths["creds"], "SELFTEST_O_WRITER_SAW": at("writer-saw")})
+        common.REQUESTS_DIR = paths["requests"]
+        run.WRITER, run.PRESS = os.path.join(paths["bin"], "writer-stub.py"), at("press-stub.py")
+        run.CLAUDE, run.own_memory_max, run.own_swap_max = stub_cli(paths), (lambda: None), (lambda: None)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            code = run.main(["--tree", tree])
+        told, asked = am_told(at), [common.take(at("login", n)) for n in common.spooled(at("login"), ".start")]
+        s.check("a press answered %s: exit 1, its cause by name, then the press's own numbers" % want[0], code == 1
+                and told == [getattr(common, notice), press.digest(rec)])
+        s.check("a press answered %s asks for a new login: %s" % (want[0], want[0] == "401"),
+                [(d.get("source"), d.get("why")) for d in asked] == ([("run", want[1])] if want[0] == "401" else []))
+        if want[0] == "529":
+            s.check("the numbers of a record git did not take reach him all the same", "press_pushed=no" in out.getvalue())
+            continue
+        _git(tree, "fetch", "-q", "origin")
+        usage = json.loads(_v_git(tree, "show", "origin/main:analyst/press/STEM-usage.json").stdout or "{}")
+        s.check("its record keeps the reason's word and the login's birth, never the sentence", usage.get("why") == want[1]
+                and usage.get("login") == {"k": "login", "born": "2026-12-10T13:36:00Z"}
+                and "CLAUDE_CODE_OAUTH_TOKEN" not in json.dumps(usage) + out.getvalue())
+    saved = common.request_login
+    try:
+        common.request_login = lambda *a: (_ for _ in ()).throw(FileNotFoundError())
+        with contextlib.redirect_stdout(io.StringIO()):
+            run.tell(None, "401", "revoked")
+        s.check("where no login can be asked for, no link is promised", am_told(at) == [common.S7])
+    finally:
+        common.request_login = saved
+
+
+def am_login(s, at):
+    """login.main() with the stub CLI on a real pseudo-terminal, the owner's side played through bot.reply()."""
+    with open(at("cli", "claude"), "w") as fh:
+        fh.write(STUB_CLAUDE_AM)
+    os.chmod(at("cli", "claude"), 0o755)
+    old, new = "sk-ant-oat01-" + "o" * 95, "sk-ant-oat01-" + "N-_9" * 23 + "abc"
+
+    def put(name, text):
+        with open(at("cli", name), "w") as fh:
+            fh.write(text)
+
+    for name, text in (("api", "live"), ("link", "yes"), ("token", new), ("calls", "")):
+        put(name, text)
+    login.CREDENTIAL, login.RUN_USER, run.CLI = at("cred", "claude-oauth-token"), None, at("cli", "claude")
+    login.LINK_S, login.CODE_S, login.TOKEN_S = 20, 20, 10
+    common.LOGIN_ACTIVE = at("run")
+    os.environ["RUNTIME_DIRECTORY"] = at("run")
+
+    def session(answers, why=None, source="bot"):
+        """One run of login.py: each link it sends is answered by the next of `answers`, a function of its state."""
+        with open(login.CREDENTIAL, "w") as fh:
+            fh.write(old)
+        os.chmod(login.CREDENTIAL, 0o600)
+        put("calls", "")
+        am_told(at)
+        common.request_login(source, why)
+        out, done, sent = io.StringIO(), [], []
+        waiting = list(answers)
+
+        def owner():
+            seen = set()
+            while not done:
+                for text in notices(at("outbox")):
+                    m = re.search(r"\bstate=(\S+)", text)
+                    if m and m.group(1) not in seen and waiting:
+                        seen.add(m.group(1))
+                        for line in waiting.pop(0)(m.group(1)):
+                            sent.append(bot.reply(*line))
+                time.sleep(0.05)
+        helper = threading.Thread(target=owner, daemon=True)
+        helper.start()
+        try:
+            with contextlib.redirect_stdout(out):
+                code = login.main([])
+        finally:
+            done.append(1)
+            helper.join(5)
+        with open(login.CREDENTIAL) as fh:
+            now = fh.read()
+        return code, now, am_told(at), out.getvalue()
+
+    good = lambda st: [("code", "good-_1#" + st)]
+    code, now, told, log = session([lambda st: [("code", "good-_1"), ("code", "good-_1#other" + st)] + good(st)], "revoked", "run")
+    s.check("a new login: the link, two texts that do not fit it, the code, done", code == 0 and [t[:12] for t in told] ==
+            [t[:12] for t in (common.S22, common.S24, common.S24, common.S27)])
+    s.check("the token stands in its file alone, whole: a word drawn after it by a cursor movement does not join it",
+            now == new and os.listdir(at("cred")) == ["claude-oauth-token"]
+            and os.stat(login.CREDENTIAL).st_mode & 0o777 == 0o600)
+    with open(at("cli", "code")) as fh:
+        s.check("the CLI was typed the owner's code", re.fullmatch(r"good-_1#st[0-9a-f]{24}", fh.read()) is not None)
+    s.check("neither the token nor the code is in the log or in a message", not any(new in t or "good-_1" in t for t in told + [log]))
+    with open(at("cli", "calls")) as fh:
+        calls = [json.loads(line) for line in fh]
+    s.check("the CLI mints with no login of its own and draws the full link", calls[0][0] == ["setup-token"]
+            and calls[0][1] is None and calls[0][3] == "1" and calls[0][2].startswith(at("run")))
+    s.check("the minted login is asked for a model that does not exist, no other", [c[0][-1] for c in calls[1:]] == [login.NO_MODEL]
+            and calls[1][1] == new)
+    s.check("nothing is left: no spool file, no home", os.listdir(at("login")) == [] and os.listdir(at("run")) == [])
+    doc = common.read_login()
+    s.check("login.json: the new login's birth and that it was taken; the refusal went with the old one",
+            doc.get("born") == doc.get("taken") and set(doc) == {"k", "born", "taken"})
+    code, now, told, log = session([lambda st: [("code", "bad#" + st)]], "revoked", "run")
+    s.check("a code Claude refuses: said, and the login that stood stands", code == 1 and now == old and told[-1] == common.S25
+            and log.endswith("crypto-login: code-refused\n"))
+    s.check("login.json: the day the run's login was refused, and why", common.read_login().get("why") == "revoked"
+            and "refused" in common.read_login())
+    code, now, told, log = session([lambda st: [("login",)], good])
+    links = [t for t in told if "state=" in t]
+    s.check("the login word again: a new link, and its code alone is taken", code == 0 and now == new and len(set(links)) == 2)
+    login.CODE_S = 1
+    code, now, told, log = session([])
+    s.check("no code in time: said, and the login that stood stands", code == 1 and now == old and told[-1] == common.S26)
+    login.CODE_S = 20
+    put("api", "dead")
+    code, now, told, log = session([good])
+    s.check("a minted login the API refuses never replaces the one that stood", code == 1 and now == old
+            and told[-1] == common.S28 and log.endswith("crypto-login: refused-revoked\n"))
+    put("api", "busy")
+    code, now, told, log = session([good])
+    s.check("a busy API is no refusal: the minted login is placed", code == 0 and now == new
+            and log.endswith("crypto-login: renewed-unknown\n") and "taken" not in common.read_login())
+    put("api", "live")
+    put("link", "none")
+    code, now, told, log = session([])
+    s.check("no link: said once, nothing written", code == 1 and now == old and told == [common.S28])
+    put("link", "yes")
+    saved = os.replace
+    try:
+        os.replace = lambda a, b: (_ for _ in ()).throw(OSError()) if str(b) == login.CREDENTIAL else saved(a, b)
+        code, now, told, log = session([good])
+    finally:
+        os.replace = saved
+    s.check("a write that fails leaves the login that stood and no copy", code == 1 and now == old and told[-1] == common.S28
+            and os.listdir(at("cred")) == ["claude-oauth-token"])
+    saved_uid = os.geteuid
+    try:
+        login.RUN_USER, os.geteuid = "cryptorun", lambda: 0
+        s.check("under root the CLI is the run's user, with no other group",
+                login.as_run_user() == dict(user="cryptorun", group="cryptorun", extra_groups=[]))
+    finally:
+        login.RUN_USER, os.geteuid = None, saved_uid
+
+
+def am_check(s, at):
+    """login.py --check: a refusal told once, a busy server never."""
+    common.LOGIN_ACTIVE = at("no-login")
+    os.environ["CREDENTIALS_DIRECTORY"] = at("cred")
+    if os.path.exists(common.LOGIN_JSON):
+        os.unlink(common.LOGIN_JSON)
+
+    def check(api, birth):
+        with open(at("cli", "api"), "w") as fh:
+            fh.write(api)
+        with open(at("cli", "calls"), "w"):
+            pass
+        os.utime(login.CREDENTIAL, (birth, birth))
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = login.main(["--check"])
+        with open(at("cli", "calls")) as fh:
+            return code, am_told(at), [json.loads(line)[0][-1] for line in fh]
+    s.check("a live login: nothing told, one question, no model's", check("live", 1000) == (0, [], [login.NO_MODEL]))
+    s.check("login.json keeps when it was taken", set(common.read_login()) == {"k", "born", "taken"})
+    s.check("a busy API: nothing told, nothing changed", check("busy", 1000)[1] == [] and set(common.read_login()) == {"k", "born", "taken"})
+    s.check("a dead login: told once, after a second question with a real model", check("dead", 1000) ==
+            (0, [common.S29], [login.NO_MODEL, run.HUNTER_MODEL]))
+    first = common.read_login().get("refused")
+    s.check("the same dead login: not told again, its first refusal kept", check("dead", 1000)[1] == [] and first is not None
+            and common.read_login().get("refused") == first and common.read_login().get("why") == "revoked")
+    s.check("a refusal a real model does not share is no refusal", check("odd", 1000)[1] == []
+            and "refused" not in common.read_login())
+    s.check("another login, born later, dead: told", check("dead", 2000)[1] == [common.S29])
+    s.check("a subscription that ended: told as one", check("plan", 3000)[1] == [common.S19])
+    common.RUN_ACTIVE = at("run")
+    s.check("a run under way: not asked", check("dead", 4000) == (0, [], []))
+    common.RUN_ACTIVE, common.LOGIN_ACTIVE = at("no-run"), at("run")
+    s.check("a login under way: not asked", check("dead", 4000) == (0, [], []))
+
+
+def am_cleanup(s, at):
+    """The daily clean-up ages the login spool as it ages the requests."""
+    saved = (cleanup.RUN_RECORDS, cleanup.ANNOUNCEMENTS, cleanup.finished_sessions)
+    try:
+        cleanup.RUN_RECORDS, cleanup.ANNOUNCEMENTS = at("nowhere"), at("nowhere")
+        cleanup.finished_sessions = lambda now: ([], [])
+        for name, age in (("1-bot-1.start", cleanup.REQUEST_MAX_AGE_S + 60), ("2-bot-1.code", 0)):
+            common.atomic_write(at("login", name), {})
+            os.utime(at("login", name), (time.time() - age,) * 2)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            cleanup.main([])
+        s.check("an old login file ages out, a fresh one stays", os.listdir(at("login")) == ["2-bot-1.code"]
+                and " requests_removed=1 " in out.getvalue())
+    finally:
+        cleanup.RUN_RECORDS, cleanup.ANNOUNCEMENTS, cleanup.finished_sessions = saved
+
+
+def am_units(s):
+    service, ask = unit_lines("crypto-login.service"), unit_lines("crypto-login-check.service")
+    s.check("crypto-login.service: root's oneshot, its program, no credential loaded, its runtime directory",
+            [x for x in service if x.startswith(("Type=", "User=", "ExecStart", "LoadCredential", "RuntimeDirectory"))] ==
+            ["Type=oneshot", "ExecStart=/usr/bin/python3 /srv/crypto-auto/vps/login.py", "RuntimeDirectory=crypto-login"]
+            and common.LOGIN_ACTIVE == "/run/crypto-login")
+    s.check("it writes the spool, the state and the credentials, nothing else",
+            "ReadWritePaths=/var/spool/crypto-auto /var/lib/crypto-auto /etc/crypto-auto/credentials" in service
+            and login.CREDENTIAL == "/etc/crypto-auto/credentials/claude-oauth-token")
+    s.check("crypto-login-check.service: the login as a credential, no write to it", [x for x in ask if x.startswith(
+            ("Type=", "User=", "ExecStart", "LoadCredential", "ReadWritePaths"))] == [
+            "Type=oneshot", "ExecStart=/usr/bin/python3 /srv/crypto-auto/vps/login.py --check",
+            "LoadCredential=claude-oauth-token:/etc/crypto-auto/credentials/claude-oauth-token",
+            "ReadWritePaths=/var/spool/crypto-auto /var/lib/crypto-auto"])
+    for name, lines in (("crypto-login.service", service), ("crypto-login-check.service", ask)):
+        s.check(name + ": its sandbox", all(x in lines for x in ("NoNewPrivileges=yes", "ProtectSystem=strict", "ProtectHome=yes",
+                                                                "PrivateTmp=yes", "MemoryMax=384M")))
+        s.check(name + ": no [Install] section, started by its path or timer alone", "[Install]" not in lines)
+    s.check("its unit outlasts a link, its code and two questions to the API", login.LINK_S + login.CODE_S + login.TOKEN_S
+            + 2 * login.ASK_S < 3600 and "TimeoutStartSec=3600" in service)
+    path = unit_lines("crypto-login.path")
+    s.check("crypto-login.path starts it on a .start file of the login spool", "PathExistsGlob=/var/spool/crypto-auto/login/*.start" in path
+            and "Unit=crypto-login.service" in path and common.LOGIN_DIR == "/var/spool/crypto-auto/login")
+    s.check("the check runs at 08:40 and 16:40 Tbilisi", "OnCalendar=*-*-* 04,12:40:00 UTC" in unit_lines("crypto-login-check.timer"))
+    with open(os.path.join(HERE, "manifest"), encoding="utf-8") as fh:
+        listed = [line.strip() for line in fh if line.strip() and not line.startswith("#")]
+    s.check("the manifest lists the path and the timer once, and neither service",
+            [listed.count(u) for u in ("crypto-login.path", "crypto-login-check.timer", "crypto-login.service",
+                                       "crypto-login-check.service")] == [1, 1, 0, 0])
+    s.check("install.sh makes the login spool for cryptoauto, setgid like the others",
+            "dir_as 2770 cryptoauto cryptoauto /var/spool/crypto-auto/login\n" in install_text())
+
+
 SECTIONS = (("A", section_a), ("B", section_b), ("C", section_c), ("D", section_d), ("E", section_e),
             ("F", section_f), ("G", section_g), ("H", section_h), ("I", section_i), ("J", section_j),
             ("K", section_k), ("L", section_l), ("M", section_m), ("N", section_n), ("O", section_o),
@@ -7205,7 +7682,8 @@ SECTIONS = (("A", section_a), ("B", section_b), ("C", section_c), ("D", section_
             ("T", section_t), ("U", section_u), ("V", section_v), ("W", section_w), ("X", section_x),
             ("Y", section_y), ("Z", section_z), ("AA", section_aa), ("AB", section_ab), ("AC", section_ac),
             ("AD", section_ad), ("AE", section_ae), ("AF", section_af), ("AG", section_ag), ("AH", section_ah),
-            ("AI", section_ai), ("AJ", section_aj), ("AK", section_ak), ("AL", section_al))
+            ("AI", section_ai), ("AJ", section_aj), ("AK", section_ak), ("AL", section_al),
+            ("AM", section_am))
 
 
 def main():

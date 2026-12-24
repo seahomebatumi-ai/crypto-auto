@@ -5,7 +5,7 @@
 
 Removes exactly: the run unit's own record directory's old entries under the run user's
 /var/lib/cryptorun/.claude/projects/, the outbox and requests spools (a .dead
-outbox file ages out like any other), and announcements.jsonl. No other
+outbox file ages out like any other), the login spool's, and announcements.jsonl. No other
 directory under any .claude/ and no clone. --dry-run prints what would be
 removed or ended and does neither.
 
@@ -184,7 +184,8 @@ def main(argv=None):
         for name in drop:
             remove(os.path.join(RUN_RECORDS, name), args.dry_run)
     outbox = old_files(common.OUTBOX_DIR, OUTBOX_MAX_AGE_S, now)
-    requests = old_files(common.REQUESTS_DIR, REQUEST_MAX_AGE_S, now)
+    requests = [path for spool in (common.REQUESTS_DIR, common.LOGIN_DIR)
+                for path in old_files(spool, REQUEST_MAX_AGE_S, now)]
     for path in outbox + requests:
         remove(path, args.dry_run)
     trimmed = trim_announcements(ANNOUNCEMENTS, int(now * 1000), args.dry_run)

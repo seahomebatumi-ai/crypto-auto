@@ -1,0 +1,9 @@
+[Unit]
+Description=Crypto assistant: a new Claude login asked for by the owner or by a refused run
+
+[Path]
+PathExistsGlob=/var/spool/crypto-auto/login/*.start
+Unit=crypto-login.service
+
+[Install]
+WantedBy=paths.target
