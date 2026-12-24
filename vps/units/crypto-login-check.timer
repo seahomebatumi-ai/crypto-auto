@@ -1,0 +1,10 @@
+[Unit]
+Description=Crypto assistant: the login check at 08:40 and 16:40 Tbilisi
+
+[Timer]
+OnCalendar=*-*-* 04,12:40:00 UTC
+Persistent=true
+Unit=crypto-login-check.service
+
+[Install]
+WantedBy=timers.target

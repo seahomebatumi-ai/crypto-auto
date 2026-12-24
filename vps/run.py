@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The run unit's program (TZ-54 B3, TZ-55 B2, TZ-56 B2, TZ-59 B1, TZ-60 B3, TZ-83, TZ-84, TZ-87, TZ-98): the writer,
-the press, then one headless role-2 session, admitted when the host's available memory less
+"""The run unit's program (TZ-54 B3, TZ-55 B2, TZ-56 B2, TZ-59 B1, TZ-60 B3, TZ-83, TZ-84, TZ-87, TZ-98, TZ-99): the
+writer, the press, then one headless role-2 session, admitted when the host's available memory less
 RESERVE_BYTES covers this unit's ceiling and its free swap covers this unit's swap
 ceiling, or when the free swap covers both (TZ-98); the answer goes to the outbox. The run has its own user and its
 own clone.
@@ -12,8 +12,9 @@ own clone.
 
 The run's own Claude login is read from $CREDENTIALS_DIRECTORY and placed in the
 environment of the claude child alone. Never prints the answer. Exit 0 answer
-handed to the outbox · 1 the session failed (notice S7, or S17 where the API answered
-429) · 75 not admitted (notice S6; SuccessExitStatus=75). A SIGTERM while
+handed to the outbox · 1 no session answered: one notice names the cause, a refused login asks
+crypto-login.service for a new one, and the press's own numbers follow (TZ-99)
+· 75 not admitted (notice S6; SuccessExitStatus=75). A SIGTERM while
 crypto-stop.service runs is the owner's stop (TZ-60 B3): logged, and no notice S7. An
 answer whose day log did not reach origin/main is followed by notice S16 (TZ-84): its
 cards are ones the card ledger never scores. TZ-87: the press (vps/press.py) writes the run's numbers into
@@ -73,8 +74,14 @@ MODEL  = "claude-opus-5-6"
 # TZ-84: the trader back at high -- the first press at xhigh (TZ-83), 26.11.2026, spent 86 % of the owner's
 # five-hour window, his report of that day; the pinned CLI lists the level for this model in its own catalog.
 EFFORT = "high"
-# TZ-84: the API's answer to an account whose window is spent.
+# TZ-84: the API's answer to an account whose window is spent; TZ-99: to a login it does not take.
 LIMIT_STATUS = "429"
+LOGIN_STATUS = "401"
+# TZ-99: why the API refused, one word by the CLI's own sentence for it (2.1.355) -- the record keeps the word, never
+# the sentence.
+PLAN = "plan"
+REASONS = (("revoked", "revoked"), ("has expired", "expired"), ("token is invalid", "invalid"),
+           ("Invalid authentication credentials", "credentials"), ("subscription", PLAN))
 # TZ-66: each alias a subagent call can name resolves to one full id in the session's environment. The Agent
 # tool's per-call model outranks any agent definition (Claude Code docs, "Subagents", read 19.10.2026), and the
 # methodology names the hunter's as `sonnet`; the sheriff runs on MODEL, the session's own.
@@ -270,8 +277,8 @@ def run_press(tree):
     the stem its line names, or None; any failure is logged and the session starts all the same."""
     start = time.monotonic()
     try:
-        proc = subprocess.run([sys.executable, PRESS, "--tree", tree], env=writer_env(), capture_output=True, text=True,
-                              timeout=PRESS_TIMEOUT_S)
+        proc = subprocess.run([sys.executable, PRESS, "press", "--tree", tree], env=writer_env(), capture_output=True,
+                              text=True, timeout=PRESS_TIMEOUT_S)
         out = proc.stdout.strip().splitlines()
         if out:
             common.log("crypto-run: " + out[-1])
@@ -280,6 +287,55 @@ def run_press(tree):
     except (OSError, subprocess.SubprocessError) as exc:
         common.log("crypto-run: press failed %s" % exc.__class__.__name__)
         return "-", None, round(time.monotonic() - start, 1)
+
+
+def press_record(tree, stem):
+    """TZ-99: the press's record as it was written, or None -- read before it is published, because a record git did not
+    take leaves the tree (publish_press) and a session can leave the tree changed."""
+    try:
+        with open(os.path.join(tree, PRESS_DIR, stem + ".json"), encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, TypeError, ValueError):
+        return None
+
+
+def refusal(doc):
+    """TZ-99: (status, why) of a session's result -- the API's HTTP status, `-` where the result names none, and the word
+    of the reason where it refused the login or the subscription."""
+    status, text = category(doc.get("api_error_status")), str(doc.get("result"))
+    return status, next((word for mark, word in REASONS if status in (LOGIN_STATUS, "403") and mark in text), "-")
+
+
+def notice_of(status, why):
+    """TZ-99: the notice that names why no session answered."""
+    if status == LOGIN_STATUS:
+        return common.S18
+    if status == LIMIT_STATUS:
+        return common.S17
+    if why == PLAN:
+        return common.S19
+    return common.S20 if re.fullmatch(r"5\d\d", status) else common.S7
+
+
+def tell(record, status, why):
+    """TZ-99: what the owner reads where no session answered: the cause by its name, then the numbers of the press's
+    record (press.digest()). A refused login asks for a new one at once: crypto-login.service sends him its link."""
+    text = notice_of(status, why)
+    if status == LOGIN_STATUS:
+        try:
+            common.request_login("run", why)
+        except OSError as exc:
+            common.log("crypto-run: no login asked for %s" % exc.__class__.__name__)
+            text = common.S7
+    common.write_outbox("notice", text)
+    if record is not None:
+        try:
+            import press
+            own = press.digest(record)
+            if own:
+                common.write_outbox("notice", own)
+        except Exception as exc:
+            common.log("crypto-run: no digest %s" % exc.__class__.__name__)
 
 
 def usage_record(stem, line, doc, extra, press_exit, press_s):
@@ -301,7 +357,8 @@ def usage_record(stem, line, doc, extra, press_exit, press_s):
             "cache_read_tokens": tokens.get("cache_read_input_tokens"),
             "cache_creation_tokens": tokens.get("cache_creation_input_tokens"),
             "cost_usd": doc.get("total_cost_usd") if finite(doc.get("total_cost_usd")) != "-" else None,
-            "models": models, "subtype": extra.get("subtype"), "api_error_status": extra.get("api_error_status")}
+            "models": models, "subtype": extra.get("subtype"), "api_error_status": extra.get("api_error_status"),
+            "why": extra.get("why"), "login": common.read_login()}
 
 
 def ledger_files(tree, state_dir=None):
@@ -420,7 +477,7 @@ def main(argv=None):
     line = {"requests": 0, "admitted": "no", "waited_s": 0, "writer_exit": "-", "claude_exit": "-",
             "is_error": "true", "num_turns": 0, "duration_ms": 0, "denials": 0, "answer_chars": 0, "log": "-",
             "press_exit": "-", "press_pushed": "-", "record": "-"}
-    extra = {"models": "-", "unpinned": "-", "denied_tools": "-"}
+    extra = {"models": "-", "unpinned": "-", "denied_tools": "-", "why": "-"}
     extra.update((name, "-") for name in RESULT_CATEGORIES)
     # TZ-56 12.4: the limits the run ran under, its peaks and its token usage.
     seen = {"memory_max": None, "memory_swap_max": None, "mem_available": "-", "swap_free": "-"}
@@ -453,6 +510,7 @@ def main(argv=None):
             common.log(entry)
         # TZ-87: the press and the record it left on main.
         common.log("crypto-run: press_exit=%(press_exit)s press_pushed=%(press_pushed)s record=%(record)s" % line)
+        common.log("crypto-run: why=%s" % extra["why"])
 
     def on_term(signum, frame):
         if os.path.exists(common.STOP_ACTIVE):
@@ -477,6 +535,7 @@ def main(argv=None):
     logs_before = day_logs(tree)
     line["writer_exit"] = subprocess.run([sys.executable, WRITER, "--tree", tree], env=writer_env()).returncode
     line["press_exit"], stem, press_s = run_press(tree)
+    record = press_record(tree, stem)
     try:
         line["press_pushed"] = publish_press(tree, stem)
     except Exception as exc:
@@ -484,10 +543,11 @@ def main(argv=None):
 
     runtime_dir = os.environ.get("RUNTIME_DIRECTORY") or tempfile.mkdtemp(prefix="crypto-run.")
     result_path = os.path.join(runtime_dir, "result.json")
+    absent = False
     try:
         env = claude_env()
     except common.CredentialMissing:
-        env = None
+        env, absent = None, True
         common.log("crypto-run: credential %s absent, no session started" % LOGIN_CREDENTIAL)
     # TZ-72: a CLI the deployer has not put in place is a session that never starts, told as one, never a
     # traceback.
@@ -528,6 +588,7 @@ def main(argv=None):
     extra["denied_tools"] = ",".join(sorted({str(d.get("tool_name")) for d in denials if isinstance(d, dict)})) or "-"
     for name in RESULT_CATEGORIES:
         extra[name] = category(doc.get(name))
+    status, extra["why"] = (LOGIN_STATUS, "absent") if absent else refusal(doc)
     tokens = doc.get("usage") if isinstance(doc.get("usage"), dict) else {}
     for field, key in (("input_tokens", "input_tokens"), ("output_tokens", "output_tokens"),
                        ("cache_read_tokens", "cache_read_input_tokens"),
@@ -545,10 +606,8 @@ def main(argv=None):
         line["log"] = "yes" if day_logs(tree) - logs_before else "no"
         if line["log"] == "no":
             common.write_outbox("notice", common.S16)
-    elif extra["api_error_status"] == LIMIT_STATUS:
-        common.write_outbox("notice", common.S17)
     else:
-        common.write_outbox("notice", common.S7)
+        tell(record, status, extra["why"])
     # TZ-87: what the session spent and the ledger's new trades reach main, on origin/main; never the answer.
     try:
         line["record"] = record_run(tree, stem, logs_before,

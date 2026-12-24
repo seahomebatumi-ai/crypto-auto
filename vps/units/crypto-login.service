@@ -1,0 +1,19 @@
+[Unit]
+Description=Crypto assistant: the analysis run's Claude login, renewed by the owner from his chat
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /srv/crypto-auto/vps/login.py
+Environment=PYTHONDONTWRITEBYTECODE=1
+RuntimeDirectory=crypto-login
+TimeoutStartSec=3600
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/spool/crypto-auto /var/lib/crypto-auto /etc/crypto-auto/credentials
+MemoryAccounting=yes
+MemoryMax=384M
+Nice=5

@@ -1,0 +1,20 @@
+[Unit]
+Description=Crypto assistant: whether Claude still takes the analysis run's login, asked at no token
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /srv/crypto-auto/vps/login.py --check
+LoadCredential=claude-oauth-token:/etc/crypto-auto/credentials/claude-oauth-token
+Environment=PYTHONDONTWRITEBYTECODE=1
+RuntimeDirectory=crypto-login-check
+TimeoutStartSec=600
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/spool/crypto-auto /var/lib/crypto-auto
+MemoryAccounting=yes
+MemoryMax=384M
+Nice=5

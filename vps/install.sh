@@ -17,7 +17,7 @@
 # test has its own, cryptopaper, the same way (contract §7 item 6, since v30).
 #
 # `disable --now` applies to units that carry an [Install] section: a unit without one
-# (crypto-run.service, crypto-stop.service, crypto-cleanup.service, crypto-deploy.service) is
+# (crypto-run.service, crypto-stop.service, crypto-login.service, crypto-cleanup.service, crypto-deploy.service) is
 # started only by its timer or path, and stopping crypto-deploy.service would stop this very script.
 #
 set -euo pipefail
@@ -94,6 +94,7 @@ provision_dirs() {
     dir_as 2770 cryptoauto cryptoauto /var/spool/crypto-auto/outbox
     dir_as 2770 cryptoauto cryptoauto /var/spool/crypto-auto/requests
     dir_as 2770 cryptoauto cryptoauto /var/spool/crypto-auto/stop
+    dir_as 2770 cryptoauto cryptoauto /var/spool/crypto-auto/login
     dir_as 2770 cryptoauto cryptoauto /var/spool/crypto-auto/copy
     dir_as 2770 cryptoauto cryptoauto /var/spool/crypto-auto/copy/outbox
     dir_as 0750 cryptoauto cryptoauto /var/lib/crypto-auto

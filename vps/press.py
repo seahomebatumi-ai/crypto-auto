@@ -5,7 +5,7 @@ mechanical checks its answer passes before it leaves -- map section 10, rows "A 
 reach the answer from OKX alone", "The positions block names no coin" and "The tracked whales do not reach the
 answer".
 
-    press.py [--tree DIR] [--now ISO]       the press: analyst/press/<stem>.json, the record, and <stem>.md, the
+    press.py press [--tree DIR] [--now ISO] the press: analyst/press/<stem>.json, the record, and <stem>.md, the
                                             brief the trader reads; one line on stdout
     press.py brief [--tree DIR]             the brief of the press younger than FRESH_S, pressing first where
                                             there is none
@@ -26,6 +26,7 @@ under node, never copied (inv. 21, 38); the book is vps/book.py. Every read goes
 every channel was measured in (methodology section 6a); the liquidations come from vps/liq.py's record first. A lane
 that fails is unread in the record and never stops the press. Python 3.12's standard library, the host's curl and
 node. Time is UTC everywhere. No credential is read.
+A call that names no mode prints them and does nothing: two sessions pressed a second record that way (TZ-99).
 Exit 0 written or passed - 1 a check failed - 2 a wrong argument - 4 the payload unread: nothing written.
 """
 import argparse
@@ -123,6 +124,7 @@ CROWD_WARN = {1: "\u0422\u043e\u043b\u043f\u0430 \u0443\u0436\u0435 \u0432 \u043
 LIQUIDITY_WARN = "\u041c\u0430\u043b\u043e \u043b\u0438\u043a\u0432\u0438\u0434\u043d\u043e\u0441\u0442\u0438"
 GATE_SENTENCE = "\u041d\u0443\u0436\u0435\u043d \u0441\u0432\u0435\u0436\u0438\u0439 \u0441\u043d\u0438\u043c\u043e\u043a \u2014 \u0437\u0430\u043f\u0443\u0441\u0442\u0438 LIVE SNAP."
 ANSWER_MARK, APPENDIX_MARK = "## Answer as sent", "## Appendix"
+MODES = ("press", "brief", "final", "hunter", "state", "scale", "check")
 BANNED = ("\u0438\u043d\u0442\u0435\u0440\u0435\u0441\u043d\u043e", "\u0441\u0442\u043e\u0438\u0442 \u0441\u043b\u0435\u0434\u0438\u0442\u044c", "\u043f\u043e\u0442\u0435\u043d\u0446\u0438\u0430\u043b\u044c\u043d\u044b\u0439 \u0441\u0435\u0442\u0430\u043f", "\u043c\u043e\u0436\u0435\u0442 \u0434\u0432\u0438\u043d\u0443\u0442\u044c\u0441\u044f", "\u043f\u043e\u0434\u043e\u0436\u0434\u0451\u043c \u0438 \u043f\u043e\u0441\u043c\u043e\u0442\u0440\u0438\u043c",
           "\u0432\u043e\u0437\u043c\u043e\u0436\u043d\u043e \u0431\u044b\u0447\u0438\u0439")
 
@@ -1006,6 +1008,14 @@ def btc_map(p, payload_hl, daily_closed, bars4, vol, sigma_day, chase_sd):
                 inzone=inzone, S=below, R=above, bull=bull, bear=bear, corridor=[lo, hi])
 
 
+def beyond(mp):
+    """The next resistance above the bear cancel and the next support below the bull cancel, each a zone's near edge,
+    or None (TZ-99): where no zone holds the price its cancel is the far edge of the nearest zone, whose near edge
+    the price would already have passed."""
+    return (next((z["lo"] for z in mp["R"] if z["lo"] > mp["bear"]), None),
+            next((z["hi"] for z in mp["S"] if z["hi"] < mp["bull"]), None))
+
+
 def regime_of(btc, p, index_html):
     """The regime word, produced: marketRegime on the structural btc object re-expressed at the frozen price, and
     the four prices that go to the state (section 2)."""
@@ -1534,8 +1544,7 @@ def brief(rec):
                                           + (["\u0412 \u0417\u041e\u041d\u0415 %s" % zone(mp["inzone"])] if mp["inzone"] else ["no zone holds P"])
                                           + ["S%d %s" % (i + 1, zone(z)) for i, z in enumerate(mp["S"])]))
         out.append("cancel: bull %s (\u041f\u0430\u0434\u0435\u043d\u0438\u0435 \u043d\u0438\u0436\u0435) \u00b7 bear %s (\u0420\u043e\u0441\u0442 \u0432\u044b\u0448\u0435) \u00b7 next resistance %s \u00b7 next support %s" % (
-            usd(mp["bull"]), usd(mp["bear"]), usd(mp["R"][0]["lo"]) if mp["R"] else "\u2014",
-            usd(mp["S"][0]["hi"]) if mp["S"] else "\u2014"))
+            usd(mp["bull"]), usd(mp["bear"]), *("\u2014" if v is None else usd(v) for v in beyond(mp))))
         out.append("named: " + " \u00b7 ".join("%s-%s %s" % (lv["name"], lv["kind"], usd(lv["price"]))
                                           for lv in sorted(mp["levels"], key=lambda lv: -lv["price"]) if lv["name"] != "S"))
     else:
@@ -1571,6 +1580,48 @@ def brief(rec):
     out += ["", "## HUNTER \u2014 \u00a715's prompt with stem %s and freeze %s; its lines: press.py hunter %s" % (
         rec["stem"], rec["freeze"], rec["stem"])]
     return "\n".join(out) + "\n"
+
+
+def digest(rec):
+    """What the owner reads where no session could answer (TZ-99): this press's own numbers -- the book's signals on
+    the list, the market, BTC's map, its derivatives, the positions and the ETF flows, every block as the answer
+    prints it -- under one line that says what is missing. No order and no size: the entries come in the scorecard's
+    daily message, and nothing here has met the news or the unlocks. None where the gate failed or no head stands."""
+    if rec["gate"] != 0 or not rec["head"]:
+        return None
+    line, m, btc, parts = "\u2501" * 24, rec["market"], rec["btc"], []
+    signals = []
+    for cd in rec["cards"]:
+        if not cd["list"] or cd["refusal"]:
+            continue
+        name = "%s **%s %s**" % ("\u26a1" if cd["kind"] == "now" else "\u23f3", base_name(cd["sym"]), SIDE_RU[cd["side"]])
+        signals.append(name + (" \u2014 \u0432\u0445\u043e\u0434 \u0441\u0435\u0433\u043e\u0434\u043d\u044f, \u0443\u0440\u043e\u0432\u043d\u0438 \u0432 \u0443\u0442\u0440\u0435\u043d\u043d\u0435\u043c \u0441\u043e\u043e\u0431\u0449\u0435\u043d\u0438\u0438" if cd["kind"] == "now" else
+                               " \u2014 \u0435\u0441\u043b\u0438 \u0434\u0435\u043d\u044c \u0437\u0430\u043a\u0440\u043e\u0435\u0442\u0441\u044f %s $%s \u00b7 \u0441\u0435\u0439\u0447\u0430\u0441 $%s" % (
+                                   "\u0432\u044b\u0448\u0435" if cd["side"] > 0 else "\u043d\u0438\u0436\u0435", px(cd["anchor"], cd["places"]),
+                                   px(cd["price"], cd["places"]))))
+    parts.append(["# \U0001f3c6 \u0421\u0418\u0413\u041d\u0410\u041b\u042b \u0421\u0418\u0421\u0422\u0415\u041c\u042b \u041f\u041e \u0421\u041f\u0418\u0421\u041a\u0423"] + (signals or ["\u0421\u0435\u0433\u043e\u0434\u043d\u044f \u0432\u0445\u043e\u0434\u043e\u0432 \u043d\u0435\u0442, \u0438 \u043d\u0438 \u043e\u0434\u043d\u0430 \u043c\u043e\u043d\u0435\u0442\u0430 \u043d\u0435 \u0431\u043b\u0438\u0437\u043a\u0430 \u043a\u043e \u0432\u0445\u043e\u0434\u0443"]))
+    market_lines = ["# \U0001f30d \u0420\u042b\u041d\u041e\u041a", "**%s** \u00b7 %s" % (VERDICT_RU[m["word"]], m["confidence"]), m["gauge"]]
+    if rec.get("regime"):
+        market_lines.append("\u0420\u0435\u0436\u0438\u043c: " + REGIME_RU[rec["regime"]["word"]])
+    if btc.get("p"):
+        market_lines.append("BTC **$%s** \u00b7 **%s%%** \u0437\u0430 \u0441\u0443\u0442\u043a\u0438" % (usd(btc["p"]), pct(btc["chg"])))
+    if m["alts"] is not None:
+        market_lines.append("\u0410\u043b\u044c\u0442\u043a\u043e\u0438\u043d\u044b \u0441\u043f\u0438\u0441\u043a\u0430: **%s%%** \u0437\u0430 \u0441\u0443\u0442\u043a\u0438" % pct(m["alts"]))
+    parts.append(market_lines + rec["blocks"]["world"])
+    mp = btc.get("map")
+    if mp:
+        up, down = ("" if v is None else " \u2192 \u043f\u0443\u0442\u044c \u043a $%s" % usd(v) for v in beyond(mp))
+        parts.append(["# \u20bf BTC \u2014 48 \u0427\u0410\u0421\u041e\u0412", "**\u041a\u043e\u0440\u0438\u0434\u043e\u0440:** $%s \u2013 $%s" % (usd(mp["corridor"][0]), usd(mp["corridor"][1])),
+                      "\U0001f7e2 **\u0420\u043e\u0441\u0442:** 4-\u0447\u0430\u0441\u043e\u0432\u0430\u044f \u0441\u0432\u0435\u0447\u0430 \u0437\u0430\u043a\u0440\u043e\u0435\u0442\u0441\u044f \u0432\u044b\u0448\u0435 $%s%s" % (usd(mp["bear"]), up),
+                      "\U0001f534 **\u041f\u0430\u0434\u0435\u043d\u0438\u0435:** 4-\u0447\u0430\u0441\u043e\u0432\u0430\u044f \u0441\u0432\u0435\u0447\u0430 \u0437\u0430\u043a\u0440\u043e\u0435\u0442\u0441\u044f \u043d\u0438\u0436\u0435 $%s%s" % (usd(mp["bull"]), down)])
+    parts.append(["# \U0001f4c8 \u0414\u0415\u0420\u0418\u0412\u0410\u0422\u0418\u0412\u042b BTC"] + rec["blocks"]["deriv"])
+    if rec["blocks"]["positions"]:
+        parts.append(["# \U0001f465 \u041f\u041e\u0417\u0418\u0426\u0418\u0418 \u041d\u0410 BINANCE"] + rec["blocks"]["positions"])
+    if rec["etf"]["stands"]:
+        parts.append(["# \U0001f4b5 \u041f\u041e\u0422\u041e\u041a\u0418 \u0412 ETF \u0421\u0428\u0410 \u00b7 \u043c\u043b\u043d $"] + rec["blocks"]["etf"])
+    head = ["# \U0001f4ca \u0414\u0410\u041d\u041d\u042b\u0415 \u0421\u0415\u0420\u0412\u0415\u0420\u0410 \u2014 \u0411\u0415\u0417 \u0410\u041d\u0410\u041b\u0418\u0417\u0410 CLAUDE", "\u041d\u0430 " + rec["head"][0].split(": ", 1)[1],
+            "\u26a0\ufe0f \u041d\u043e\u0432\u043e\u0441\u0442\u0438 \u0438 \u0440\u0430\u0437\u043b\u043e\u043a\u0438 \u043d\u0435 \u043f\u0440\u043e\u0432\u0435\u0440\u0435\u043d\u044b: \u044d\u0442\u043e \u043a\u0430\u0440\u0442\u0438\u043d\u0430 \u0440\u044b\u043d\u043a\u0430, \u043d\u0435 \u0441\u0434\u0435\u043b\u043a\u0438.", ""]
+    return "\n".join(head) + ("\n\n%s\n" % line).join("\n".join(part) for part in parts)
 
 
 def lane_ok(name, value):
@@ -2055,7 +2106,10 @@ def state_items(state, rec, meth_text, list_bases, search_bases=None):
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
-    mode = argv.pop(0) if argv and argv[0] in ("brief", "final", "scale", "check", "state", "hunter") else "press"
+    if not argv or argv[0] not in MODES:
+        print("press: name a mode: " + " | ".join(MODES), flush=True)
+        return 2
+    mode = argv.pop(0)
     ap = argparse.ArgumentParser(prog="press.py " + mode)
     ap.add_argument("--tree", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     if mode == "press":
