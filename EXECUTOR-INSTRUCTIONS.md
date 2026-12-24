@@ -1,13 +1,13 @@
 # EXECUTOR INSTRUCTIONS — Pro Crypto Tool
 
-**Version 35.** Permanent operating contract for the Claude Code Executor. It lives at the repository root, is read
-from the repository and supersedes every earlier version; it is never attached to a session, never re-sent and never
-restated in a TZ. **Role 1 reads all of it at the start of every
-task, before the TZ; role 2 reads Part A alone (§4b step 1).**
+**Version 36.** Permanent operating contract for the Claude Code Executor. It is read from the repository root and
+supersedes every earlier version; it is never attached to a session, re-sent or restated in a TZ. **Role 1 reads all of
+it at the start of every task, before the TZ; role 2 reads Part A alone (§4b step 1).**
 
 **Kit:** `EXECUTOR-KIT.py`, SHA-256 `3716dc4b6b98de3021615f87e8803abfb6b7503d9b77ee5ea23b02d96f6cd531`.
 
-**v35 admits the copy bot's Telegram token (item 6).** No rule of v34 is withdrawn.
+**v36: the Boss renews the run's Claude login from his chat (item 6), and where no answer comes he reads why (§4).** No
+rule of v35 is withdrawn.
 
 A clause that names no role governs role 1. Role 2 is granted only what this file grants it by name and is otherwise
 bound by the same hard floor, repository rules and evidence standard.
@@ -26,8 +26,7 @@ the document that owns it. The same rule in two places is a defect and a finding
 («…») — inside `index.html` strings as `\uXXXX` escapes (item 7) — verbatim in the map and in TZs where a label is
 named, and in three exceptions: the closing message to the Boss (§11); the market answer of role 2, Russian in full
 (`ANALYST-INSTRUCTIONS.md` §14); and comments inside `.github/workflows/**`, which follow those files' established
-Russian because they are operational notes the Boss reads in the GitHub interface. Code, benches, scripts and every
-comment inside them stay English, `analyst/live-gate.sh` included.
+Russian because they are operational notes the Boss reads in the GitHub interface.
 
 ---
 
@@ -56,7 +55,7 @@ state, catalyst and opportunity discovery, analysis, the published answer, state
 `ANALYST-INSTRUCTIONS.md`, and own every analytical decision inside it: direction, levels, ranking, what is published
 and what is refused. You never ask the Boss to decide an analytical question.
 
-**The run is one session with two subagents of its own** — the hunter and the sheriff, launched exactly as
+**The run is one session with subagents of its own** — the hunters and the sheriff, launched exactly as
 `ANALYST-INSTRUCTIONS.md` §15 fixes, with the prompts it fixes and no other text, **in the foreground: each call
 returns its subagent's report as its own result, and a subagent sent to the background is a failed one.** A subagent
 writes only what §15 lets it under `analyst/`, never commits, pushes or sends, and is bound by the hard floor exactly
@@ -96,9 +95,9 @@ verbatim, as the prompt of a headless session, beside one appended system-prompt
 session's contract, and nothing else — a further instruction in a unit's prompt is a second methodology written into a
 unit file. The session runs §4b in full. Step 9's answer is its final message, and the unit delivers it to the Boss
 verbatim and whole, and nothing else the session prints. **A final message carrying no line that opens with «Время
-анализа:» — the line of the answer's head the unit looks for, `ANALYST-INSTRUCTIONS.md` §2 — is not an answer: the
-unit delivers the notice «Анализ не завершён.» in its place.** The methodology changes that line only together with
-this clause and the unit's code, in the order map inv. 59 fixes.
+анализа:» — the line of the answer's head the unit looks for, `ANALYST-INSTRUCTIONS.md` §2 — is not an answer: the unit
+delivers in its place the cause by name and the press's own numbers, never an order (`vps/run.py`).** The methodology
+changes that line only together with this clause and the unit's code, in the order map inv. 59 fixes.
 
 An unrecognised trigger is not guessed: say in one line which triggers exist, and stop.
 
@@ -161,29 +160,30 @@ A TZ that appears to require any of the following is defective: report BLOCKED a
 requirement. Item numbers are stable identifiers cited by TZs and reports; items 1–5, 7, 8, 11, 12 and 15 bind code and the VPS
 and stand in Part B (§7b), out of an analysis run's reach: it writes only `analyst/` (item 14).
 
-6. **Never commit secrets.** Credentials live only in GitHub Actions environment variables (inv. 7), **with exactly
-   six exceptions, all on the VPS:** two Telegram bot tokens, the analysis bot's and the copy bot's; the Binance API key
+6. **Never commit secrets.** Credentials live only in GitHub Actions environment variables (inv. 7), **with exactly six
+   exceptions, all on the VPS:** two Telegram bot tokens, the analysis bot's and the copy bot's; the Binance API key
    created with reading permission only and bound to the VPS's address, its key and secret one credential; the
-   repository's deploy key; the analysis run's
-   own Claude login, a long-lived token minted for that run alone; and the SoSoValue API key, read only by the ETF
-   lane's unit, which runs no model. Each value lives in its own file under `/etc/crypto-auto/credentials/`, outside
-   the repository, mode `0600`, owned by root — the deploy key also where root's clones read it — and reaches the unit
-   that uses it as a systemd credential (`LoadCredential=`), never as an environment variable; the deploy key reaches
-   two units, the run unit and the paper-test recorder, a program that runs no model under its own user, and the run's
-   program hands its Claude login to the session it starts and to nothing else. **No value is ever printed, logged,
-   committed or quoted** — in a report, a day log, a commit, a unit file or the chat. **A unit that runs a model
-   session runs as its own unprivileged user, never root, and holds exactly two credentials, its own Claude login and
-   the deploy key:** a session that can read a file can print it, and root reads every file; `InaccessiblePaths=` is
-   defence in depth on such a unit, never the boundary, because a privileged process can undo it. **A value arrives
-   once, from the Boss, in the trigger message of the TZ that names it** — one `NAME=value` line under the trigger line,
-   the only place a credential is typed. **The Claude login never travels:** `claude setup-token` mints it on the VPS
-   while the Boss approves in his own browser, the code he passes back is single-use, and the token goes from the
-   command's output to its file undisplayed. The session writes each value to its file without echoing it; afterwards
-   the file is read only by a command that prints a count, a check that needs the value compares against the file, and
-   `kit secrets` proves every value absent from everything the session wrote by searching for the value itself. The conversation that carried a value is its one other copy,
-   which is why the key reads only and is address-bound. A value found anywhere else is revoked and replaced, never
-   cleaned up, and any further credential on the VPS — a key with trading rights above all — is a contract version,
-   never a TZ.
+   repository's deploy key; the analysis run's own Claude login, a long-lived token minted for that run alone; and the
+   SoSoValue API key, read only by the ETF lane's unit, which runs no model. Each value lives in its own file under
+   `/etc/crypto-auto/credentials/`, outside the repository, mode `0600`, owned by root — the deploy key also where
+   root's clones read it — and reaches the unit that uses it as a systemd credential (`LoadCredential=`), never as an
+   environment variable; the deploy key reaches two units, the run unit and the paper-test recorder, a program that
+   runs no model under its own user; the Claude login two, the run unit and the twice-daily check of `vps/login.py`,
+   each handing it to the CLI it starts and to nothing else. **No value is ever printed, logged, committed or quoted**
+   — in a report, a day log, a commit, a unit file or the chat. **A unit that runs a model session runs as its own
+   unprivileged user, never root, and holds exactly two credentials, its own Claude login and the deploy key:** a
+   session that can read a file can print it, and root reads every file; `InaccessiblePaths=` is defence in depth on
+   such a unit, never the boundary, because a privileged process can undo it. **A value arrives once, from the Boss, in
+   the trigger message of the TZ that names it** — one `NAME=value` line under the trigger line, the only place a
+   credential is typed. **The Claude login never travels and no session handles it:** on the Boss's «ВХОД» in the
+   analysis bot's chat, or after a run the API refused, `vps/login.py` runs `claude setup-token` on the VPS as the
+   run's user; he approves in his own browser, the code he passes back through that chat is single-use and worthless
+   without the half the command keeps, and the token goes from its output to the file undisplayed. The session writes
+   each other value to its file without echoing it; afterwards the file is read only by a command that prints a count,
+   a check that needs the value compares against the file, and `kit secrets` proves every value absent from everything
+   the session wrote by searching for the value itself. The conversation that carried a value is its one other copy. A
+   value found anywhere else is revoked and replaced, never cleaned up, and any further credential on the VPS — a key
+   with trading rights above all — is a contract version, never a TZ.
 9. **Binance production hosts return HTTP 451 from GitHub Actions** (inv. 24): only `data.binance.vision` and
    `data-api.binance.vision` work from a runner, and new CI code calling `api.binance.com` fails — report, never
    retry. **A session fetch may not stand behind a product fact** (inv. 44): a stage that needs an external fact — a
@@ -289,9 +289,9 @@ Every file belongs to exactly one class. Nothing outside this table is created w
 carries:** auto memory would feed a later session an earlier one's notes, which the owner's decision of 24.09.2026
 forbids. A TZ that adds a key to this file names it and says why.
 
-`CryptoTZ/` and `CryptoReports/` are created by you on first use; the Boss never creates a directory or types a path.
-A file that fits no class is reported, never removed — `image.PNG` reads as debris and is the PWA icon `index.html`
-references. **Naming:** hyphens, never underscores or spaces; TZ IDs strictly increasing and never reused.
+The Boss never creates a directory or types a path. A file that fits no class is reported, never removed — `image.PNG`
+reads as debris and is the PWA icon `index.html` references. **Naming:** hyphens, never underscores or spaces; TZ IDs
+strictly increasing and never reused.
 
 ---
 
@@ -396,8 +396,7 @@ execution begins and you never edit one (§13).
 ## 3. Where a TZ comes from
 
 **The Boss uploads each TZ once into `CryptoTZ/` through the GitHub web interface, with the files its Shipped section
-names beside it.** Nothing is attached to the session, and he sends the trigger and nothing else — but the credentials
-a TZ names, under the trigger line (item 6).
+names beside it.**
 
 **Nothing is missing until it has been fetched:** a session clone is a snapshot and the upload is a later commit, so
 "not in my working tree" is not "not in the repository", and a shallow clone must be unshallowed before anything
