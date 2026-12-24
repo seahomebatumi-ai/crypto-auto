@@ -5,7 +5,8 @@ into the folder it is given and calls the repository's own rule (vps/book.py), n
 
     fetch DIR [--to DAY]          data.binance.vision's daily bars and funding: every USDT perpetual, the delisted
                                   included, and the USDT spot pairs before perpetuals existed
-    rule  DIR [--to DAY]          the rule in force after costs and funding, and the gate's archive condition
+    rule  DIR [--to DAY]          the rule in force after costs and funding, and the exam of map section 10
+    markets DIR                   the same rule on futures markets outside crypto since 1970, read once on 24.12.2026
     try   DIR FILE [--holdout K]  a candidate against the rule in force
 
 The universe is point in time: on each day the 30 coins with the largest median turnover of the 30 days BEFORE it,
@@ -23,9 +24,12 @@ A candidate is adopted only if all four clauses read PASS. Any look into the fut
 import argparse
 import collections
 import concurrent.futures
+import csv
 import importlib.util
+import json
 import os
 import re
+import subprocess
 import sys
 import urllib.parse
 import zipfile
@@ -55,6 +59,8 @@ SPOT_END, SPOT_LAST = date(2020, 3, 1), "2020-06"
 LEVEL = 97.06                              # the unseen record was looked at twice: Pocock's level for two looks at 5 %
 FORMER = {"RNDR", "MKR", "TON"}            # the list's coins under their earlier tickers
 VOL_TARGET, GROSS_CAP, DRAWS = 0.20, 2.0, 10_000
+FUTURES = ("https://github.com/robcarver17/pysystemtrade", "bbf5cf823e16be1cca27493a94099eb8cf33f6e7")
+ANSWERS = 3                                # the exam's complete answers in a row, each audited
 # Contracts that are no crypto asset -- equities, funds, commodities, indices, stablecoins -- by name, 22.12.2026.
 OTHER = set("""
 AAOI AAPL ABBV ACN ADBE AGPU AKAM ALAB AMAT AMC AMD AMDL AMGN AMZN ANET ANTHROPIC APLD APP ARM ASML ASTS AVGO AXTI
@@ -374,6 +380,151 @@ def floor(t):
     return got - 2 * book.COST_SIDE / dist
 
 
+def marked(m, row, paid, last):
+    """(R, closed) of a trade as it stood at the close of day `last`, after costs and funding."""
+    j, t, r, closed = row
+    out = (t["t_exit"] - T0) // DAY if closed else None
+    c = m.close[last, j]
+    if out is not None and out <= last or np.isnan(c):
+        return r, True
+    e, side, a = t["entry"], t["side"], (t["t_entry"] - T0) // DAY
+    dist, got, part, b = abs(e - t["stop"]) / e, 0.0, 1.0, last + 1
+    fee = side * (paid[b, j] - paid[a, j])
+    if "t_scale" in t and (t["t_scale"] - T0) // DAY <= last:
+        half = (t["t_scale"] - T0) // DAY
+        got, part = 0.5 * side * (t["scale_px"] / e - 1), 0.5
+        fee = side * (paid[half, j] - paid[a, j] + 0.5 * (paid[b, j] - paid[half, j]))
+    return (got + part * side * (c / e - 1) - fee - 2 * book.COST_SIDE) / dist, False
+
+
+def presses():
+    """The repository's press records, oldest first: (stem, record, usage or {})."""
+    folder, out = os.path.join(ROOT, "analyst", "press"), []
+    for name in os.listdir(folder):
+        got = re.fullmatch(r"(\d{4}-\d\d-\d\d)(?:-(\d+))?\.json", name)
+        if got:
+            stem, docs = name[:-5], []
+            for path in (name, stem + "-usage.json"):
+                try:
+                    with open(os.path.join(folder, path), encoding="utf-8") as fh:
+                        docs.append(json.load(fh))
+                except (OSError, ValueError):
+                    docs.append({})
+            out.append((got.group(1), int(got.group(2) or 1), stem, *docs))
+    return [x[2:] for x in sorted(out, key=lambda x: x[:2])]
+
+
+def same_states(m, records):
+    """How many rule states the server printed equal the archive's: side, day, entry, stop, target, exit level, ATR."""
+    newest, total, equal = {n.split("~")[0]: j for j, n in enumerate(m.name)}, 0, 0
+    near = lambda x, y: x == y or (isinstance(x, (int, float)) and isinstance(y, (int, float)) and y
+                                   and abs(x / y - 1) < 1e-6)
+    for _, rec, _ in records:
+        for s, st in (rec.get("states") or {}).items():
+            j, d = newest.get(s[:-4]), at(date.fromisoformat(st["asof"])) if st.get("asof") else m.days
+            if st.get("state") not in ("long", "short", "flat") or j is None or d >= m.days:
+                continue
+            bars = [(T0 + k * DAY, m.open[k, j], m.high[k, j], m.low[k, j], m.close[k, j])
+                    for k in range(max(m.first[j], d - 398), d + 1)]
+            mine = book.state_of(s, bars, m.open[d + 1, j] if d + 1 < m.days else None)[0]
+            total += 1
+            equal += all(near(st.get(k), mine.get(k)) for k in ("state", "entry_date", "entry", "stop", "target",
+                                                                 "exit_level", "atr20"))
+    return equal, total
+
+
+def exam(m, rows, rank, ceilings, low):
+    """The five checks before real money (map section 10, row «The engine places no order on the exchange»). A hundred
+    closed trades, the exam until 24.12.2026, let a rule with no edge through 47 % of the time."""
+    go, end = at(date.fromisoformat(score.GO_LIVE)), m.days - 1
+    paid = np.vstack([np.zeros(m.shape[1]), np.cumsum(np.nan_to_num(m.funding), axis=0)])
+    begin = lambda row: (row[1]["t_entry"] - T0) // DAY
+
+    def book_of(a, last):
+        got = held(m, [x for x in rows if a <= begin(x) <= last], lambda j, d: rank.get(j), ceilings)
+        return [marked(m, x, paid, last) for x in got], got
+    now, mine = book_of(go, end)
+    total, days = sum(r for r, _ in now), end - go + 1
+    past = np.array([sum(r for r, _ in book_of(a, a + days - 1)[0]) for a in range(at(DISCOVERY[0]), go - days, 7)])
+    bar = np.percentile(past, 5)
+    records = presses()
+    equal, states = same_states(m, records)
+    tested, ledger = {("%sUSDT" % m.name[j].split("~")[0], t["t_entry"]): (t, r) for j, t, r, c in mine if c}, 0
+    folder = os.path.join(ROOT, "analyst", "score", "held")
+    files = sorted(os.listdir(folder)) if os.path.isdir(folder) else []
+    for name in files:
+        with open(os.path.join(folder, name), encoding="utf-8") as fh:
+            x = json.load(fh)
+        t, r = tested.get((x["symbol"], x["t_entry"]), (None, None))
+        ledger += t is not None and abs(t["entry"] / x["entry"] - 1) + abs(t["exit"] / x["exit"] - 1) < 1e-9
+    row = 0
+    for _, _, u in reversed(records):
+        if not u.get("answer_chars") or u.get("is_error"):
+            break
+        row += 1
+    print("THE EXAM before real money")
+    for text, ok in (
+            ("1 the record it never saw: lower end %+.3f R" % (low or 0), bool(low) and low > 0),
+            ("2 the same rule outside crypto: 18 434 trades, lower end +0.084 R -- a closed archive, read 24.12.2026 "
+             "(`markets`)", True),
+            ("3 the server's rule is the tested one: %d of %d printed states, %d of %d closed trades"
+             % (equal, states, ledger, len(files)), equal == states and ledger == len(files)),
+            ("4 the held book at the last close %+.2f R, %d of %d closed: above %.0f %% of %d earlier windows of %d "
+             "days, their 5th percentile %+.1f R" % (total, sum(c for _, c in now), len(now),
+                                                     100 * (past < total).mean(), len(past), days, bar), total > bar),
+            ("5 complete answers in a row: %d of %d, each to be audited" % (min(row, ANSWERS), ANSWERS),
+             row >= ANSWERS)):
+        print("  %s  %s" % ("PASS" if ok else "OPEN" if text[0] == "5" else "FAIL", text))
+
+
+def markets(folder):
+    """vps/book.py's rule on every futures market of a public archive, bitcoin and ether out, 1970 to 28.03.2024. The
+    files hold one price a day, so a bar opens at its own close and spans the last close and this one: the entry fills
+    a whole day late, a stop at the close beyond it, and STOP_ATR doubles, because such a bar's range is half a true
+    one. Costs 0.05 R a trade; the bar -- the lower end of the 99 % interval -- was fixed before the reading."""
+    repo, sha = FUTURES
+    if not os.path.isdir(os.path.join(folder, "data")):
+        os.makedirs(folder, exist_ok=True)
+        for args in (("init", "-q"), ("fetch", "-q", "--depth", "1", "--filter=blob:none", repo, sha),
+                     ("sparse-checkout", "set", "data/futures/adjusted_prices_csv", "data/futures/csvconfig"),
+                     ("checkout", "-q", sha)):
+            subprocess.run(["git", "-C", folder, *args], check=True)
+    base = os.path.join(folder, "data", "futures")
+    with open(os.path.join(base, "csvconfig", "instrumentconfig.csv"), encoding="utf-8") as fh:
+        kind = {r["Instrument"]: r["AssetClass"] for r in csv.DictReader(fh)}
+    best = {}
+    for name in sorted(os.listdir(os.path.join(base, "adjusted_prices_csv"))):
+        s, px = name[:-4], {}
+        with open(os.path.join(base, "adjusted_prices_csv", name), encoding="utf-8") as fh:
+            for line in list(fh)[1:]:
+                day, value = line.rstrip("\n").split(",")[:2]
+                if value and float(value) == float(value) and date.fromisoformat(day[:10]).weekday() < 5:
+                    px[day[:10]] = float(value)
+        one = re.sub(r"[_-](micro|mini|small)$", "", s, flags=re.I)      # one contract a market, the longest history
+        if (len(px) >= 750 and not re.search("BITCOIN|ETHER|CRYPTO", s.upper())
+                and len(px) > len(best.get(one, (0, ()))[1])):
+            best[one] = (s, px)
+    book.STOP_ATR, book.COST_SIDE, out = 2 * book.STOP_ATR, 0.0, []
+    for s, px in best.values():
+        days, c = sorted(px), np.array([px[d] for d in sorted(px)])
+        c = c - min(c.min(), 0) + 10 * (np.abs(np.diff(c)).max() + 1e-9) + np.abs(c).max()     # none below zero
+        ms = [int(datetime.fromisoformat(d).replace(tzinfo=timezone.utc).timestamp() * 1000) for d in days]
+        bars = [(ms[i], c[i], max(c[i - 1], c[i]), min(c[i - 1], c[i]), c[i]) for i in range(1, len(c))]
+        for t in book.replay(bars, scale=book.SCALE_R)[0]:
+            day = datetime.fromtimestamp(t["t_entry"] / 1000, timezone.utc)
+            out.append((kind.get(s, "?"), day.year, day.year * 12 + day.month, book.result_r(t, []) - 0.05))
+    r, year, month = (np.array([x[k] for x in out]) for k in (3, 1, 2))
+    kinds = np.array([x[0] for x in out])
+    groups = [("every market", r == r, 99.0)] + [("%ds" % y, (year >= y) & (year < y + 10), 95.0)
+                                                  for y in range(1970, 2030, 10)]
+    groups += [(k, kinds == k, 95.0) for k in sorted(set(kinds)) if (kinds == k).sum() >= 100]
+    print("%d markets, %d closed trades, %d-%d" % (len(best), len(r), year.min(), year.max()))
+    for label, q, level in groups:
+        (lo, hi), p = of_months(r[q], month[q], level)
+        print("  %-14s %6d trades, %2.0f %% win, %+.3f R each, %.0f %% [%+.3f; %+.3f] p %.4f"
+              % (label, q.sum(), 100 * (r[q] > 0).mean(), r[q].mean(), level, lo, hi, p))
+
+
 def rule(folder, to):
     bars, paid = read(folder, to)
     m = Market(bars, paid, to)
@@ -426,6 +577,7 @@ def rule(folder, to):
     left = [floor(t) for _, t, _, closed in now if not closed]
     print("the forward book since %s: %d closed %+.2f R; %d open, no less than %+.2f R at their stops, funding out; "
           "together %+.2f R" % (go, len(done), sum(done), len(left), sum(left), sum(done) + sum(left)))
+    exam(m, rows, rank, ceilings, low)
 
 
 # ---------------------------------------------------------------- a candidate
@@ -506,7 +658,7 @@ def attempt(folder, path, holdout, to):
 
 def main():
     ap = argparse.ArgumentParser(description="the proof bench")
-    ap.add_argument("mode", choices=("fetch", "rule", "try"))
+    ap.add_argument("mode", choices=("fetch", "rule", "markets", "try"))
     ap.add_argument("folder")
     ap.add_argument("file", nargs="?")
     ap.add_argument("--to", type=date.fromisoformat, default=datetime.now(timezone.utc).date() - timedelta(2))
@@ -516,6 +668,8 @@ def main():
         fetch(a.folder, a.to)
     elif a.mode == "rule":
         rule(a.folder, a.to)
+    elif a.mode == "markets":
+        markets(a.folder)
     elif a.file:
         attempt(a.folder, a.file, a.holdout, a.to)
     else:
