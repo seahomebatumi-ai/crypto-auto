@@ -881,8 +881,29 @@ def deriv_block(dv):
     return lines, six, seven
 
 
+def easter(y):
+    """Easter Sunday of a year, the Gregorian computus."""
+    a, b, c = y % 19, y // 100, y % 100
+    h = (19 * a + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30
+    k = (32 + 2 * (b % 4) + 2 * (c // 4) - h - c % 4) % 7
+    m = h + k - 7 * ((a + 11 * h + 22 * k) // 451) + 114
+    return date(y, m // 31, m % 31 + 1)
+
+
+def us_session(day):
+    """Whether the New York exchanges trade on a day (TZ-102): a weekday that is none of their ten holidays. One fixed to
+    a date is kept on Monday where it falls on a Sunday and on Friday where on a Saturday, a New Year's Day there on none."""
+    wd, nth = day.weekday(), (day.month, (day.day - 1) // 7 + 1)
+    kept = [day] + [day - timedelta(days=1)] * (wd == 0) + [day + timedelta(days=1)] * (wd == 4)
+    return not (wd > 4 or day == easter(day.year) - timedelta(days=2)
+                or wd == 0 and (nth in ((1, 3), (2, 3), (9, 1)) or day.month == 5 and day.day > 24)
+                or wd == 3 and nth == (11, 4)
+                or any((d.month, d.day) in ((1, 1), (6, 19), (7, 4), (12, 25)) and d.year == day.year for d in kept))
+
+
 def read_etf(path, freeze):
-    """Section 16 step D's record: whether it stands, and the newest three sessions per asset."""
+    """Section 16 step D's record: whether it stands, and the newest three sessions per asset. A New York holiday is no
+    session it could have missed and no day of its age (TZ-102)."""
     try:
         with open(path, encoding="utf-8") as fh:
             d = json.load(fh)
@@ -894,7 +915,9 @@ def read_etf(path, freeze):
         newest = date.fromisoformat(str(btc["date"])[:10])
     except (KeyError, TypeError, ValueError):
         return dict(stands=False, why="record shape")
-    if d.get("k") != "etf" or freeze - ts > timedelta(hours=ETF_TS_H) or freeze.date() - newest > timedelta(days=ETF_DATE_D):
+    since = [newest + timedelta(days=k + 1) for k in range((freeze.date() - newest).days)]
+    shut = sum(1 for day in since if day.weekday() < 5 and not us_session(day))
+    if d.get("k") != "etf" or freeze - ts > timedelta(hours=ETF_TS_H) or len(since) - shut > ETF_DATE_D:
         return dict(stands=False, why="record stale")
 
     def days_of(t):
@@ -906,11 +929,8 @@ def read_etf(path, freeze):
     btc_days = sorted(days_of("us-btc-spot"), reverse=True)[:3]
     table = {name: days_of(t) for name, t in ETF_TYPES}
     edge = freeze - timedelta(hours=ETF_CAUGHT_H)
-    missing, day = [], newest + timedelta(days=1)
-    while datetime(day.year, day.month, day.day, US_CLOSE_H, tzinfo=timezone.utc) <= edge:
-        if day.weekday() < 5:
-            missing.append(day.isoformat())
-        day += timedelta(days=1)
+    missing = [day.isoformat() for day in since if us_session(day)
+               and datetime(day.year, day.month, day.day, US_CLOSE_H, tzinfo=timezone.utc) <= edge]
     return dict(stands=True, provider=d.get("provider"), host=d.get("host"), ts=d.get("ts"), days=btc_days,
                 net={name: [table[name].get(day) for day in btc_days] for name, _ in ETF_TYPES}, missing=missing)
 
