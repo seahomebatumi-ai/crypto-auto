@@ -1,14 +1,13 @@
 # ANALYST INSTRUCTIONS — Crypto Market Analysis Engine
 
-**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-12-25-b.**
+**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-12-26-a.**
 
 **Authority.** Authoritative in GitHub and read there alone, written by the Architect and uploaded whole by the Boss;
 the analyst never edits it (`EXECUTOR-INSTRUCTIONS.md` §7 item 14). A rule not here is not in force, a rule here is
 repeated nowhere else, and where it and the contract touch the contract wins. English; Russian labels («…») verbatim.
 
-**`2026-12-25-b` reads the book under the plan in force and names what today has closed, counts a week from the same
-minute seven days before and draws no BTC line within the noise (§4a); a disputed date prints both (§2). §6 loses an
-example that named a coin's date: `sec6_md5` moves once, and every lane is read anew once.**
+**`2026-12-26-a` counts no New York holiday as a session the ETF record missed, nor as a day of its age (§4a). §6 is
+`2026-12-25-b`'s: after `2026-12-25-a` `sec6_md5` moves once, and every lane is read anew once.**
 
 **Who reads what:** the trader §15, then its one command (§15); each hunter §16 and what it names; the sheriff §17
 alone; §4a is the press's, read by code and the Architect and by no model.
@@ -599,11 +598,11 @@ brief — print nowhere in the answer (§2).
 
 **The ETF record** is `/var/lib/crypto-auto/etf.json`, written hourly on this machine from SoSoValue's own API by
 `vps/etf.py`. **It stands where `k` reads `etf`, `ts` lies at most two hours before the freeze and `us-btc-spot` carries
-a date at most four days before the freeze's UTC date;** then the trading days are `us-btc-spot`'s, newest first, and
-BTC, ETH and SOL the `net` each type carries for each, in USD millions to one decimal, `—` where a type carries none. A US
-session that closed twelve hours or more before the freeze and is missing from the record is named to the BOOK
-hunter, whose
-search stands in for it (§16 D).
+a date at most four days, New York's holidays uncounted, before the freeze's UTC date;** then the trading days are
+`us-btc-spot`'s, newest first, and BTC, ETH and SOL the `net` each type carries for each, in USD millions to one decimal,
+`—` where a type carries none. A US session that closed twelve hours or more before the freeze and is missing from the
+record is named to the BOOK hunter, whose search stands in for it (§16 D); a day the New York exchanges keep as a holiday
+is no session.
 
 ## 5. The run — time, gate, state, freeze
 
