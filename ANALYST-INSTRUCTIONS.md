@@ -1,13 +1,14 @@
 # ANALYST INSTRUCTIONS — Crypto Market Analysis Engine
 
-**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-12-25-a.**
+**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-12-25-b.**
 
 **Authority.** Authoritative in GitHub and read there alone, written by the Architect and uploaded whole by the Boss;
 the analyst never edits it (`EXECUTOR-INSTRUCTIONS.md` §7 item 14). A rule not here is not in force, a rule here is
 repeated nowhere else, and where it and the contract touch the contract wins. English; Russian labels («…») verbatim.
 
-**`2026-12-25-a` counts BTC's open interest in coins (§4a), dates an announced lock by its issuer's terms, names the
-options expiry and gives ALGO a live channel (§6, §6a): `sec6_md5` moves once, and every lane is read anew once.**
+**`2026-12-25-b` reads the book under the plan in force and names what today has closed, counts a week from the same
+minute seven days before and draws no BTC line within the noise (§4a); a disputed date prints both (§2). §6 loses an
+example that named a coin's date: `sec6_md5` moves once, and every lane is read anew once.**
 
 **Who reads what:** the trader §15, then its one command (§15); each hunter §16 and what it names; the sheriff §17
 alone; §4a is the press's, read by code and the Architect and by no model.
@@ -233,7 +234,7 @@ the window; where the search did not complete — the book unread, a hunt failed
 **`# ₿ BTC`.** Every price is the brief's map (§4a), to the whole dollar: its zones from the highest, two a side at
 most, each a «┐»/«┘» pair and a zone of one price a «─» line naming its level, the zone holding the price around «◄
 ЦЕНА СЕЙЧАС», «Коридор» its corridor, «🟢 Рост» the bear cancel and the next resistance, «🔴 Падение» the bull cancel
-and the next support; a side with none prints «нет — цена у максимума / минимума месяца $X», and under a GAP the map does not print. **The
+and the next support; a side with none prints «нет — цена у максимума / минимума месяца $X», and with BTC's hours unread the map does not print. **The
 word is never a distance to a level or a touch probability:** it names the scenario the evidence favours — where the
 price stands in the map, how BTC reached it, a print it answered, the positioning classes, the ETF days — and is
 `НЕЙТРАЛЬНО` where they disagree, «Почему» then naming the cancel price that decides, and a class B or S item of the
@@ -281,7 +282,7 @@ one clause; a past item prints as a full item or not at all. «⚠️
   reverse 🟢; with «не найдено» it does not print.
 - **Every item ahead, and BTC, carries a verdict:** the word — БЫЧИЙ, МЕДВЕЖИЙ or НЕЙТРАЛЬНЫЙ, printed «бычье»,
   «медвежье», «нейтрально» — the measured range (§4) it signs, and «памп» or «дамп» by its sign where the
-  class median exceeds `two-day`'s, «резкое движение» there when neutral, «слабое» otherwise. **A direction rests only
+  class median exceeds `two-day`'s, «резкое движение» there when neutral, «обычное движение» otherwise. **A direction rests only
   on a logged fact about how the event lands against what is priced** — a nowcast, guidance, a leak, a docket, a vote
   count — never on the instrument's own trend; without one the word is neutral, the range «≈ ±a%», and an item that
   binds nothing is an «Ещё на неделе» line. **A coin event's kind where §8 lists it signs its word** — a long kind
@@ -289,7 +290,8 @@ one clause; a past item prints as a full item or not at all. «⚠️
   away** — its effect sets ⚠️'s «событие» and the sheriff's `catalyst` cause — save §8's STRONG; its effect and impact
   tag (§6) are logged, and it is scored.
 - **The source class decides what prints** (§6, applied by the hunters): a date backs a card only at `primary` or
-  `archive`; at `reported` a class A or S item prints with «❔ Дата по вторичным источникам, не подтверждена», a class
+  `archive`; at `reported` a class A or S item prints with «❔ Дата по вторичным источникам, не подтверждена» and, where
+  its record carries two dates, «по другому источнику — ДД.ММ», a class
   B print of an agency's published calendar without it, and either may only hold, weaken
   or close a side — never a level, a figure (a cliff's share excepted) or `XXX до ДД.ММ`; at `none` nothing prints. An
   item whose publisher did not answer this run does not print, save a primary date inside 48 hours. **Classes:** A — an
@@ -375,7 +377,7 @@ stored; **the move since and the age** — whole days, or hours under one day, �
 
 **A verdict's scale is measured and its word judged:** `press.py scale <stem> <SYM>:<the kind's dated instances in the
 year, comma-separated>` prints its range (§4a), and the word signs it — «≈ +a…+b%», «≈ −a…−b%», «≈ ±a%». An instance's
-date may come from any dated record, the publisher's archive first, or one search for the kind's dates over the year
+date is its UTC day — 08:50 in Tokyo is the day before — and may come from any dated record, the publisher's archive first, or one search for the kind's dates over the year
 where the publisher lists only dates ahead. **`<SYM>` is the pair the press keys its prices by — `BTCUSDT`, `ARBUSDT`,
 never the bare `BTC`:** a bare base answers «unread ValueError», a wrong argument and never a refused host, and the
 command runs again with the pair. A scale still unread prints «ход не измерен» in place of the range and the movement
@@ -401,9 +403,11 @@ brief of its payload presses in its own read (§15). Each rule below is implemen
 selftest, which pins every value it restates against this text (inv. 21, 38); a lane that fails is `unread` in the
 record and never stops the press.
 
-**The book** is `vps/book.py` on every symbol of `c` and every outside row passing filters 1, 2 and 4 (§3B): a daily
-close beyond the prior `ENTRY_N` days' extreme opens a trade at the next open, its stop `STOP_ATR × ATR(ATR_N)` away; a
-close beyond the prior `EXIT_N` days' opposite extreme closes it at the next open, the stop intraday. **The card is
+**The book** is `vps/book.py` on every symbol of `c` and every outside row passing filters 1, 2 and 4 (§3B), under the plan
+the scorecard and the exam read: a daily close beyond the prior `ENTRY_N` days' extreme opens a trade at the next open,
+its stop `STOP_ATR × ATR(ATR_N)` away, half at its target, the rest's stop at the entry; a close beyond the prior
+`EXIT_N` days' opposite extreme closes it at the next open, the stops intraday. **What today's open or today's bar has
+closed is held no more:** the coin is flat, `left` naming its side and why. **The card is
 `book.card_of()`'s at the frozen price:** an entry's void `STOP_ATR / 2 × atr20` inside its stop and its target `T = P +
 side × 2 × |P − stop|`; a flat symbol's two triggers with their estimated stops, a card within the week's reach `√7 ×
 atr20 / √(8/π)`. **An entry is refused** where its forming day reached its stop, where `|P − stop| < STOP_ATR / 2 ×
@@ -441,28 +445,29 @@ gain     = qty/2 × |T − anchor| − qty/2 × anchor × 2 × FEE_TAKER    «Н
 are the scorecard's.
 
 **The BTC map, computed, never drawn:** `fapi/v1/klines?symbol=BTCUSDT&interval=4h&limit=181`, its last row the forming
-bar, with the daily read, the payload's BTCUSDT row and the structural `btc` object:
+bar, with the daily read, the payload's BTCUSDT row and BTC's hours (below):
 
 ```
 P          the frozen price
 levels     H  the payload's 24-hour high and low       D  the previous closed UTC day's high and low
-           W  the highest high and lowest low of the last 42 closed four-hour bars    M  the same over all 180
+           W  the highest high and lowest low of H and the last 42 closed four-hour bars    M  the same over all 180
            S  every fractal of the 180 bars — a high above the two bars' highs on each side, or a low below their
               lows — the newest two bars carrying none
-width      w = ENTRY_CHASE_SD × sigmaDay(vol) × P, on btc's vol
+width      w = ENTRY_CHASE_SD × sigmaDay(vol) × P, vol that of BTC's hours
 zones      every level sorted by price; from the lowest, a level joins the open zone while within w of its lowest
            level, else opens the next; a zone of fewer than two levels is dropped
 in-zone    the zone holding P;   S1 S2 the two zones wholly below P, nearest first;   R1 R2 the two above
-cancel     bull: the in-zone's lowest level, else S1's lowest; bear: the in-zone's highest, else R1's highest; a
-           side with no zone takes the corridor's edge
+cancel     bull: the lowest level of the first of the in-zone, S1 and S2 lying 0.25 × vol × √4 × P, a quarter of a
+           four-hour deviation, or more under P; bear: the highest of the in-zone, R1 and R2 so far above it; a side
+           with none takes the corridor's edge
 corridor   P × exp(± vol × √48)
 ```
 
 **The regime word is produced, never judged:** `marketRegime` is cut from `index.html` with its constants (§4) and run
-on the structural `btc` object (§5) re-expressed at the frozen price — `r' = (1 + r) × P / p − 1` for `r7` and `r14`,
-volatility unchanged, `p = min_price + price_pos / 100 × (max_price − min_price)`; no structural file → `ДИАПАЗОН`.
-Four prices go to the state alone: with `p14 = p / (1 + r14)` and `p7 = p / (1 + r7)`, `bull, bear = p14 × (1 ±
-EFF_TREND × vol × √(2 × H_NOISE))` and `hot, cold = p7 × (1 ± REG_STRESS_Z × vol × √H_NOISE)`, the last two omitted
+on BTC's hours, read from the exchange at the freeze: `vol` by `main.py`'s formula on the 90 days of closed hours
+(`interval=1h&limit=1500`, twice), `r7'` and `r14'` the frozen price over `p7` and `p14`, the opens of the same minute
+seven and fourteen days before the freeze (`interval=1m&limit=1`), less one; an hour or a minute missing → `ДИАПАЗОН`.
+Four prices go to the state alone: `bull, bear = p14 × (1 ± EFF_TREND × vol × √(2 × H_NOISE))` and `hot, cold = p7 × (1 ± REG_STRESS_Z × vol × √H_NOISE)`, the last two omitted
 where `vol ≥ VOL_HARD`; `marketRegime` at `bull` returns `eff = EFF_TREND`, which the run verifies.
 
 **The scale,** per instrument on its 400 daily rows, the last the forming day and never a sample, the close field 4:
@@ -497,8 +502,8 @@ confidence  the count of the verdict's colour, «N/10»; НЕЙТРАЛЬНЫЙ 
 
 
 **The world table** reads `BZUSDT`, `XAUUSDT`, `QQQUSDT` and `SPYUSDT` from `x` — `lastPrice`, two decimals under 1 000
-and the whole unit above, `priceChangePercent`, and the week as `lastPrice` over field 4 of the first row of
-`fapi/v1/klines?symbol=<S>&interval=1d&limit=8`; a symbol absent from `x` drops its row.
+and the whole unit above, `priceChangePercent`, and the week as `lastPrice` over the open of the same minute seven days
+before; a symbol absent from `x` drops its row.
 
 **The positioning read** — the owner's question of 09.10.2026: where the large players enter and in which coins, on
 the exchange's own statistics, `primary` on §6's terms:
@@ -888,8 +893,7 @@ another carry the same date, and no publisher contradicts it. **An unlock needs 
 two:** the vesting dataset of §6a naming the recipient, the tokens and the date is the third
 condition's whole content — a per-allocation schedule transcribed from the protocol's vesting terms
 is not a headline repeated, and the class it earns can only close a side. **A lock whose length its issuer announced ends
-that length after the issuer's own start: `reported` at that day whatever day a tracker prints, the item naming both** —
-LIT's stood at `none` on 25.12.2026, 30.12 by its terms and 27.12 by one tracker, and half its supply reached no answer. **The consequences are
+that length after the issuer's own start: `reported` at that day whatever day a tracker prints, the item naming both.** **The consequences are
 entirely subtractive.** The item prints with `НЕ ПОДТВЕРЖДЕНО` beside its date, with its verdict where §2 owes one and in the collapsed line otherwise — an unlock's effect `ШОРТ · ВЫСОКОЕ` where it closes a long (§6a), because
 supply arrives on either outcome; it may hold a setup at `ЖДАТЬ`, weaken one, or close a
 side. **It may never create or move a level, carry a figure (an unlock's share of circulating supply
@@ -926,28 +930,7 @@ this run with earlier ones, and the owner retired that comparison. **Measured 24
 Tbilisi:** the section printed PCE, the October FOMC and an SEC deadline as `НЕ ПРОВЕРЕНО` — three
 dates their own publishers print, carried unread, two of them weeks outside the holding window.
 
-**ETF flows — the primary set is the issuers and their listing venues, never a flow
-tracker.** The publishers of record are the funds' own daily disclosures of shares
-outstanding and net assets — **the machine-readable holdings endpoint, not the rendered
-product page**, per the clause above — and the exchanges the funds list on, which publish
-creation and redemption data as a listing function. A flow tracker aggregates those
-numbers and is corroboration at best; it may never be the sole basis, and its absence
-removes nothing that was admissible in the first place.
-
-- **A flow FIGURE is published only from a primary disclosure.** «−$202M on 28.08» is a
-  number with a publisher, and if no publisher can be reached the figure does not appear
-  in any form, rounded, approximate or attributed.
-- **A flow DIRECTION may be published on the dominant fund plus one other agreeing**,
-  because a risk-tone catalyst needs the turn, not the total. Two funds disagreeing is not
-  a direction and is not published.
-- Neither obtainable → the item is not published and its absence is not explained (§1).
-- **Not publishable is not the same as not knowable.** A flow reading carried only by
-  independent financial press remains admissible INTERNALLY: it may inform the regime
-  call, hold a setup at `ЖДАТЬ`, or keep a coin off the list, because §1 already puts the
-  machinery inside the answer rather than on it. What it may never do is appear as a
-  catalyst, carry a figure, or be named as the reason for a level. The source rule governs
-  what is PUBLISHED; it was never a rule about what may be thought, and reading it as one
-  would make an unreachable host into an instruction to be less informed.
+**ETF flows are the press's record (§4a) and, where it does not stand, §16 D's search;** no lane reads them.
 
 **Bot protection is a refusal and is respected as one.** A host answering with a managed
 challenge has declined to serve this client; it is not an obstacle to route around, and no
@@ -1039,10 +1022,10 @@ search** — a sweep that only ever looks fourteen days ahead can never see a se
 reading taken from the Executor's own machine: the forum and release rows and RENDER's feed
 TZ-45 took on 15.09.2026 between 22:35Z and 22:39Z, ETH's and ADA's second rows TZ-46 took on
 16.09.2026 between 09:23:06Z and 09:23:17Z, and the site rows TZ-52 took on 25.09.2026 between
-11:09:07Z and 11:23:54Z, ALGO's release row TZ-100, each with its command recorded in its own report —
+11:09:07Z and 11:23:54Z, each with its command recorded in its own report —
 `CryptoReports/TZ-45-coin-catalyst-channels-report.md`,
 `CryptoReports/TZ-46-eth-ada-release-channels-report.md` and
-`CryptoReports/TZ-52-catalyst-lanes-vps-measurement-report.md`. A channel absent
+`CryptoReports/TZ-52-catalyst-lanes-vps-measurement-report.md` —, ALGO's release row the run of 25.12.2026. A channel absent
 from this section is not established, whatever a run knows about the protocol (map inv. 44,
 inv. 52). **The table is a lookup keyed by symbol, never a list of the universe:** the coins
 swept are cut from `tokens[]` at run time, a member with no row is unserved (item 63), and a
