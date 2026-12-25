@@ -5354,6 +5354,24 @@ def section_af(s):
             json.dump(stale, fh)
         s.check("etf: a record read more than two hours before the freeze does not stand",
                 press.read_etf(etf_path + ".stale", AF_FREEZE) == {"stands": False, "why": "record stale"})
+        # TZ-102: the closures the New York exchanges publish for 2026, 2027 and 2028 (nyse.com, hours and calendars).
+        shut = [d for d in (date(2026, 1, 1) + timedelta(days=k) for k in range(1096)) if d.weekday() < 5 and not press.us_session(d)]
+        s.check("etf: a New York holiday is no session, and every other weekday is one", " ".join(map(str, shut)) == (
+            "2026-01-01 2026-01-19 2026-02-16 2026-04-03 2026-05-25 2026-06-19 2026-07-03 2026-09-07 2026-11-26 2026-12-25 "
+            "2027-01-01 2027-01-18 2027-02-15 2027-03-26 2027-05-31 2027-06-18 2027-07-05 2027-09-06 2027-11-25 2027-12-24 "
+            "2028-01-17 2028-02-21 2028-04-14 2028-05-29 2028-06-19 2028-07-04 2028-09-04 2028-11-23 2028-12-25"))
+        for days, at, want in (("25 24 23", "2026-11-27T15:00:16", ([], "red")), ("24 23 22", "2026-12-28T15:00:00", ([], "red")),
+                               ("24 23 22", "2026-12-29T08:59:59", ([], "red")), ("24 23 22", "2026-12-26T09:00:00", ([], "red")),
+                               ("24 23 22", "2026-12-29T09:00:00", (["2026-12-28"], "unread")),
+                               ("24 23 22", "2026-12-30T00:00:00", None), ("10 09 08", "2026-12-15T05:07:00", None)):
+            at = datetime.fromisoformat(at + "+00:00")
+            row = dict(days=[dict(date="2026-%02d-%s" % (at.month, d), net=-1e6) for d in days.split()])
+            row["date"] = row["days"][0]["date"]
+            with open(etf_path + ".shut", "w") as fh:
+                json.dump({"k": "etf", "ts": press.iso_z(at), "types": {"us-btc-spot": row}}, fh)
+            got = press.read_etf(etf_path + ".shut", at)
+            s.check("etf: the record whose newest session is %s, read %s" % (row["date"], at.strftime("%d.%m %H:%M")), want == (
+                (got["missing"], press.etf_block(got)[1]) if got["stands"] else None))
         m = rec["btc"].get("map") or {}
         s.check("map: drawn, the corridor around P", m and m["corridor"][0] < m["p"] < m["corridor"][1])
         s.check("map: every zone holds two levels or more and lies inside its width",
@@ -5581,7 +5599,7 @@ def section_af(s):
         meth = open(os.path.join(REPO, "ANALYST-INSTRUCTIONS.md"), encoding="utf-8").read()
         for text in ("$10M", "per_page=100", "`1000000` or `1M`", "limit=181", "42 rows", "84 rows",
                      "fourteen days", "0.01 %", "−1 %", "thirty closed days", "365 days", "four instances",
-                     "two hours", "four days", "0.01 BTC", "limit=25", "U+00A0"):
+                     "two hours", "four days, New York's holidays uncounted", "0.01 BTC", "limit=25", "U+00A0"):
             s.check("the methodology still states %s, which the press restates" % text, text in meth)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
