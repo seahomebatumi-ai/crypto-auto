@@ -1,8 +1,8 @@
 {
  "v": 2,
  "k": "state",
- "d": "2026-12-24",
- "ts": "2026-12-24T22:15:01Z",
+ "d": "2026-12-25",
+ "ts": "2026-12-25T07:35:15Z",
  "horizon": [
   {
    "id": "unlock-ondo-2027-01-17",
@@ -10,7 +10,7 @@
    "e": "Разлок ONDO 1 710 101 379.64 (Ecosystem Growth, Protocol Development, Private Sales) 17.01.2027 17:25Z — 35.12% обращающегося предложения",
    "d": "2027-01-17",
    "dclass": "reported",
-   "src": "defillama-datasets.llama.fi/emissionsIndex · ondo-finance (прочитано 21.10.2026; выше UNLOCK_MATERIAL в разы; за пределами 7-дневного окна удержания, внутри 90-дневного горизонта — ранее не было записи горизонта несмотря на материальность; добавлено этим прогоном, пробел назван в appendix) · повторное чтение 27.11 (emissionsIndex, без изменений: 17.01.2027 17:25Z, 35.12%) · повторное чтение 03.12 (emissionsIndex 200: 17.01.2027 17:25Z, 35.12%, без изменений) · повторное чтение 04.12 (emissionsIndex 200: ONDO 17.01.2027 17:25Z, 35.12%, без изменений) · повторное чтение 10.12 (emissionsIndex 200, 23 803 881 байт, LIST hunter): ONDO 17.01.2027 17:25Z, 35.12%, без изменений · повторное чтение 24.12 (emissionsIndex 200, 22 860 585 байт, LIST hunter): ONDO 17.01.2027 17:25Z, 35.12%, без изменений",
+   "src": "defillama-datasets.llama.fi/emissionsIndex · ondo-finance (прочитано 21.10.2026; выше UNLOCK_MATERIAL в разы; за пределами 7-дневного окна удержания, внутри 90-дневного горизонта — ранее не было записи горизонта несмотря на материальность; добавлено этим прогоном, пробел назван в appendix) · повторное чтение 27.11 (emissionsIndex, без изменений: 17.01.2027 17:25Z, 35.12%) · повторное чтение 03.12 (emissionsIndex 200: 17.01.2027 17:25Z, 35.12%, без изменений) · повторное чтение 04.12 (emissionsIndex 200: ONDO 17.01.2027 17:25Z, 35.12%, без изменений) · повторное чтение 10.12 (emissionsIndex 200, 23 803 881 байт, LIST hunter): ONDO 17.01.2027 17:25Z, 35.12%, без изменений · повторное чтение 24.12 (emissionsIndex 200, 22 860 585 байт, LIST hunter): ONDO 17.01.2027 17:25Z, 35.12%, без изменений · 25.12 07:36Z (emissionsIndex 200, 22 863 634 байт, LIST hunter): без изменений",
    "cls": "A",
    "t": "17:25"
   },
@@ -20,7 +20,7 @@
    "e": "Разлок AVAX 1 667 000 (Foundation) 24.01.2027 03:47Z — 0.37% (разлок 24.10 20:20Z состоялся)",
    "d": "2027-01-24",
    "dclass": "reported",
-   "src": "defillama-datasets.llama.fi/emissionsIndex · avalanche-2 · прочитано 26.10 · повторное чтение 27.11 (emissionsIndex, без изменений: 24.01.2027 03:47Z, 0.38%) · повторное чтение 03.12 (emissionsIndex: 24.01.2027 03:47Z, 0.38%, без изменений) · повторное чтение 04.12 (emissionsIndex 200: AVAX 24.01.2027 03:47Z, 0.38%, без изменений) · повторное чтение 10.12 (emissionsIndex 200, 23 803 881 байт, LIST hunter): AVAX 24.01.2027 03:47Z, 0.38%, без изменений · повторное чтение 24.12 (emissionsIndex 200, 22 860 585 байт, LIST hunter): AVAX 24.01.2027 03:47Z, 0.38%, без изменений",
+   "src": "defillama-datasets.llama.fi/emissionsIndex · avalanche-2 · прочитано 26.10 · повторное чтение 27.11 (emissionsIndex, без изменений: 24.01.2027 03:47Z, 0.38%) · повторное чтение 03.12 (emissionsIndex: 24.01.2027 03:47Z, 0.38%, без изменений) · повторное чтение 04.12 (emissionsIndex 200: AVAX 24.01.2027 03:47Z, 0.38%, без изменений) · повторное чтение 10.12 (emissionsIndex 200, 23 803 881 байт, LIST hunter): AVAX 24.01.2027 03:47Z, 0.38%, без изменений · повторное чтение 24.12 (emissionsIndex 200, 22 860 585 байт, LIST hunter): AVAX 24.01.2027 03:47Z, 0.38%, без изменений · 25.12 07:36Z (emissionsIndex 200, 22 863 634 байт, LIST hunter): без изменений",
    "cls": "A",
    "t": "03:47"
   },
@@ -43,12 +43,12 @@
    "t": "12:00"
   },
   {
-   "id": "lit-cliff-2026-12-27",
+   "id": "lit-cliff-2026-12-30",
    "sym": "LIT",
-   "e": "Lighter LIT insider cliff 27.12.2026 (team and investors, linear 3 years after) — vesting dataset carries no cliff for LIT",
-   "d": "2026-12-27",
-   "dclass": "none",
-   "src": "coinmarketcap.com (15.11) · tokenomist.ai research (aggregators; dataset defillama-datasets.llama.fi 'lighter': no cliff) · 26.11 · 27.11: поиск (coinlaunch.space, агрегатор) называет ближайший разлок LIT 30.12 (13.89M LIT), индекс — без разлока; дата остаётся none · 03.12: поиск «Lighter LIT dated events …»: даты разлока нет (оценка по сроку блокировки — конец дек. 2026/янв. 2027, не заявлено); индекс — без разлока; none · 24.12: поиск + docs.lighter.xyz/llms-full.txt (графика там нет); theblock.co 30.12.2025: team 26% и investors 24% — «one-year lock and three-year linear vesting», дата старта не названа (запуск токена 30.12.2025); 27.12 несёт только tokenomist (агрегатор); индекс — без разлока; дата остаётся none",
+   "e": "Конец годового лока LIT команды (26%) и инвесторов (24%) 30.12.2026 — через год после запуска токена 30.12.2025, далее линейно 3 года; трекер tokenomist называет 27.12; набор вестинга клиффа для LIT не несёт",
+   "d": "2026-12-30",
+   "dclass": "reported",
+   "src": "threadreaderapp.com/thread/2005862682608472263 (архив треда @Lighter_xyz от 30.12.2025: «1-year unlock and 3-year linear vesting after») · theblock.co/post/383940 (30.12.2025) · 27.12 — tokenomist.ai (агрегатор) · прочитано 25.12.2026 (LIST hunter)",
    "cls": "A"
   },
   {
@@ -57,7 +57,7 @@
    "e": "Разлок SUI 2 069 367 (Mysten Labs Treasury) 30.12.2026 23:29Z — 0.05% обращающегося предложения",
    "d": "2026-12-30",
    "dclass": "reported",
-   "src": "defillama-datasets.llama.fi/emissionsIndex · sui (прочитано 03.12; разлок 30.11 состоялся) · повторное чтение 04.12 (emissionsIndex 200: SUI 30.12 23:29Z, 0.05%, без изменений) · повторное чтение 10.12 (emissionsIndex 200, 23 803 881 байт, LIST hunter): SUI 30.12 23:29Z, 0.05%, без изменений · повторное чтение 24.12 (emissionsIndex 200, 22 860 585 байт, LIST hunter): SUI 30.12 23:29Z, 0.05%, без изменений",
+   "src": "defillama-datasets.llama.fi/emissionsIndex · sui (прочитано 03.12; разлок 30.11 состоялся) · повторное чтение 04.12 (emissionsIndex 200: SUI 30.12 23:29Z, 0.05%, без изменений) · повторное чтение 10.12 (emissionsIndex 200, 23 803 881 байт, LIST hunter): SUI 30.12 23:29Z, 0.05%, без изменений · повторное чтение 24.12 (emissionsIndex 200, 22 860 585 байт, LIST hunter): SUI 30.12 23:29Z, 0.05%, без изменений · 25.12 07:36Z (emissionsIndex 200, 22 863 634 байт, LIST hunter): без изменений",
    "cls": "A",
    "t": "23:29"
   },
@@ -67,7 +67,7 @@
    "e": "Разлок ASTER 2 250 000 (Ecosystem & Community) 29.12.2026 22:21Z — 0.08% обращающегося предложения (книга)",
    "d": "2026-12-29",
    "dclass": "reported",
-   "src": "defillama-datasets.llama.fi/emissionsIndex · aster-2 (прочитано 03.12) · повторное чтение 04.12 (emissionsIndex 200: ASTER 29.12 22:21Z, 0.08%, без изменений) · повторное чтение 10.12 (emissionsIndex 200, 23 803 881 байт, LIST hunter): ASTER 29.12 22:21Z, 0.08%, без изменений · повторное чтение 24.12 (emissionsIndex 200, 22 860 585 байт, LIST hunter): ASTER 29.12 22:21Z, 0.08%, без изменений",
+   "src": "defillama-datasets.llama.fi/emissionsIndex · aster-2 (прочитано 03.12) · повторное чтение 04.12 (emissionsIndex 200: ASTER 29.12 22:21Z, 0.08%, без изменений) · повторное чтение 10.12 (emissionsIndex 200, 23 803 881 байт, LIST hunter): ASTER 29.12 22:21Z, 0.08%, без изменений · повторное чтение 24.12 (emissionsIndex 200, 22 860 585 байт, LIST hunter): ASTER 29.12 22:21Z, 0.08%, без изменений · 25.12 07:36Z (emissionsIndex 200, 22 863 634 байт, LIST hunter): без изменений",
    "cls": "A",
    "t": "22:21"
   },
@@ -86,7 +86,7 @@
    "e": "Разлок SUI 4 000 000 (Community Reserve) 31.12.2026 01:23Z — 0.10% обращающегося предложения",
    "d": "2026-12-31",
    "dclass": "reported",
-   "src": "defillama-datasets.llama.fi/emissionsIndex · прочитано 24.12.2026 (LIST hunter)",
+   "src": "defillama-datasets.llama.fi/emissionsIndex · прочитано 24.12.2026 (LIST hunter) · 25.12 07:36Z (emissionsIndex 200, 22 863 634 байт, LIST hunter): без изменений",
    "cls": "A",
    "t": "01:23"
   },
@@ -96,7 +96,7 @@
    "e": "Разлок ENA 93 750 000 (Team) 05.01.2027 00:00Z — 0.69% обращающегося предложения",
    "d": "2027-01-05",
    "dclass": "reported",
-   "src": "defillama-datasets.llama.fi/emissionsIndex · прочитано 24.12.2026 (LIST hunter)",
+   "src": "defillama-datasets.llama.fi/emissionsIndex · прочитано 24.12.2026 (LIST hunter) · 25.12 07:36Z (emissionsIndex 200, 22 863 634 байт, LIST hunter): без изменений",
    "cls": "A",
    "t": "00:00"
   },
@@ -106,7 +106,7 @@
    "e": "Разлок ARB 92 645 833 (Team, Contributors & Advisors, Investors) 14.01.2027 21:27Z — 1.24% обращающегося предложения",
    "d": "2027-01-14",
    "dclass": "reported",
-   "src": "defillama-datasets.llama.fi/emissionsIndex · прочитано 24.12.2026 (LIST hunter)",
+   "src": "defillama-datasets.llama.fi/emissionsIndex · прочитано 24.12.2026 (LIST hunter) · 25.12 07:36Z (emissionsIndex 200, 22 863 634 байт, LIST hunter): без изменений",
    "cls": "A",
    "t": "21:27"
   },
@@ -116,7 +116,7 @@
    "e": "Разлок STRK 226 356 431 (Starkware, contributors, investors и др.) 13.01.2027 20:27Z — 2.98% обращающегося предложения (книга)",
    "d": "2027-01-13",
    "dclass": "reported",
-   "src": "defillama-datasets.llama.fi/emissionsIndex · прочитано 24.12.2026 (LIST hunter)",
+   "src": "defillama-datasets.llama.fi/emissionsIndex · прочитано 24.12.2026 (LIST hunter) · 25.12 07:36Z (emissionsIndex 200, 22 863 634 байт, LIST hunter): без изменений",
    "cls": "A",
    "t": "20:27"
   },
@@ -126,7 +126,7 @@
    "e": "Разлок PUMP 6 875 000 000 (Team, Existing Investors) 11.01.2027 09:43Z — 1.26% обращающегося предложения (книга)",
    "d": "2027-01-11",
    "dclass": "reported",
-   "src": "defillama-datasets.llama.fi/emissionsIndex · прочитано 24.12.2026 (LIST hunter)",
+   "src": "defillama-datasets.llama.fi/emissionsIndex · прочитано 24.12.2026 (LIST hunter) · 25.12 07:36Z (emissionsIndex 200, 22 863 634 байт, LIST hunter): без изменений",
    "cls": "A",
    "t": "09:43"
   },
@@ -136,7 +136,7 @@
    "e": "Разлок GRAM 36 583 333 (TON Believers Fund) 22.01.2027 13:15Z — 1.15% обращающегося предложения",
    "d": "2027-01-22",
    "dclass": "reported",
-   "src": "defillama-datasets.llama.fi/emissionsIndex · прочитано 24.12.2026 (LIST hunter)",
+   "src": "defillama-datasets.llama.fi/emissionsIndex · прочитано 24.12.2026 (LIST hunter) · 25.12 07:36Z (emissionsIndex 200, 22 863 634 байт, LIST hunter): без изменений",
    "cls": "A",
    "t": "13:15"
   },
@@ -146,7 +146,7 @@
    "e": "Разлок GRAM 1 081 000 000 (Inactive Miners) 22.02.2027 00:00Z — 33.99% обращающегося предложения",
    "d": "2027-02-22",
    "dclass": "reported",
-   "src": "defillama-datasets.llama.fi/emissionsIndex · прочитано 24.12.2026 (LIST hunter)",
+   "src": "defillama-datasets.llama.fi/emissionsIndex · прочитано 24.12.2026 (LIST hunter) · 25.12 07:36Z (emissionsIndex 200, 22 863 634 байт, LIST hunter): без изменений",
    "cls": "A",
    "t": "00:00"
   },
@@ -156,7 +156,7 @@
    "e": "Binance Futures: запуск квартальных контрактов 0625 (BTC, ETH USDⓈ-M; BTC, ETH, BNB, XRP, SOL COIN-M) после 25.12 08:00 UTC, после расчёта контрактов 1225",
    "d": "2026-12-25",
    "dclass": "primary",
-   "src": "Binance announcement stream (announcements.jsonl), опубликовано 22.12.2026 03:30Z",
+   "src": "Binance announcement stream (announcements.jsonl), опубликовано 22.12.2026 03:30Z · 25.12 07:36Z: строка записи и exchangeInfo (BTCUSDT_270625/ETHUSDT_270625 onboard 08:00Z PENDING_TRADING)",
    "cls": "A",
    "t": "08:00"
   },
@@ -166,7 +166,7 @@
    "e": "Binance прекращает депозиты и выводы ETH, USDC и SCR через сеть Scroll с 30.12 02:00 UTC; торги не затрагиваются",
    "d": "2026-12-30",
    "dclass": "primary",
-   "src": "Binance announcement stream (announcements.jsonl), опубликовано 24.12.2026 10:30Z",
+   "src": "Binance announcement stream (announcements.jsonl), опубликовано 24.12.2026 10:30Z · 25.12 07:36Z: запись объявлений, более поздней строки нет",
    "cls": "A",
    "t": "02:00"
   },
@@ -176,7 +176,7 @@
    "e": "Обновление основной сети Hedera до v0.79, 29.12 18:00–18:40 UTC, возможны перебои в работе сети",
    "d": "2026-12-29",
    "dclass": "primary",
-   "src": "status.hedera.com (запись от 23.12 16:26 UTC) · прочитано 24.12.2026 (BOOK hunter)",
+   "src": "status.hedera.com (запись от 23.12 16:26 UTC) · прочитано 24.12.2026 (BOOK hunter) · 25.12 07:38Z history.rss 200, дата без изменений · 25.12 07:46Z BOOK: status.hedera.com 200, дата подтверждена",
    "cls": "A",
    "t": "18:00"
   },
@@ -186,7 +186,7 @@
    "e": "Открывается опрос майнеров Zcash о паузе выводов из пула Sapling (расчётно с 28.12 00:00 UTC, блок 3 722 500), идёт до 05.01",
    "d": "2026-12-28",
    "dclass": "primary",
-   "src": "forum.zcashcommunity.com/t/60513 (Zcash Foundation, 24.12 21:03 UTC) · прочитано 24.12.2026 (BOOK hunter)",
+   "src": "forum.zcashcommunity.com/t/60513 (Zcash Foundation, 24.12 21:03 UTC) · прочитано 24.12.2026 (BOOK hunter) · 25.12 07:38Z /t/60513.json 200, дата без изменений",
    "cls": "A",
    "t": "00:00"
   },
@@ -215,7 +215,7 @@
    "e": "Разлок XPL 25.12 13:15Z: 88 888 889 (Ecosystem & Growth, 1.78%) и через 10 секунд 138 888 889 (Team, Investors, 2.78%), всего 227.8M (около 4.57% обращающегося предложения) (книга, не строка фильтра)",
    "d": "2026-12-25",
    "dclass": "reported",
-   "src": "defillama-datasets.llama.fi/emissionsIndex · plasma; plasma.org/docs/get-started/xpl/tokenomics (ежемесячный график с 25.09) · прочитано 24.12.2026 (BOOK hunter)",
+   "src": "defillama-datasets.llama.fi/emissionsIndex · plasma; plasma.org/docs/get-started/xpl/tokenomics (ежемесячный график с 25.09) · прочитано 24.12.2026 (BOOK hunter) · 25.12 07:37Z (LIST hunter): индекс — два события 13:15Z без изменений; plasma.org/docs/get-started/xpl/tokenomics 200 — ежемесячный график с 25.09.2025",
    "cls": "A",
    "t": "13:15"
   },
@@ -225,7 +225,7 @@
    "e": "Разлок XPL 24.01.2027 23:44Z: Ecosystem & Growth 1.78% + Team, Investors 2.78%",
    "d": "2027-01-24",
    "dclass": "reported",
-   "src": "defillama-datasets.llama.fi/emissionsIndex · plasma · прочитано 24.12.2026 (BOOK hunter)",
+   "src": "defillama-datasets.llama.fi/emissionsIndex · plasma · прочитано 24.12.2026 (BOOK hunter) · 25.12 07:36Z (emissionsIndex 200, 22 863 634 байт, LIST hunter): без изменений",
    "cls": "A",
    "t": "23:44"
   },
@@ -235,7 +235,7 @@
    "e": "Банк Японии публикует краткое изложение мнений декабрьского заседания (28.12 08:50 по Токио)",
    "d": "2026-12-27",
    "dclass": "primary",
-   "src": "boj.or.jp/en/mopo/mpmsche_minu · прочитано 24.12.2026 (BOOK hunter)",
+   "src": "boj.or.jp/en/mopo/mpmsche_minu · прочитано 24.12.2026 (BOOK hunter) · 25.12 07:38Z boj.or.jp 200, дата без изменений · 25.12 07:46Z BOOK: boj.or.jp 200, дата подтверждена",
    "cls": "B",
    "t": "23:50"
   },
@@ -245,7 +245,7 @@
    "e": "ФРС публикует протокол заседания 8–9 декабря (30.12 14:00 ET)",
    "d": "2026-12-30",
    "dclass": "primary",
-   "src": "federalreserve.gov/newsevents/2026-december.htm · прочитано 24.12.2026 (BOOK hunter)",
+   "src": "federalreserve.gov/newsevents/2026-december.htm · прочитано 24.12.2026 (BOOK hunter) · 25.12 07:38Z federalreserve.gov 200, дата без изменений · 25.12 07:46Z BOOK: federalreserve.gov 200, дата подтверждена",
    "cls": "B",
    "t": "19:00"
   },
@@ -357,206 +357,344 @@
    "dclass": "none",
    "src": "coincentral.com, cryptobriefing.com (через поиск; страницы отвечают 403) · прочитано 24.12.2026 (BOOK hunter)",
    "cls": "A"
+  },
+  {
+   "id": "options-expiry-2026-12-25",
+   "sym": null,
+   "e": "Квартальная экспирация опционов (последняя пятница месяца, 08:00 UTC, Deribit) и расчёт квартальных контрактов Binance 1225",
+   "d": "2026-12-25",
+   "dclass": "primary",
+   "src": "условия контрактов Deribit (§6) · Binance announcement stream 22.12 03:30Z · exchangeInfo (deliveryDate 25.12 08:00Z)",
+   "cls": "S",
+   "t": "08:00"
+  },
+  {
+   "id": "unlock-sui-2027-01-01-contributors",
+   "sym": "SUI",
+   "e": "Разлок SUI 7 153 510 (Early Contributors) 01.01.2027 02:46Z — 0.17% обращающегося предложения",
+   "d": "2027-01-01",
+   "dclass": "reported",
+   "src": "defillama-datasets.llama.fi/emissionsIndex · sui · прочитано 25.12.2026 (LIST hunter)",
+   "cls": "A",
+   "t": "02:46"
+  },
+  {
+   "id": "unlock-sui-2027-01-01-subsidies",
+   "sym": "SUI",
+   "e": "Разлок SUI 6 501 162 (Stake Subsidies) 01.01.2027 05:18Z — 0.16% обращающегося предложения",
+   "d": "2027-01-01",
+   "dclass": "reported",
+   "src": "defillama-datasets.llama.fi/emissionsIndex · sui · прочитано 25.12.2026 (LIST hunter)",
+   "cls": "A",
+   "t": "05:18"
+  },
+  {
+   "id": "unlock-ff-2026-12-29-0850",
+   "sym": "FF",
+   "e": "Разлок FF 75 000 000 (Ecosystem) 29.12.2026 08:50Z — 2.0% обращающегося предложения (книга, не строка прогона)",
+   "d": "2026-12-29",
+   "dclass": "reported",
+   "src": "defillama-datasets.llama.fi/emissionsIndex · falcon-finance-ff · прочитано 25.12.2026 (BOOK hunter)",
+   "cls": "A",
+   "t": "08:50"
+  },
+  {
+   "id": "unlock-ff-2026-12-29-1756",
+   "sym": "FF",
+   "e": "Разлок FF 128 055 556 (Core Team & Early Contributors, Investors, Foundation) 29.12.2026 17:56Z — 3.42% обращающегося предложения (книга, не строка прогона)",
+   "d": "2026-12-29",
+   "dclass": "reported",
+   "src": "defillama-datasets.llama.fi/emissionsIndex · falcon-finance-ff · прочитано 25.12.2026 (BOOK hunter)",
+   "cls": "A",
+   "t": "17:56"
+  },
+  {
+   "id": "unlock-ff-2027-01-28-1919",
+   "sym": "FF",
+   "e": "Разлок FF 75 000 000 (Ecosystem) 28.01.2027 19:19Z — 2.0% обращающегося предложения (книга, не строка прогона)",
+   "d": "2027-01-28",
+   "dclass": "reported",
+   "src": "defillama-datasets.llama.fi/emissionsIndex · falcon-finance-ff · прочитано 25.12.2026 (BOOK hunter)",
+   "cls": "A",
+   "t": "19:19"
+  },
+  {
+   "id": "unlock-ff-2027-01-29-0425",
+   "sym": "FF",
+   "e": "Разлок FF 128 055 556 (Core Team & Early Contributors, Investors, Foundation) 29.01.2027 04:25Z — 3.42% обращающегося предложения (книга, не строка прогона)",
+   "d": "2027-01-29",
+   "dclass": "reported",
+   "src": "defillama-datasets.llama.fi/emissionsIndex · falcon-finance-ff · прочитано 25.12.2026 (BOOK hunter)",
+   "cls": "A",
+   "t": "04:25"
+  },
+  {
+   "id": "unlock-ff-2027-02-28-0548",
+   "sym": "FF",
+   "e": "Разлок FF 75 000 000 (Ecosystem) 28.02.2027 05:48Z — 2.0% обращающегося предложения (книга, не строка прогона)",
+   "d": "2027-02-28",
+   "dclass": "reported",
+   "src": "defillama-datasets.llama.fi/emissionsIndex · falcon-finance-ff · прочитано 25.12.2026 (BOOK hunter)",
+   "cls": "A",
+   "t": "05:48"
+  },
+  {
+   "id": "unlock-ff-2027-02-28-1454",
+   "sym": "FF",
+   "e": "Разлок FF 128 055 556 (Core Team & Early Contributors, Investors, Foundation) 28.02.2027 14:54Z — 3.42% обращающегося предложения (книга, не строка прогона)",
+   "d": "2027-02-28",
+   "dclass": "reported",
+   "src": "defillama-datasets.llama.fi/emissionsIndex · falcon-finance-ff · прочитано 25.12.2026 (BOOK hunter)",
+   "cls": "A",
+   "t": "14:54"
+  },
+  {
+   "id": "unlock-kntq-2026-12-27-1617",
+   "sym": "KNTQ",
+   "e": "Разлок KNTQ 12 916 667 (Core Contributors, Investors) 27.12.2026 16:17Z — 4.26% обращающегося предложения (книга, не строка прогона)",
+   "d": "2026-12-27",
+   "dclass": "reported",
+   "src": "defillama-datasets.llama.fi/emissionsIndex · kinetiq · прочитано 25.12.2026 (BOOK hunter)",
+   "cls": "A",
+   "t": "16:17"
+  },
+  {
+   "id": "unlock-kntq-2027-01-27-0246",
+   "sym": "KNTQ",
+   "e": "Разлок KNTQ 12 916 667 (Core Contributors, Investors) 27.01.2027 02:46Z — 4.26% обращающегося предложения (книга, не строка прогона)",
+   "d": "2027-01-27",
+   "dclass": "reported",
+   "src": "defillama-datasets.llama.fi/emissionsIndex · kinetiq · прочитано 25.12.2026 (BOOK hunter)",
+   "cls": "A",
+   "t": "02:46"
+  },
+  {
+   "id": "unlock-kntq-2027-02-26-1315",
+   "sym": "KNTQ",
+   "e": "Разлок KNTQ 12 916 667 (Core Contributors, Investors) 26.02.2027 13:15Z — 4.26% обращающегося предложения (книга, не строка прогона)",
+   "d": "2027-02-26",
+   "dclass": "reported",
+   "src": "defillama-datasets.llama.fi/emissionsIndex · kinetiq · прочитано 25.12.2026 (BOOK hunter)",
+   "cls": "A",
+   "t": "13:15"
+  },
+  {
+   "id": "eth-glamsterdam-mainnet-2027-01-26",
+   "sym": "ETH",
+   "e": "Обновление Ethereum Glamsterdam в основной сети, 26.01.2027 14:40 UTC (эпоха 505600)",
+   "d": "2027-01-26",
+   "dclass": "primary",
+   "src": "raw.githubusercontent.com/ethereum/consensus-specs/master/configs/mainnet.yaml (GLOAS_FORK_EPOCH) · прочитано 25.12.2026 (BOOK hunter)",
+   "cls": "A",
+   "t": "14:40"
+  },
+  {
+   "id": "jup-asr-vote-2026-12-27",
+   "sym": "JUP",
+   "e": "Голосование Jupiter DAO о наградах за стейкинг JUP на 2027 год, закрытие около 27.12 (издатель минуту и день не называет; книга, не строка прогона)",
+   "d": "2026-12-27",
+   "dclass": "none",
+   "src": "solanacompass.com (22.12, оценка) · discuss.jup.ag/t/40242 прочитано 25.12.2026 (BOOK hunter): срока нет",
+   "cls": "A"
   }
  ],
  "oi": {
   "BTC": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 114681.008
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 116261.422
   },
   "SUI": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 92572833.8
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 91930994.2
   },
   "ONDO": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 166039667.8
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 162103415.0
   },
   "LINK": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 6689415.19
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 6638383.67
   },
   "RENDER": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 6447524.1
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 6436612.5
   },
   "NEAR": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 44975212.0
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 45317577.0
   },
   "YFI": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 811.857
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 820.668
   },
   "AAVE": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 454160.6
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 458533.0
   },
   "AVAX": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 7671270.0
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 7650292.0
   },
   "FET": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 187906008.0
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 189965371.0
   },
   "ENA": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 492528465.0
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 497201748.0
   },
   "TAO": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 194947.059
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 193387.878
   },
   "GRAM": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 11544639.1
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 11544422.1
   },
   "XRP": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 256493287.1
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 257881599.7
   },
   "ADA": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 379642882.0
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 385908070.0
   },
   "TRX": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 210281815.0
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 208786364.0
   },
   "SOL": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 9557817.86
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 9712030.49
   },
   "BCH": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 179216.906
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 179606.668
   },
   "HYPE": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 4879853.0
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 4923689.87
   },
   "SKY": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 385957073.0
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 386666908.0
   },
   "ETH": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 2780832.963
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 2795441.091
   },
   "HBAR": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 370392701.0
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 364482944.0
   },
   "XLM": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 190297518.0
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 193765170.0
   },
   "ALGO": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 129240618.5
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 129020236.1
   },
   "BNB": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 533526.65
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 537753.83
   },
   "ZEC": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 508950.713
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 533600.829
   },
   "UNI": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 15675911.0
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 15708064.0
   },
   "XMR": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 75027.81
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 75211.53
   },
   "LIT": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 13052553.8
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 12902704.0
   },
   "MORPHO": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 5234773.1
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 5160010.5
   },
   "ARB": {
-   "ts": "2026-12-24T22:15:01Z",
-   "oi": 209501421.5
+   "ts": "2026-12-25T07:35:15Z",
+   "oi": 215317641.3
   }
  },
  "sweeps": {
   "horizon": {
    "outside-list": {
-    "d": "2026-12-24",
-    "sec6_md5": "d924d29faa3a2c7c0b5519d8e1f5fc45",
+    "d": "2026-12-25",
+    "sec6_md5": "8f96174946cbae1b3451127be052b056",
     "host": "/var/lib/crypto-auto/announcements.jsonl",
-    "n": 178,
-    "from": "2026-11-24T07:00:00Z",
-    "ts": "2026-12-24T22:16:45Z",
-    "note": "178 lines to 2026-12-24 12:45Z (none received after); BTC wallet maintenance 24.12 06:00Z, quarterly 0625 contracts 25.12, Scroll-network ETH deposits end 30.12 02:00Z; no spot listing or delisting of a list coin or outside row; no venue incident"
+    "n": 171,
+    "from": "2026-11-25T03:30:00Z",
+    "ts": "2026-12-25T07:36:00Z",
+    "note": "171 lines to 2026-12-24 12:45Z; quarterly 0625 contracts 25.12 after 08:00Z, Scroll-network support ends 30.12 02:00Z; no spot listing or delisting of a list coin or outside row; no venue incident"
    },
    "macro-cb": {
-    "d": "2026-12-24",
-    "sec6_md5": "d924d29faa3a2c7c0b5519d8e1f5fc45",
-    "host": "www.federalreserve.gov (fomccalendars 200; newsevents/2026-december 200) + www.ecb.europa.eu (mgcgc 200) + www.bankofengland.co.uk (upcoming-mpc-dates 200) + www.boj.or.jp (mpmsche_minu 200)",
+    "d": "2026-12-25",
+    "sec6_md5": "8f96174946cbae1b3451127be052b056",
+    "host": "www.federalreserve.gov (fomccalendars, newsevents/2026-december 200) + www.ecb.europa.eu (mgcgc 200) + www.bankofengland.co.uk (upcoming-mpc-dates 200) + www.boj.or.jp (mpmsche_minu 200)",
     "n": 2,
-    "note": "no rate decision of Fed, ECB, BoJ, BoE inside 24-31.12; FOMC minutes 30.12 19:00Z; BoJ Summary of Opinions 28.12 08:50 JST; next decisions BoJ 22.01, FOMC 27.01, ECB and BoE 04.02.2027",
-    "from": "2026-01-27"
+    "from": "2026-01-27",
+    "note": "no rate decision of Fed, ECB, BoJ, BoE inside 25.12-01.01; BoJ Summary of Opinions 27.12 23:50Z, FOMC minutes 30.12 19:00Z; next BoJ 22.01, FOMC 27.01, ECB and BoE 04.02.2027"
    },
    "macro-prints": {
-    "d": "2026-12-24",
-    "sec6_md5": "d924d29faa3a2c7c0b5519d8e1f5fc45",
-    "host": "www.bea.gov (news/schedule 200, no 2026 release left); www.bls.gov 403 (schedule/news_release/bls.ics)",
+    "d": "2026-12-25",
+    "sec6_md5": "8f96174946cbae1b3451127be052b056",
+    "host": "www.bea.gov (news/schedule 200)",
     "n": 0,
-    "note": "no BEA release inside the window; bls.gov refuses (next attempt 2026-12-26)"
+    "note": "no BEA release inside the window (page points to the 2027 schedule); bls.gov not asked, next attempt 2026-12-26"
    },
    "intl-institutional": {
-    "d": "2026-12-24",
-    "sec6_md5": "d924d29faa3a2c7c0b5519d8e1f5fc45",
+    "d": "2026-12-25",
+    "sec6_md5": "8f96174946cbae1b3451127be052b056",
     "host": "home.treasury.gov (news/press-releases 200)",
     "n": 0,
-    "note": "press releases 15-23.12: GENIUS Act state-level final rule 23.12, finance-minister readouts 16.12; no meeting dated in the window",
-    "from": "2026-12-15"
+    "from": "2026-12-15",
+    "note": "press releases 15-23.12; no meeting dated in the window"
    },
    "regulatory": {
-    "d": "2026-12-24",
-    "sec6_md5": "d924d29faa3a2c7c0b5519d8e1f5fc45",
-    "host": "federalregister.gov/api/v1/documents (200: terms crypto, \"digital asset\"; documents 2026-25711, 2026-25395, 2026-25361) + web search (legislation, ETF)",
-    "n": 3,
-    "note": "no crypto hearing, deadline or ETF decision dated 24-31.12; SEC 2026-25711 comments to 16.02.2027; FDIC 2026-25361 effective 18.01.2027",
-    "from": "2026-12-08"
+    "d": "2026-12-25",
+    "sec6_md5": "8f96174946cbae1b3451127be052b056",
+    "host": "www.federalregister.gov/api/v1/documents (200: terms crypto, \"digital asset\")",
+    "n": 1,
+    "from": "2026-10-06",
+    "note": "newest crypto document 2026-25711 (17.12, comments to 16.02.2027); no crypto deadline, hearing or ETF decision dated 25.12-01.01"
    },
    "protocol-votes": {
-    "d": "2026-12-24",
-    "sec6_md5": "d924d29faa3a2c7c0b5519d8e1f5fc45",
-    "host": "forum.zcashcommunity.com (latest.json 200, 30 topics; t/60414, t/60477, t/60513) + forum.arbitrum.foundation (latest.json 200, 30 topics) + status.hedera.com (200)",
-    "n": 30,
-    "note": "ZEC Sapling-pause polls 23.12-05.01, miner vote opens 28.12; ARB no vote dated; HBAR mainnet v0.79 29.12 18:00Z",
-    "from": "2026-12-24"
+    "d": "2026-12-25",
+    "sec6_md5": "8f96174946cbae1b3451127be052b056",
+    "host": "status.hedera.com (200)",
+    "n": 1,
+    "note": "HBAR mainnet v0.79 29.12 18:00Z still listed; the ZEC and ARB forums were read this run as coin lanes and not again"
    },
    "owner-vector-uni": {
-    "d": "2026-12-24",
-    "sec6_md5": "d924d29faa3a2c7c0b5519d8e1f5fc45",
+    "d": "2026-12-25",
+    "sec6_md5": "8f96174946cbae1b3451127be052b056",
     "host": "gov.uniswap.org/latest.json",
     "n": 30,
     "from": "2026-08-18",
-    "note": "vec-uni-whales-2026-08-31: open — 200; newest topics 03-21.12 are hooks research, delegation, interviews; no holder accumulation claim or data"
+    "note": "vec-uni-whales-2026-08-31: open — 200; no holder accumulation claim or data in the newest topics"
    },
    "capital-tvl": {
-    "d": "2026-12-24",
-    "sec6_md5": "d924d29faa3a2c7c0b5519d8e1f5fc45",
-    "host": "api.llama.fi (v2/chains 200; v2/historicalChainTvl per chain 200 x11)",
+    "d": "2026-12-25",
+    "sec6_md5": "8f96174946cbae1b3451127be052b056",
+    "host": "api.llama.fi (v2/historicalChainTvl per chain 200 x11)",
     "n": 11,
-    "note": "TVL 7d/30d to 24.12 00:00Z: Sui +17.31%/+10.78%, Near -2.42%/-24.48%, Avalanche +5.79%/-3.69%, Arbitrum +6.28%/-12.63%, Solana +5.06%/-13.61%, Tron +4.18%/-10.49%, Hedera +5.10%/-9.42% (TVL 17.8M), Stellar +3.39%/+2.09%, Algorand +11.29%/+26.89%, Cardano +0.63%/-20.77%, Ethereum +7.85%/-9.20%"
+    "note": "TVL 7d/30d to 25.12 00:00Z: Sui +14.89%/+15.39%, Near +0.63%/-18.37%, Avalanche +4.39%/+0.08%, Arbitrum +5.61%/-9.54%, Solana +5.15%/-10.05%, Tron +3.35%/-9.43%, Hedera +0.93%/-4.36% (TVL 18.2M), Stellar -3.38%/+0.97%, Algorand +4.84%/+30.79%, Cardano -1.86%/-16.92%, Ethereum +5.70%/-7.07%"
    },
    "exchange-info": {
-    "d": "2026-12-24",
-    "sec6_md5": "d924d29faa3a2c7c0b5519d8e1f5fc45",
+    "d": "2026-12-25",
+    "sec6_md5": "8f96174946cbae1b3451127be052b056",
     "host": "fapi.binance.com/fapi/v1/exchangeInfo",
-    "n": 983,
-    "ts": "2026-12-24T22:16:44Z",
-    "note": "200, 1222946 bytes, 983 symbols, document serverTime 2026-12-24T09:11Z (earlier than the freeze, served as is); all 49 list and outside perpetuals TRADING; no onboardDate in last 24h or ahead, no deliveryDate in window for them (BTC/ETH 261225 quarterlies 25.12 08:00Z; FLEXUSDT TradFi 29.12 15:30Z)"
+    "n": 985,
+    "ts": "2026-12-25T07:36:50Z",
+    "note": "200, 985 symbols; all list and outside perpetuals TRADING, none with onboardDate in last 24h or ahead or deliveryDate in window; BTC/ETH 261225 deliver 25.12 08:00Z, 270625 onboard 08:00Z PENDING_TRADING"
    }
   },
   "coins": {
@@ -734,16 +872,16 @@
     }
    },
    "ENA": {
-    "d": "2026-12-24",
-    "sec6_md5": "d924d29faa3a2c7c0b5519d8e1f5fc45",
+    "d": "2026-12-25",
+    "sec6_md5": "8f96174946cbae1b3451127be052b056",
     "host": "https://gov.ethenafoundation.com/latest.json",
     "n": 30,
     "from": "2026-04-14",
     "coverage": {
-     "d": "2026-12-24",
-     "sec6_md5": "d924d29faa3a2c7c0b5519d8e1f5fc45",
+     "d": "2026-12-25",
+     "sec6_md5": "8f96174946cbae1b3451127be052b056",
      "status": "неохваченная",
-     "move": "+21.91% 2026-12-17 (journal px.p24) — no lane record 15-17.12 (gov.ethenafoundation.com newest topic 10.12); one search found the ENA lock in Ethena Pay starting 17.12",
+     "move": "+21.91% 2026-12-17 (journal px.p24) — no lane record 15-17.12; announcement found elsewhere by the 24.12 search, held",
      "carried_by": "pay.ethena.fi · «New Feature: Lock ENA to unlock Pro and VIP Tiers» · 2026-12-10 (effective 2026-12-17)"
     }
    },
@@ -847,10 +985,10 @@
    },
    "HYPE": {
     "coverage": {
-     "d": "2026-12-24",
-     "sec6_md5": "d924d29faa3a2c7c0b5519d8e1f5fc45",
+     "d": "2026-12-25",
+     "sec6_md5": "8f96174946cbae1b3451127be052b056",
      "status": "неизмерима",
-     "move": "+8.49% 2026-12-09 (klines 1d, perp) — no protocol channel (§6a); one search «hyperliquid HYPE crypto news 9 December 2026 announcement»: no announcement of a change found for 07-09.12"
+     "move": "+8.49% 2026-12-09 (klines 1d, perp) — unchanged, search not spent; no protocol channel (§6a)"
     }
    },
    "SKY": {
@@ -895,16 +1033,16 @@
     }
    },
    "ALGO": {
-    "d": "2026-11-06",
-    "sec6_md5": "d924d29faa3a2c7c0b5519d8e1f5fc45",
-    "host": "https://forum.algorand.co/latest.json",
-    "n": 30,
-    "from": "2026-07-10",
+    "d": "2026-12-25",
+    "sec6_md5": "8f96174946cbae1b3451127be052b056",
+    "host": "https://api.github.com/repos/algorand/go-algorand/releases?per_page=5",
+    "n": 5,
+    "from": "2026-11-06",
     "coverage": {
-     "d": "2026-12-24",
-     "sec6_md5": "d924d29faa3a2c7c0b5519d8e1f5fc45",
+     "d": "2026-12-25",
+     "sec6_md5": "8f96174946cbae1b3451127be052b056",
      "status": "неизмерима",
-     "move": "+37.84% 2026-12-05 (journal px.p24) — unchanged against the stored measurement, search not spent; forum.algorand.org does not resolve (curl 6), no lane record"
+     "move": "+37.84% 2026-12-05 (journal px.p24) — unchanged, search not spent; releases lane holds no record dated 03-05.12"
     }
    },
    "BNB": {
@@ -968,16 +1106,16 @@
     }
    },
    "MORPHO": {
-    "d": "2026-12-24",
-    "sec6_md5": "d924d29faa3a2c7c0b5519d8e1f5fc45",
+    "d": "2026-12-25",
+    "sec6_md5": "8f96174946cbae1b3451127be052b056",
     "host": "https://forum.morpho.org/latest.json",
     "n": 30,
     "from": "2026-07-06",
     "coverage": {
-     "d": "2026-12-24",
-     "sec6_md5": "d924d29faa3a2c7c0b5519d8e1f5fc45",
+     "d": "2026-12-25",
+     "sec6_md5": "8f96174946cbae1b3451127be052b056",
      "status": "неизмерима",
-     "move": "-13.1% 2026-12-05 (klines 1d, perp) — forum.morpho.org 03-05.12 holds only MIP 138 (a proposal); one search «morpho MORPHO crypto news 5 December 2026»: no announcement of a change found for 03-05.12"
+     "move": "-13.1% 2026-12-05 (klines 1d, perp) — unchanged, search not spent; forum 03-05.12 holds only MIP 138, a proposal"
     }
    },
    "ARB": {
@@ -1003,13 +1141,68 @@
    }
   },
   "unlock": {
-   "ETH": {
-    "d": "2026-12-24T22:17:13Z",
+   "BTC": {
+    "d": "2026-12-25T07:36:59Z",
     "host": "defillama-datasets.llama.fi",
-    "status": "not covered"
+    "status": "no cliff"
+   },
+   "BNB": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "no cliff"
+   },
+   "SOL": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "no cliff"
+   },
+   "TRX": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "no cliff"
+   },
+   "HYPE": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "no cliff"
+   },
+   "DOGE": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "no cliff"
+   },
+   "LINK": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "no cliff"
+   },
+   "LTC": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "no cliff"
+   },
+   "NEAR": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "no cliff"
+   },
+   "UNI": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "no cliff"
+   },
+   "AVAX": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "next",
+    "ud": "2027-01-24T03:47Z",
+    "n": 1667000,
+    "to": "Foundation",
+    "rel": 441358629.43374485,
+    "pct": 0.38
    },
    "SUI": {
-    "d": "2026-12-24T22:17:13Z",
+    "d": "2026-12-25T07:36:59Z",
     "host": "defillama-datasets.llama.fi",
     "status": "next",
     "ud": "2026-12-30T23:29Z",
@@ -1018,58 +1211,8 @@
     "rel": 4175351921.1302614,
     "pct": 0.05
    },
-   "LINK": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "no cliff"
-   },
-   "NEAR": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "no cliff"
-   },
-   "AAVE": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "no cliff"
-   },
-   "XRP": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "not covered"
-   },
-   "ADA": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "not covered"
-   },
-   "YFI": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "no cliff"
-   },
-   "TAO": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "no cliff"
-   },
-   "FET": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "not covered"
-   },
-   "ENA": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "next",
-    "ud": "2027-01-05T00:00Z",
-    "n": 93750000,
-    "to": "Team",
-    "rel": 13593750000,
-    "pct": 0.69
-   },
    "GRAM": {
-    "d": "2026-12-24T22:17:13Z",
+    "d": "2026-12-25T07:36:59Z",
     "host": "defillama-datasets.llama.fi",
     "status": "next",
     "ud": "2027-01-22T13:15Z",
@@ -1078,128 +1221,43 @@
     "rel": 3180637066.666671,
     "pct": 1.15
    },
-   "AVAX": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "next",
-    "ud": "2027-01-24T03:47Z",
-    "n": 1667000,
-    "to": "Foundation",
-    "rel": 441336762.2827029,
-    "pct": 0.38
-   },
-   "ONDO": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "next",
-    "ud": "2027-01-17T17:25Z",
-    "n": 1710101379.6399999,
-    "to": "Ecosystem Growth, Protocol Development, Private Sales",
-    "rel": 4869737207.003683,
-    "pct": 35.12
-   },
-   "RENDER": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "not covered"
-   },
-   "TRX": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "no cliff"
-   },
-   "SOL": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "no cliff"
-   },
-   "BCH": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "not covered"
-   },
-   "HYPE": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "no cliff"
-   },
-   "SKY": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "no cliff"
-   },
    "HBAR": {
-    "d": "2026-12-24T22:17:13Z",
+    "d": "2026-12-25T07:36:59Z",
     "host": "defillama-datasets.llama.fi",
     "status": "no cliff"
    },
-   "XLM": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "not covered"
-   },
-   "ALGO": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "not covered"
-   },
-   "BNB": {
-    "d": "2026-12-24T22:17:13Z",
+   "TAO": {
+    "d": "2026-12-25T07:36:59Z",
     "host": "defillama-datasets.llama.fi",
     "status": "no cliff"
    },
-   "ZEC": {
-    "d": "2026-12-24T22:17:13Z",
+   "ENA": {
+    "d": "2026-12-25T07:36:59Z",
     "host": "defillama-datasets.llama.fi",
-    "status": "not covered"
+    "status": "next",
+    "ud": "2027-01-05T00:00Z",
+    "n": 93750000,
+    "to": "Team",
+    "rel": 13593750000,
+    "pct": 0.69
    },
-   "XMR": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "not covered"
-   },
-   "UNI": {
-    "d": "2026-12-24T22:17:13Z",
+   "VVV": {
+    "d": "2026-12-25T07:36:59Z",
     "host": "defillama-datasets.llama.fi",
     "status": "no cliff"
    },
-   "LIT": {
-    "d": "2026-12-24T22:17:13Z",
+   "AAVE": {
+    "d": "2026-12-25T07:36:59Z",
     "host": "defillama-datasets.llama.fi",
     "status": "no cliff"
    },
    "MORPHO": {
-    "d": "2026-12-24T22:17:13Z",
+    "d": "2026-12-25T07:36:59Z",
     "host": "defillama-datasets.llama.fi",
     "status": "no cliff"
-   },
-   "ARB": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "next",
-    "ud": "2027-01-14T21:27Z",
-    "n": 92645833.33333334,
-    "to": "Team, Contributors & Advisors, Investors",
-    "rel": 7459486012.454131,
-    "pct": 1.24
-   },
-   "DOGE": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "no cliff"
-   },
-   "STRK": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "next",
-    "ud": "2027-01-13T20:27Z",
-    "n": 226356430.82608697,
-    "to": "Starkware, Grants including Development Partners, Community Rebates, Foundation Strategic Reserves, Foundation Treasury, Donations, Early Contributors, Investors",
-    "rel": 7598475082.913045,
-    "pct": 2.98
    },
    "PUMP": {
-    "d": "2026-12-24T22:17:13Z",
+    "d": "2026-12-25T07:36:59Z",
     "host": "defillama-datasets.llama.fi",
     "status": "next",
     "ud": "2027-01-11T09:43Z",
@@ -1208,93 +1266,78 @@
     "rel": 546875000000,
     "pct": 1.26
    },
-   "PEPE": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "not covered"
-   },
-   "WLD": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "no cliff"
-   },
-   "VVV": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "no cliff"
-   },
-   "INJ": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "no cliff"
-   },
-   "LTC": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "no cliff"
-   },
-   "PAXG": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "not covered"
-   },
-   "DOT": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "no cliff"
-   },
-   "XAUT": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "not covered"
-   },
-   "SHIB": {
-    "d": "2026-12-24T22:17:13Z",
-    "host": "defillama-datasets.llama.fi",
-    "status": "not covered"
-   },
    "ASTER": {
-    "d": "2026-12-24T22:17:13Z",
+    "d": "2026-12-25T07:36:59Z",
     "host": "defillama-datasets.llama.fi",
     "status": "next",
     "ud": "2026-12-29T22:21Z",
     "n": 2250000,
     "to": "Ecosystem & Community",
-    "rel": 2995997658.4774036,
+    "rel": 2996326335.5521774,
     "pct": 0.08
    },
-   "PIEVERSE": {
-    "d": "2026-12-24T22:17:13Z",
+   "SKY": {
+    "d": "2026-12-25T07:36:59Z",
     "host": "defillama-datasets.llama.fi",
-    "status": "not covered"
+    "status": "no cliff"
    },
-   "QNT": {
-    "d": "2026-12-24T22:17:13Z",
+   "WLD": {
+    "d": "2026-12-25T07:36:59Z",
     "host": "defillama-datasets.llama.fi",
-    "status": "not covered"
+    "status": "no cliff"
+   },
+   "DOT": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "no cliff"
    },
    "ICP": {
-    "d": "2026-12-24T22:17:13Z",
+    "d": "2026-12-25T07:36:59Z",
     "host": "defillama-datasets.llama.fi",
     "status": "no cliff"
    },
-   "ETC": {
-    "d": "2026-12-24T22:17:13Z",
+   "ONDO": {
+    "d": "2026-12-25T07:36:59Z",
     "host": "defillama-datasets.llama.fi",
-    "status": "not covered"
+    "status": "next",
+    "ud": "2027-01-17T17:25Z",
+    "n": 1710101379.6399999,
+    "to": "Ecosystem Growth, Protocol Development, Private Sales",
+    "rel": 4869737207.003683,
+    "pct": 35.12
    },
-   "BTW": {
-    "d": "2026-12-24T22:17:13Z",
+   "ARB": {
+    "d": "2026-12-25T07:36:59Z",
     "host": "defillama-datasets.llama.fi",
-    "status": "not covered"
+    "status": "next",
+    "ud": "2027-01-14T21:27Z",
+    "n": 92645833.33333334,
+    "to": "Team, Contributors & Advisors, Investors",
+    "rel": 7459999359.476719,
+    "pct": 1.24
    },
-   "BTC": {
-    "d": "2026-12-24T22:17:13Z",
+   "LIT": {
+    "d": "2026-12-25T07:36:59Z",
     "host": "defillama-datasets.llama.fi",
     "status": "no cliff"
+   },
+   "INJ": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "no cliff"
+   },
+   "STRK": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "next",
+    "ud": "2027-01-13T20:27Z",
+    "n": 226356430.82608697,
+    "to": "Starkware, Grants including Development Partners, Community Rebates, Foundation Strategic Reserves, Foundation Treasury, Donations, Early Contributors, Investors",
+    "rel": 7598475082.913045,
+    "pct": 2.98
    },
    "XPL": {
-    "d": "2026-12-24T22:28:51Z",
+    "d": "2026-12-25T07:36:59Z",
     "host": "defillama-datasets.llama.fi",
     "status": "next",
     "ud": "2026-12-25T13:15Z",
@@ -1303,20 +1346,145 @@
     "rel": 4988888888.888888,
     "pct": 1.78
    },
-   "COAI": {
-    "d": "2026-12-24T22:28:51Z",
+   "YFI": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "no cliff"
+   },
+   "ETH": {
+    "d": "2026-12-25T07:36:59Z",
     "host": "defillama-datasets.llama.fi",
     "status": "not covered"
    },
-   "IRYS": {
-    "d": "2026-12-24T22:28:51Z",
+   "XRP": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "not covered"
+   },
+   "ADA": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "not covered"
+   },
+   "FET": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "not covered"
+   },
+   "RENDER": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "not covered"
+   },
+   "BCH": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "not covered"
+   },
+   "XLM": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "not covered"
+   },
+   "ALGO": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "not covered"
+   },
+   "ZEC": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "not covered"
+   },
+   "XMR": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "not covered"
+   },
+   "BTW": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "not covered"
+   },
+   "PEPE": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "not covered"
+   },
+   "PAXG": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "not covered"
+   },
+   "PIEVERSE": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "not covered"
+   },
+   "SHIB": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "not covered"
+   },
+   "QNT": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "not covered"
+   },
+   "XAUT": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "not covered"
+   },
+   "ETC": {
+    "d": "2026-12-25T07:36:59Z",
     "host": "defillama-datasets.llama.fi",
     "status": "not covered"
    },
    "JUP": {
-    "d": "2026-12-24T22:28:51Z",
+    "d": "2026-12-25T07:36:59Z",
     "host": "defillama-datasets.llama.fi",
     "status": "no cliff"
+   },
+   "FF": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "next",
+    "ud": "2026-12-29T08:50Z",
+    "n": 75000000,
+    "to": "Ecosystem",
+    "rel": 3749166666.6666665,
+    "pct": 2.0
+   },
+   "KNTQ": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "next",
+    "ud": "2026-12-27T16:17Z",
+    "n": 12916666.666666666,
+    "to": "Core Contributors, Investors",
+    "rel": 302916666.6666667,
+    "pct": 4.26
+   },
+   "LVL": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "next",
+    "ud": "2026-12-25T17:26Z",
+    "n": 3333333.3333333335,
+    "to": "Team",
+    "rel": 1387233.2823759466,
+    "pct": 240.29
+   },
+   "COAI": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "not covered"
+   },
+   "GT": {
+    "d": "2026-12-25T07:36:59Z",
+    "host": "defillama-datasets.llama.fi",
+    "status": "not covered"
    }
   },
   "discovery": {
@@ -1326,8 +1494,8 @@
     "n": 0
    },
    "HYPE": {
-    "d": "2026-12-24",
-    "q": "Hyperliquid HYPE upcoming December 2026: unlock, network upgrade, listing, governance vote, buyback, ETF decision",
+    "d": "2026-12-25",
+    "q": "Hyperliquid HYPE December 2026 January 2027 upcoming: unlock, network upgrade, listing, governance vote, buyback, ETF decision",
     "n": 0
    },
    "LIT": {
@@ -1386,8 +1554,8 @@
     "n": 1
    },
    "ENA": {
-    "d": "2026-12-24",
-    "q": "Ethena ENA upcoming December 2026: unlock, governance vote, fee switch, launch, integration, listing, ETF",
+    "d": "2026-12-25",
+    "q": "Ethena ENA late December 2026 upcoming: unlock, governance vote, fee switch, mainnet upgrade, launch, integration, listing, ETF",
     "n": 0
    },
    "ADA": {
@@ -1461,13 +1629,13 @@
     "n": 0
    },
    "ALGO": {
-    "d": "2026-12-24",
-    "q": "Algorand ALGO upcoming December 2026: protocol upgrade, launch, integration, governance, listing, ETF decision",
+    "d": "2026-12-25",
+    "q": "Algorand ALGO late December 2026 upcoming: protocol upgrade, launch, integration, governance, listing, ETF decision",
     "n": 0
    },
    "MORPHO": {
-    "d": "2026-12-24",
-    "q": "Morpho MORPHO upcoming December 2026: unlock, governance vote, launch, integration, listing",
+    "d": "2026-12-25",
+    "q": "Morpho MORPHO late December 2026 upcoming: unlock, governance vote, launch, integration, listing",
     "n": 0
    },
    "YFI": {
@@ -1476,54 +1644,54 @@
     "n": 0
    },
    "book|unlocks": {
-    "d": "2026-12-24",
-    "q": "token unlocks next 7 days 25 December – 31 December 2026",
-    "n": 4
+    "d": "2026-12-25",
+    "q": "token unlocks next 7 days 25 December 2026 – 1 January 2027",
+    "n": 5
    },
    "book|upgrades": {
-    "d": "2026-12-24",
-    "q": "mainnet upgrade hard fork activation 25 December – 31 December 2026 crypto",
+    "d": "2026-12-25",
+    "q": "mainnet upgrade hard fork activation 25 December 2026 – 1 January 2027 crypto",
     "n": 0
    },
    "book|listings": {
-    "d": "2026-12-24",
-    "q": "token listing delisting Coinbase Upbit Bithumb OKX Bybit 25 December – 31 December 2026",
-    "n": 2
+    "d": "2026-12-25",
+    "q": "token listing delisting Coinbase Upbit Bithumb OKX Bybit 25 December 2026 – 1 January 2027",
+    "n": 0
    },
    "book|governance": {
-    "d": "2026-12-24",
-    "q": "governance vote tokenomics change voting ends 25 December – 31 December 2026 DAO proposal",
+    "d": "2026-12-25",
+    "q": "governance vote tokenomics change voting ends 25 December 2026 – 1 January 2027 DAO proposal",
     "n": 1
    },
    "sys|legislation": {
-    "d": "2026-12-24",
-    "q": "US crypto legislation SEC CFTC calendar deadlines hearings 24 December – 31 December 2026",
+    "d": "2026-12-25",
+    "q": "US crypto legislation SEC CFTC calendar deadlines hearings 25 December 2026 – 1 January 2027",
     "n": 0
    },
    "sys|etf": {
-    "d": "2026-12-24",
-    "q": "crypto ETF decision date SEC deadline December 2026",
+    "d": "2026-12-25",
+    "q": "crypto ETF decision date SEC deadline December 2026 January 2027",
     "n": 0
    },
    "sys|macro": {
-    "d": "2026-12-24",
-    "q": "economic calendar 24 December – 31 December 2026 central bank rate decisions",
+    "d": "2026-12-25",
+    "q": "economic calendar 25 December – 1 January 2027 central bank rate decisions",
     "n": 0
    },
    "sys|venues": {
-    "d": "2026-12-24",
+    "d": "2026-12-25",
     "q": "crypto exchange policy change Coinbase OKX Bybit Kraken Upbit announcement December 2026",
     "n": 0
    },
    "sys|earnings": {
-    "d": "2026-12-24",
-    "q": "earnings date 24 December – 31 December 2026 Nvidia Microsoft Apple Alphabet Amazon Meta Tesla",
+    "d": "2026-12-25",
+    "q": "earnings date 25 December – 1 January 2027 Nvidia Microsoft Apple Alphabet Amazon Meta Tesla",
     "n": 0
    },
    "sys|world": {
-    "d": "2026-12-24",
-    "q": "global markets 24 December 2026 stocks oil dollar Treasury yields | global markets 23 December 2026 stocks oil dollar Treasury yields",
-    "n": 1
+    "d": "2026-12-25",
+    "q": "global markets 25 December 2026 stocks oil dollar Treasury yields | global markets 24 December 2026 stocks oil dollar Treasury yields",
+    "n": 0
    },
    "mover|TRX": {
     "d": "2026-11-26",
@@ -1566,8 +1734,8 @@
     "n": 0
    },
    "mover|ENA": {
-    "d": "2026-11-26",
-    "q": "ethena ENA crypto news 25 November 2026 / 26 November 2026",
+    "d": "2026-12-25",
+    "q": "ethena ENA crypto news 25 December 2026 | ethena ENA crypto news 24 December 2026",
     "n": 0
    },
    "strong|SUI": {
@@ -1766,13 +1934,13 @@
     "n": 0
    },
    "mover|PUMP": {
-    "d": "2026-12-24",
-    "q": "Pump.fun PUMP crypto news 24 December 2026 | Pump.fun PUMP crypto news 23 December 2026",
+    "d": "2026-12-25",
+    "q": "Pump.fun PUMP crypto news 25 December 2026 | Pump.fun PUMP crypto news 24 December 2026",
     "n": 0
    },
    "mover|ALGO": {
-    "d": "2026-12-24",
-    "q": "algorand ALGO crypto news 24 December 2026 | algorand ALGO crypto news 23 December 2026",
+    "d": "2026-12-25",
+    "q": "algorand ALGO crypto news 25 December 2026 | algorand ALGO crypto news 24 December 2026",
     "n": 0
    },
    "sys|macro|fed": {
@@ -1781,9 +1949,9 @@
     "n": 1
    },
    "sys|crypto": {
-    "d": "2026-12-24",
-    "q": "bitcoin crypto market news 24 December 2026 | bitcoin crypto market news 23 December 2026",
-    "n": 0
+    "d": "2026-12-25",
+    "q": "bitcoin crypto market news 25 December 2026 | bitcoin crypto market news 24 December 2026",
+    "n": 1
    },
    "book|filter3|PIEVERSE": {
     "d": "2026-12-10",
@@ -1836,36 +2004,36 @@
     "n": 3
    },
    "mover|BTW": {
-    "d": "2026-12-24",
-    "q": "Bitway BTW crypto news 24 December 2026 | Bitway BTW crypto news 23 December 2026",
-    "n": 0
+    "d": "2026-12-25",
+    "q": "Bitway BTW crypto news 25 December 2026 | Bitway BTW crypto news 24 December 2026",
+    "n": 1
    },
    "mover|MORPHO": {
-    "d": "2026-12-24",
-    "q": "morpho MORPHO crypto news 24 December 2026 | morpho MORPHO crypto news 23 December 2026",
+    "d": "2026-12-25",
+    "q": "morpho MORPHO crypto news 25 December 2026 | morpho MORPHO crypto news 24 December 2026",
     "n": 0
    },
    "LIT|horizon": {
-    "d": "2026-12-24",
-    "q": "Lighter LIT token unlock team investors one-year cliff December 2026 official docs tokenomics",
-    "n": 1
+    "d": "2026-12-25",
+    "q": "Lighter LIT team investors one-year lockup unlock date announcement December 30 2026",
+    "n": 2
    },
    "mover|STRK": {
-    "d": "2026-12-24",
-    "q": "Starknet STRK crypto news 24 December 2026 | Starknet STRK crypto news 23 December 2026",
+    "d": "2026-12-25",
+    "q": "Starknet STRK crypto news 25 December 2026 | Starknet STRK crypto news 24 December 2026",
     "n": 0
    }
   }
  },
  "regime": {
-  "ts": "2026-12-24T22:15:01Z",
+  "ts": "2026-12-25T07:35:15Z",
   "word": "НЕЙТРАЛЬНЫЙ",
-  "btc": 48811.4,
+  "btc": 49580.1,
   "bear": 44177.57,
   "bull": 50617.66,
   "cold": 38766.83,
   "hot": 53549.3,
-  "cond_dn": 48146.9,
+  "cond_dn": 49580.0,
   "cond_up": 49949.6
  }
 }
