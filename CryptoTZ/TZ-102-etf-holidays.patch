@@ -1,0 +1,98 @@
+diff --git a/vps/press.py b/vps/press.py
+index d6408a0..d17f0d0 100644
+--- a/vps/press.py
++++ b/vps/press.py
+@@ -881,8 +881,29 @@ def deriv_block(dv):
+     return lines, six, seven
+ 
+ 
++def easter(y):
++    """Easter Sunday of a year, the Gregorian computus."""
++    a, b, c = y % 19, y // 100, y % 100
++    h = (19 * a + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30
++    k = (32 + 2 * (b % 4) + 2 * (c // 4) - h - c % 4) % 7
++    m = h + k - 7 * ((a + 11 * h + 22 * k) // 451) + 114
++    return date(y, m // 31, m % 31 + 1)
++
++
++def us_session(day):
++    """Whether the New York exchanges trade on a day (TZ-102): a weekday that is none of their ten holidays. One fixed to
++    a date is kept on Monday where it falls on a Sunday and on Friday where on a Saturday, a New Year's Day there on none."""
++    wd, nth = day.weekday(), (day.month, (day.day - 1) // 7 + 1)
++    kept = [day] + [day - timedelta(days=1)] * (wd == 0) + [day + timedelta(days=1)] * (wd == 4)
++    return not (wd > 4 or day == easter(day.year) - timedelta(days=2)
++                or wd == 0 and (nth in ((1, 3), (2, 3), (9, 1)) or day.month == 5 and day.day > 24)
++                or wd == 3 and nth == (11, 4)
++                or any((d.month, d.day) in ((1, 1), (6, 19), (7, 4), (12, 25)) and d.year == day.year for d in kept))
++
++
+ def read_etf(path, freeze):
+-    """Section 16 step D's record: whether it stands, and the newest three sessions per asset."""
++    """Section 16 step D's record: whether it stands, and the newest three sessions per asset. A New York holiday is no
++    session it could have missed and no day of its age (TZ-102)."""
+     try:
+         with open(path, encoding="utf-8") as fh:
+             d = json.load(fh)
+@@ -894,7 +915,9 @@ def read_etf(path, freeze):
+         newest = date.fromisoformat(str(btc["date"])[:10])
+     except (KeyError, TypeError, ValueError):
+         return dict(stands=False, why="record shape")
+-    if d.get("k") != "etf" or freeze - ts > timedelta(hours=ETF_TS_H) or freeze.date() - newest > timedelta(days=ETF_DATE_D):
++    since = [newest + timedelta(days=k + 1) for k in range((freeze.date() - newest).days)]
++    shut = sum(1 for day in since if day.weekday() < 5 and not us_session(day))
++    if d.get("k") != "etf" or freeze - ts > timedelta(hours=ETF_TS_H) or len(since) - shut > ETF_DATE_D:
+         return dict(stands=False, why="record stale")
+ 
+     def days_of(t):
+@@ -906,11 +929,8 @@ def read_etf(path, freeze):
+     btc_days = sorted(days_of("us-btc-spot"), reverse=True)[:3]
+     table = {name: days_of(t) for name, t in ETF_TYPES}
+     edge = freeze - timedelta(hours=ETF_CAUGHT_H)
+-    missing, day = [], newest + timedelta(days=1)
+-    while datetime(day.year, day.month, day.day, US_CLOSE_H, tzinfo=timezone.utc) <= edge:
+-        if day.weekday() < 5:
+-            missing.append(day.isoformat())
+-        day += timedelta(days=1)
++    missing = [day.isoformat() for day in since if us_session(day)
++               and datetime(day.year, day.month, day.day, US_CLOSE_H, tzinfo=timezone.utc) <= edge]
+     return dict(stands=True, provider=d.get("provider"), host=d.get("host"), ts=d.get("ts"), days=btc_days,
+                 net={name: [table[name].get(day) for day in btc_days] for name, _ in ETF_TYPES}, missing=missing)
+ 
+diff --git a/vps/selftest.py b/vps/selftest.py
+index be306f0..065d63c 100644
+--- a/vps/selftest.py
++++ b/vps/selftest.py
+@@ -5354,6 +5354,24 @@ def section_af(s):
+             json.dump(stale, fh)
+         s.check("etf: a record read more than two hours before the freeze does not stand",
+                 press.read_etf(etf_path + ".stale", AF_FREEZE) == {"stands": False, "why": "record stale"})
++        # TZ-102: the closures the New York exchanges publish for 2026, 2027 and 2028 (nyse.com, hours and calendars).
++        shut = [d for d in (date(2026, 1, 1) + timedelta(days=k) for k in range(1096)) if d.weekday() < 5 and not press.us_session(d)]
++        s.check("etf: a New York holiday is no session, and every other weekday is one", " ".join(map(str, shut)) == (
++            "2026-01-01 2026-01-19 2026-02-16 2026-04-03 2026-05-25 2026-06-19 2026-07-03 2026-09-07 2026-11-26 2026-12-25 "
++            "2027-01-01 2027-01-18 2027-02-15 2027-03-26 2027-05-31 2027-06-18 2027-07-05 2027-09-06 2027-11-25 2027-12-24 "
++            "2028-01-17 2028-02-21 2028-04-14 2028-05-29 2028-06-19 2028-07-04 2028-09-04 2028-11-23 2028-12-25"))
++        for days, at, want in (("25 24 23", "2026-11-27T15:00:16", ([], "red")), ("24 23 22", "2026-12-28T15:00:00", ([], "red")),
++                               ("24 23 22", "2026-12-29T08:59:59", ([], "red")), ("24 23 22", "2026-12-26T09:00:00", ([], "red")),
++                               ("24 23 22", "2026-12-29T09:00:00", (["2026-12-28"], "unread")),
++                               ("24 23 22", "2026-12-30T00:00:00", None), ("10 09 08", "2026-12-15T05:07:00", None)):
++            at = datetime.fromisoformat(at + "+00:00")
++            row = dict(days=[dict(date="2026-%02d-%s" % (at.month, d), net=-1e6) for d in days.split()])
++            row["date"] = row["days"][0]["date"]
++            with open(etf_path + ".shut", "w") as fh:
++                json.dump({"k": "etf", "ts": press.iso_z(at), "types": {"us-btc-spot": row}}, fh)
++            got = press.read_etf(etf_path + ".shut", at)
++            s.check("etf: the record whose newest session is %s, read %s" % (row["date"], at.strftime("%d.%m %H:%M")), want == (
++                (got["missing"], press.etf_block(got)[1]) if got["stands"] else None))
+         m = rec["btc"].get("map") or {}
+         s.check("map: drawn, the corridor around P", m and m["corridor"][0] < m["p"] < m["corridor"][1])
+         s.check("map: every zone holds two levels or more and lies inside its width",
+@@ -5581,7 +5599,7 @@ def section_af(s):
+         meth = open(os.path.join(REPO, "ANALYST-INSTRUCTIONS.md"), encoding="utf-8").read()
+         for text in ("$10M", "per_page=100", "`1000000` or `1M`", "limit=181", "42 rows", "84 rows",
+                      "fourteen days", "0.01 %", "−1 %", "thirty closed days", "365 days", "four instances",
+-                     "two hours", "four days", "0.01 BTC", "limit=25", "U+00A0"):
++                     "two hours", "four days, New York's holidays uncounted", "0.01 BTC", "limit=25", "U+00A0"):
+             s.check("the methodology still states %s, which the press restates" % text, text in meth)
+     finally:
+         shutil.rmtree(tmp, ignore_errors=True)
