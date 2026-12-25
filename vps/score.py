@@ -70,9 +70,6 @@ import writer  # noqa: E402
 
 # Methodology 2026-10-21-a: the first day every level the answer prints is this book's.
 GO_LIVE = "2026-10-21"
-# The real-money gate (map section 10, row "The engine places no order on the exchange"): closed trades of the book
-# held, after costs. The count prints in every alert and every answer, the owner's order of 03.12.2026 (TZ-91).
-GATE_N = 100
 # book.MAJORS, totalled apart from the first forward day, so that the lead is read on trades it has not seen.
 MAJORS = book.MAJORS
 FUNDING_URL = "https://fapi.binance.com/fapi/v1/fundingRate?symbol=%s&startTime=%d&endTime=%d&limit=1000"
@@ -128,8 +125,7 @@ T_CLOSING = ("\U0001f6aa **\u0412\u044b\u0445\u043e\u0434 \u0441\u0435\u0433\u04
 T_CLOSED = ("\u2705 **\u0421\u0434\u0435\u043b\u043a\u0430 \u0437\u0430\u043a\u0440\u044b\u0442\u0430:** {sym} "
             "{side} \u2014 {why} \u00b7 **{r} R**")
 T_SCORE = ("\U0001f4ca \u0421\u0447\u0451\u0442 \u0441 {since}: \u0437\u0430\u043a\u0440\u044b\u0442\u043e **{n}** "
-           "\u0438\u0437 %d \u043d\u0443\u0436\u043d\u044b\u0445 \u0434\u043b\u044f \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0438 "
-           "\u00b7 **{total} R** \u00b7 \u0432 \u043f\u043b\u044e\u0441\u0435 {wins}" % GATE_N)
+           "\u00b7 **{total} R** \u00b7 \u0432 \u043f\u043b\u044e\u0441\u0435 {wins}")
 T_SCORE_NONE = ("\U0001f4ca \u0421\u0447\u0451\u0442 \u0441 {since}: "
                 "\u0437\u0430\u043a\u0440\u044b\u0442\u044b\u0445 \u0441\u0434\u0435\u043b\u043e\u043a "
                 "\u043f\u043e\u043a\u0430 \u043d\u0435\u0442")
@@ -138,6 +134,7 @@ T_GROUPS = ("BTC ETH SOL BNB XRP: {n1} \u00b7 {r1} R \u00b7 "
 T_OPEN_NOW = ("\u0412 \u0441\u0434\u0435\u043b\u043a\u0435 {n}: \u043b\u043e\u043d\u0433 {nl} \u00b7 "
               "\u0448\u043e\u0440\u0442 {ns} \u00b7 \u043f\u043e \u0437\u0430\u043a\u0440\u044b\u0442\u0438\u044e "
               "\u0434\u043d\u044f {r} R")
+T_MISSED = "\u26a0\ufe0f \u041d\u0435 \u043f\u0440\u043e\u0447\u0438\u0442\u0430\u043d\u043e \u0441\u0435\u0433\u043e\u0434\u043d\u044f: {items} \u2014 \u0432 \u044d\u0442\u043e\u0442 \u0441\u0447\u0451\u0442 \u043d\u0435 \u0432\u0445\u043e\u0434\u0438\u0442"
 T_HELD = ("{dot} **{side} {sym}** \u00b7 \u0441\u0442\u043e\u043f `{stop}` \u00b7 \u0446\u0435\u043b\u044c "
           "`{target}`")
 T_HELD_DONE = ("{dot} **{side} {sym}** \u00b7 \u0446\u0435\u043b\u044c \u0432\u0437\u044f\u0442\u0430 \u00b7 "
@@ -303,11 +300,11 @@ def majors_first(rows):
     return sorted(rows, key=lambda o: o["symbol"] not in MAJORS)
 
 
-def compose(asof, baseline, opened, skipped, scaled, closing, closed, rows, open_rows, own):
+def compose(asof, baseline, opened, skipped, scaled, closing, closed, rows, open_rows, own, missed=()):
     """The daily close's alert: one event to a line -- an entry in two, the majors first, then on one line the
     plan's entries the ceilings leave out -- then the book's record since GO_LIVE, and under an entry what the
     target means, when to enter and the owner's ceilings. The baseline also prints every position held, with its
-    stop and its target, one to a line."""
+    stop and its target, one to a line. A position on a symbol unread today is named, for the count leaves it out."""
     lines = [(T_HEAD_BASE if baseline else T_HEAD).format(d=ddmm(asof))]
     for o in majors_first(opened):
         lines += entry_lines(o, own)
@@ -337,6 +334,8 @@ def compose(asof, baseline, opened, skipped, scaled, closing, closed, rows, open
     lines.append(T_OPEN_NOW.format(n=len(open_rows), nl=sum(1 for o in open_rows if side_of(o) > 0),
                                    ns=sum(1 for o in open_rows if side_of(o) < 0),
                                    r=signed(sum(o["r_open"] for o in open_rows if o["r_open"] is not None), 2)))
+    if missed:
+        lines.append(T_MISSED.format(items=", ".join(name(s) for s in missed)))
     held = majors_first(o for o in open_rows if o not in opened) if baseline else []
     for o in held:
         side = side_of(o)
@@ -907,13 +906,14 @@ def main(argv=None, now_ms=None):
     # A closed trade is told once: the rows written since the record this run replaces.
     closed = [] if baseline else [row for row in rows if row["seen"] > prev_ts]
     alert = baseline or bool(opened or skipped or scaled or closing or closed)
+    missed = sorted({s for s, _, _, free in held if free is None and s in unread})     # held, and not read today
     # What the look at the day that has just closed named, against the entries that close made.
     named = look_of(args.state, asof)
     due = {(o["symbol"], side_of(o)) for o in open_rows if o["entry_due"]}
     look = None if named is None else {"named": len(named), "hit": len(named & due), "entries": len(due)}
     if alert:
         common.write_outbox("alert", compose(asof, baseline, opened, skipped, scaled, closing, closed, rows,
-                                             open_rows, own), outbox_dir=args.outbox)
+                                             open_rows, own, missed), outbox_dir=args.outbox)
 
     try:
         cards, unparsed = card_lines(log_dir())

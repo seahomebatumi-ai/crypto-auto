@@ -3879,6 +3879,8 @@ def section_ab(s):
                 and text.split("\n")[1] == score.T_OUT.format(items=score.SIDE[1] + " EEE")
                 and ["BTCUSDT", 1, 61 * book.DAY_MS, None] in record["held"]
                 and [o["symbol"] for o in record["outside"]] == ["AAAUSDT", "EEEUSDT"])
+        s.check("the alert's count leaves it out and names it, on the line under the count",
+                score.T_OPEN_NOW.format(n=0, nl=0, ns=0, r="+0.00") + "\n" + score.T_MISSED.format(items="BTC") in text)
         h.worlds["BTCUSDT"] = [(k * book.DAY_MS, 100.0, 101.0, 99.0, 100.0) for k in range(105)]
         code, printed, alerts, ledger, record = h.run(72)
         s.check("an entry once left out is never taken: the long that held the slot gone from the replay, the two "
@@ -5061,7 +5063,7 @@ class AfNet(press.Net):
         if url == press.DERIV_URLS["binance_oi"]:
             return 200, json.dumps({"openInterest": "100"}).encode()
         if url == press.DERIV_URLS["binance_hist"]:
-            return 200, json.dumps([{"timestamp": fms - (24 - k) * 3_600_000, "sumOpenInterestValue": str(4.0e6 + k * 1e4)}
+            return 200, json.dumps([{"timestamp": fms - (24 - k) * 3_600_000, "sumOpenInterest": str(94 + k / 4)}
                                     for k in range(25)]).encode()
         if url == press.DERIV_URLS["binance_taker"]:
             return 200, json.dumps([{"timestamp": fms - (23 - k) * 3_600_000, "buyVol": "40", "sellVol": "60"}
@@ -5071,7 +5073,7 @@ class AfNet(press.Net):
         if url.startswith(press.DERIV_URLS["okx_funding"]):
             return 200, json.dumps({"code": "0", "data": [{"fundingRate": "0.0002"}]}).encode()
         if url.startswith(press.DERIV_URLS["okx_hist"]):
-            return 200, json.dumps({"code": "0", "data": [[str(fms - k * 3_600_000), str(5.0e6), "1"]
+            return 200, json.dumps({"code": "0", "data": [[str(fms - k * 3_600_000), "7", str(5.0e6), "9"]
                                                           for k in range(30)]}).encode()
         if url.startswith(press.DERIV_URLS["okx_taker"]):
             return 200, json.dumps({"code": "0", "data": [[str(fms - k * 3_600_000), "30", "20"] for k in range(30)]}).encode()
@@ -5323,7 +5325,10 @@ def section_af(s):
                 abs(dv["venues"]["binance"]["now"] - 100 * btc_mark) < 1e-6)
         s.check("deriv: the funding is weighted by open interest",
                 abs(dv["funding"] - (100 * btc_mark * 0.0001 + 6e6 * 0.0002) / (100 * btc_mark + 6e6)) < 1e-12)
-        s.check("deriv: the buy share is the venues' sums", abs(dv["buy"] - (24 * 40 + 24 * 20) / (24 * 100 + 24 * 50) * 100) < 1e-9)
+        s.check("deriv: the buy share is the venues' sums in dollars, binance's coins at the mark", abs(
+                dv["buy"] - (24 * 40 * btc_mark + 24 * 20) / (24 * 100 * btc_mark + 24 * 50) * 100) < 1e-9)
+        s.check("deriv: BTC's ordinary day of open interest reaches the class from the positioning read",
+                dv["ordinary"] == pos["BTCUSDT"]["oi_day"] > 0)
         s.check("deriv: liquidations of the 24 hours only, in USD at 0.01 BTC a contract, OKX's pages where no record "
                 "covers OKX", dv["liq"]["long"] == 100 * 0.01 * 50000 and dv["liq"]["short"] == 50 * 0.01 * 50000
                 and dv["liq"]["counted"] == ["okx"] and dv["liq"]["venues"]["okx"]["source"] == "pages")
@@ -5376,7 +5381,7 @@ def section_af(s):
                 and "🔴 **CCC** · шорт от $80 → по стопу: −450 USDT" in rec["score"]
                 and not any("DDD" in l for l in rec["score"]))
         s.check("score: the total in USDT at the first risk_other_pct",
-                rec["score"][-1] == "Итог с 01.01 (на 02.01): закрыто 3 из 100 нужных для проверки (+1 125 USDT) · открыто 2 (+450 USDT по закрытию дня)")
+                rec["score"][-1] == "Итог с 01.01 (на 02.01): закрыто 3 (+1 125 USDT) · открыто 2 (+450 USDT по закрытию дня)")
         s.check("score: an unread record prints its one line",
                 press.score_block(None, [], {}, {}, AF_FREEZE) == ["⚠️ Счёт недоступен: запись системы не прочитана"])
         digest, size = press.write_press(tree, rec)
@@ -5544,8 +5549,8 @@ def section_af(s):
             press.main(["state", "--tree", tree, rec["stem"]])
         s.check("state: item 91 names the coins of «Turnover order» alone -- CCC, the hold, is no shortfall",
                 "Turnover order coins without this run's discovery search: BBB DDD III JJJ \u00b7" in out_st.getvalue())
-        s.check("the alert's score line names the gate's count",
-                "\u0437\u0430\u043a\u0440\u044b\u0442\u043e **3** \u0438\u0437 100 " in score.T_SCORE.format(since="x", n=3, total="+0.00", wins=0))
+        s.check("the alert's score line counts the closed trades and names no target of theirs",
+                "\u0437\u0430\u043a\u0440\u044b\u0442\u043e **3** \u00b7 **+0.00 R**" in score.T_SCORE.format(since="x", n=3, total="+0.00", wins=0) and not hasattr(score, "GATE_N"))
         s.check("state view: a coin lane outside «Turnover order» is not named unread",
                 not any("AAA(,md5)" in l for l in view_b) and any(l.startswith("lanes coins: 2") for l in view_b))
         sed = subprocess.run(["sed", "-n", "/^## 6\\./,/^## 7\\./p", os.path.join(REPO, "ANALYST-INSTRUCTIONS.md")],
@@ -7675,6 +7680,120 @@ def am_units(s):
             "dir_as 2770 cryptoauto cryptoauto /var/spool/crypto-auto/login\n" in install_text())
 
 
+# --- AN: BTC's open interest in coins, its takers in one unit (TZ-100) --------------------------------------------
+class AnNet:
+    """The derivatives' reads of one day: per venue its perpetual now, its series now and 24 hours before, its takers.
+    The series is hourly, newest first and as long as its address asks, and begins an hour past the freeze; `gaps`
+    gives a venue's newest row and its row of a day before other ages, in hours."""
+
+    def __init__(self, fms, mark, gaps=None, **venues):
+        self.fms, self.mark, self.gaps, self.v = fms, mark, gaps or {}, venues
+
+    def json(self, url):
+        key = next((k for k, u in press.DERIV_URLS.items() if url == u), None)
+        v = self.v.get(key.split("_")[0]) if key else None
+        if v is None:
+            raise press.Refused("451")
+        now, series, then, buy, sell = v
+        late, old = self.gaps.get(key.split("_")[0], (0, 24))
+        size = int((re.search(r"limit=(\d+)", url) or [0, 0])[1])
+        rows = []
+        for k in range(-1, size - 1):
+            if k == late or k == old or late < k < 24 or k > old or k < 0 and not late:
+                rows.append((self.fms - k * AN_H, series * 9 if k < 0 else then if k == old else series if k == late
+                             else then * (0.8 if k < old else 1.5)))
+        takers = [(self.fms - 24 * AN_H, 7e12, 1.0), (self.fms - AN_H, buy, sell), (self.fms + AN_H, 1.0, 7e12)]
+        return {"binance_oi": lambda: {"openInterest": str(now)},
+                "binance_hist": lambda: [{"timestamp": t, "sumOpenInterest": str(o),
+                                          "sumOpenInterestValue": str(o * self.mark * 9)} for t, o in rows[::-1]],
+                "binance_taker": lambda: [{"timestamp": t, "buyVol": str(b), "sellVol": str(q)} for t, b, q in takers],
+                "bybit_ticker": lambda: {"result": {"list": [{"openInterestValue": str(now * self.mark),
+                                                               "fundingRate": "0.0001"}]}},
+                "bybit_hist": lambda: {"result": {"list": [{"timestamp": str(t), "openInterest": str(o)} for t, o in rows]}},
+                "okx_oi": lambda: {"code": "0", "data": [{"oiUsd": str(now * self.mark)}]},
+                "okx_funding": lambda: {"code": "0", "data": [{"fundingRate": "0.0001"}]},
+                "okx_hist": lambda: {"code": "0", "data": [[str(t), str(9 + k), str(o), str(o * self.mark * (9 + k))]
+                                                           for k, (t, o) in enumerate(rows)]},
+                "okx_taker": lambda: {"code": "0", "data": [[str(t), str(q), str(b)] for t, b, q in takers]}}[key]()
+
+
+AN_H = 3_600_000
+
+
+def section_an(s):
+    fms, mark = press.ms_of(AF_FREEZE), 50000.0
+
+    def read(chg, ordinary=1.5, **venues):
+        return press.read_deriv(AnNet(fms, mark, **venues), fms, mark, 0.0001, chg, ordinary, "/nonexistent")
+    # The answer of 24.12.2026T22:15Z: 2.3 per cent fewer positions printed, where none had gone.
+    seen = read(3.381, 1.8, binance=(114754.0, 114754.0, 115410.0, 138725.0, 139174.0),
+                bybit=(70226.0, 70226.0, 68307.0, 0.0, 0.0),
+                okx=(33411.0, 33312.0, 32441.0, 4454372513.0, 4403086314.0))
+    s.check("the day of 24.12.2026: positions unchanged, never closed", seen["cls"] == "\u0431\u0435\u0437 \u0438\u0437\u043c\u0435\u043d\u0435\u043d\u0438\u0439" and 0 < seen["change"] < 1.8)
+    s.check("its venues: each by its own perpetual's series, in coins",
+            abs(seen["venues"]["binance"]["day"] + 0.568) < 0.01 and abs(seen["venues"]["bybit"]["day"] - 2.809) < 0.01
+            and abs(seen["venues"]["okx"]["day"] - 2.685) < 0.01)
+    s.check("the change is the venues' laid on their perpetuals' level", abs(seen["change"] - 100 * (
+            (114754 + 70226 + 33411) / (115410 + 68307 + 33411 * 32441 / 33312) - 1)) < 1e-9)
+    s.check("the level is the perpetuals' in dollars, as before", abs(seen["oi"] - (114754 + 70226 + 33411) * mark) < 1)
+    want = (138725 * mark + 4454372513) / ((138725 + 139174) * mark + 4454372513 + 4403086314) * 100
+    s.check("the takers are summed in dollars: binance's coins weigh what they are worth", abs(seen["buy"] - want) < 1e-6)
+    lines, six, seven = press.deriv_block(seen)
+    s.check("the block: the change in coins, positions unchanged, the fact line white, indicator 6 white",
+            any(re.fullmatch("OI \u0437\u0430 \u0441\u0443\u0442\u043a\u0438, \u0432 \u043c\u043e\u043d\u0435\u0442\u0430\u0445 +\\+1\\.0%", l) for l in lines)
+            and any(re.fullmatch("\u041f\u043e\u0437\u0438\u0446\u0438\u0438: +\u0431\u0435\u0437 \u0438\u0437\u043c\u0435\u043d\u0435\u043d\u0438\u0439", l) for l in lines) and lines[-1] == "\u26aa \u041e\u0442\u043a\u0440\u044b\u0442\u044b\u0445 \u043f\u043e\u0437\u0438\u0446\u0438\u0439 \u043f\u043e\u0447\u0442\u0438 \u0441\u0442\u043e\u043b\u044c\u043a\u043e \u0436\u0435, \u0441\u043a\u043e\u043b\u044c\u043a\u043e \u0441\u0443\u0442\u043a\u0438 \u043d\u0430\u0437\u0430\u0434" and six == "white")
+    # The price alone moves dollars, and opens nothing.
+    for chg in (6.0, -6.0):
+        flat = read(chg, binance=(100.0, 100.0, 100.0, 60.0, 40.0), okx=(100.0, 100.0, 100.0, 1.0, 1.0))
+        s.check("BTC %+.0f%% and not one position more or less: no change, no class of money" % chg,
+                abs(flat["change"]) < 1e-9 and flat["cls"] == "\u0431\u0435\u0437 \u0438\u0437\u043c\u0435\u043d\u0435\u043d\u0438\u0439" and press.deriv_block(flat)[1] == "white")
+    # The day of 03.12.2026: the price fell, positions grew, sellers led -- printed then as longs leaving.
+    grew = read(-4.3, binance=(103.0, 103.0, 100.0, 48.8, 51.2))
+    s.check("positions grown beyond an ordinary day, sellers ahead: new shorts, indicator 6 red",
+            grew["cls"] == "\u043d\u043e\u0432\u044b\u0445 \u0448\u043e\u0440\u0442\u043e\u0432" and press.deriv_block(grew)[1] == "red"
+            and any(l.startswith("\u0420\u043e\u0441\u0442 OI \u0437\u0430 \u0441\u0447\u0451\u0442:") and l.endswith("\u043d\u043e\u0432\u044b\u0445 \u0448\u043e\u0440\u0442\u043e\u0432") for l in press.deriv_block(grew)[0]))
+    s.check("the same growth, buyers ahead: new longs, green", read(-4.3, binance=(103.0, 103.0, 100.0, 51.2, 48.8))["cls"]
+            == "\u043d\u043e\u0432\u044b\u0445 \u043b\u043e\u043d\u0433\u043e\u0432" and press.deriv_block(read(-4.3, binance=(103.0, 103.0, 100.0, 51.2, 48.8)))[1] == "green")
+    s.check("growth and takers level: no class, read as no data", read(1.0, binance=(103.0, 103.0, 100.0, 5.0, 5.0))["cls"] is None)
+    fell = read(-4.3, binance=(97.0, 97.0, 100.0, 60.0, 40.0))
+    s.check("positions fallen beyond an ordinary day with the price: longs leaving, indicator 6 white",
+            fell["cls"] == "\u0437\u0430\u043a\u0440\u044b\u0442\u0438\u044f \u043b\u043e\u043d\u0433\u043e\u0432" and press.deriv_block(fell)[1] == "white"
+            and any(l.startswith("\u041f\u0430\u0434\u0435\u043d\u0438\u0435 OI:") for l in press.deriv_block(fell)[0]))
+    s.check("fallen while the price rose: shorts leaving", read(4.3, binance=(97.0, 97.0, 100.0, 60.0, 40.0))["cls"] == "\u0437\u0430\u043a\u0440\u044b\u0442\u0438\u044f \u0448\u043e\u0440\u0442\u043e\u0432")
+    edge = read(1.0, 3.0, binance=(103.0, 103.0, 100.0, 60.0, 40.0))
+    s.check("a change of exactly the ordinary day's is no change", abs(edge["change"] - 3) < 1e-9
+            and read(1.0, edge["change"], binance=(103.0, 103.0, 100.0, 60.0, 40.0))["cls"] == "\u0431\u0435\u0437 \u0438\u0437\u043c\u0435\u043d\u0435\u043d\u0438\u0439"
+            and read(1.0, edge["change"] - 1e-6, binance=(103.0, 103.0, 100.0, 60.0, 40.0))["cls"] == "\u043d\u043e\u0432\u044b\u0445 \u043b\u043e\u043d\u0433\u043e\u0432")
+    blind = read(1.0, None, binance=(103.0, 103.0, 100.0, 60.0, 40.0))
+    s.check("BTC's month unread: the change prints, the class reads no data and indicator 6 unread",
+            abs(blind["change"] - 3) < 1e-9 and blind["cls"] is None and press.deriv_block(blind)[1] == "unread"
+            and any(re.fullmatch("\u041f\u043e\u0437\u0438\u0446\u0438\u0438: +\u043d\u0435\u0442 \u0434\u0430\u043d\u043d\u044b\u0445", l) for l in press.deriv_block(blind)[0]))
+    s.check("a zero in a series is no reading of it: the row before it stands", abs(
+            read(1.0, binance=(103.0, 0.0, 100.0, 60.0, 40.0))["change"] + 20) < 1e-9)
+    two = dict(binance=(103.0, 103.0, 100.0, 60.0, 40.0), okx=(100.0, 100.0, 80.0, 1.0, 1.0))
+    for name, gap, want in (("whose newest row is three hours old still names its day", (3, 24), 25.0),
+                            ("that stopped four hours before the freeze names none", (4, 24), None),
+                            ("that stopped a day before it names none", (24, 24), None),
+                            ("without the row of a day before names none", (0, 28), None)):
+        got = read(1.0, gaps={"okx": gap}, **two)
+        day = got["venues"]["okx"]["day"]
+        s.check("a series " + name + "; the other venue's stands", abs(got["venues"]["binance"]["day"] - 3) < 1e-9 and (
+                day is None and abs(got["change"] - 3) < 1e-9 if want is None else abs(day - want) < 1e-9))
+    kinds = {"BTCUSDT": "flat"}
+    pos = press.positioning_one("BTCUSDT", AfNet(kinds), fms)
+    oi = af_pos_series("flat")[0]
+    moves = sorted(abs(b / a - 1) * 100 for a, b in zip(oi, oi[6:]))
+    s.check("an ordinary day is the median 24-hour change of the coin's own month",
+            len(moves) == 174 and abs(pos["oi_day"] - (moves[86] + moves[87]) / 2) < 1e-9)
+    text = score.compose("2026-12-23", False, [], [], [], [], [], [], [], {}, ["FETUSDT"])
+    s.check("the alert names a held coin the day's read missed, and says nothing where none was", text.endswith(
+            score.T_MISSED.format(items="FET")) and "\u041d\u0435 \u043f\u0440\u043e\u0447\u0438\u0442\u0430\u043d\u043e" not in score.compose("2026-12-23", False, [], [], [], [], [], [], [], {}))
+    with open(os.path.join(REPO, "ANALYST-INSTRUCTIONS.md"), encoding="utf-8") as fh:
+        meth = fh.read()
+    for want in ("sumOpenInterest (coins)", "counted in coins between two rows of that perpetual's own series", "`\u0431\u0435\u0437 \u0438\u0437\u043c\u0435\u043d\u0435\u043d\u0438\u0439`"):
+        s.check("the methodology states what the press counts: %s" % want, want in meth)
+
+
 SECTIONS = (("A", section_a), ("B", section_b), ("C", section_c), ("D", section_d), ("E", section_e),
             ("F", section_f), ("G", section_g), ("H", section_h), ("I", section_i), ("J", section_j),
             ("K", section_k), ("L", section_l), ("M", section_m), ("N", section_n), ("O", section_o),
@@ -7683,7 +7802,7 @@ SECTIONS = (("A", section_a), ("B", section_b), ("C", section_c), ("D", section_
             ("Y", section_y), ("Z", section_z), ("AA", section_aa), ("AB", section_ab), ("AC", section_ac),
             ("AD", section_ad), ("AE", section_ae), ("AF", section_af), ("AG", section_ag), ("AH", section_ah),
             ("AI", section_ai), ("AJ", section_aj), ("AK", section_ak), ("AL", section_al),
-            ("AM", section_am))
+            ("AM", section_am), ("AN", section_an))
 
 
 def main():

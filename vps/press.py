@@ -93,13 +93,14 @@ ETF_TYPES = (("BTC", "us-btc-spot"), ("ETH", "us-eth-spot"), ("SOL", "us-sol-spo
 # Methodology section 16 step E.
 DERIV_URLS = {
     "binance_oi": FAPI + "/fapi/v1/openInterest?symbol=BTCUSDT",
-    "binance_hist": FAPI + "/futures/data/openInterestHist?symbol=BTCUSDT&period=1h&limit=25",
+    "binance_hist": FAPI + "/futures/data/openInterestHist?symbol=BTCUSDT&period=1h&limit=30",
     "binance_taker": FAPI + "/futures/data/takerlongshortRatio?symbol=BTCUSDT&period=1h&limit=24",
     "bybit_ticker": "https://api.bybit.com/v5/market/tickers?category=linear&symbol=BTCUSDT",
-    "bybit_hist": "https://api.bybit.com/v5/market/open-interest?category=linear&symbol=BTCUSDT&intervalTime=1h&limit=25",
+    "bybit_hist": "https://api.bybit.com/v5/market/open-interest?category=linear&symbol=BTCUSDT&intervalTime=1h&limit=30",
     "okx_oi": "https://www.okx.com/api/v5/public/open-interest?instType=SWAP&instId=BTC-USDT-SWAP",
     "okx_funding": "https://www.okx.com/api/v5/public/funding-rate?instId=BTC-USDT-SWAP",
-    "okx_hist": "https://www.okx.com/api/v5/rubik/stat/contracts/open-interest-volume?ccy=BTC&period=1H",
+    "okx_hist": "https://www.okx.com/api/v5/rubik/stat/contracts/open-interest-history?instId=BTC-USDT-SWAP&period=1H"
+                "&limit=30",
     "okx_taker": "https://www.okx.com/api/v5/rubik/stat/taker-volume?ccy=BTC&instType=CONTRACTS&period=1H",
 }
 OKX_LIQ = "https://www.okx.com/api/v5/public/liquidation-orders?instType=SWAP&uly=BTC-USDT&state=filled&limit=100"
@@ -375,8 +376,7 @@ def read_payload(tree):
         p, qv = fnum(row.get("lastPrice")), fnum(row.get("quoteVolume"))
         if not row.get("symbol") or p is None or p <= 0 or qv is None:
             continue
-        x.append(dict(s=row["symbol"], p=p, qv=qv, chg=fnum(row.get("priceChangePercent")),
-                      open=fnum(row.get("openPrice"))))
+        x.append(dict(s=row["symbol"], p=p, qv=qv, chg=fnum(row.get("priceChangePercent"))))
         places.setdefault(row["symbol"], decimals(row["lastPrice"]))
     if not c:
         raise ValueError("the payload holds no list row")
@@ -591,6 +591,9 @@ def positioning_one(sym, net, freeze_ms):
                                                                          len(fund), len(taker)])
     if len(oi) >= POS_DAY + 1 and oi[-1 - POS_DAY][1] > 0:
         out["oi24"] = (oi[-1][1] / oi[-1 - POS_DAY][1] - 1) * 100
+    if len(oi) >= POS_MIN:
+        # what a day of this coin's own month moves its open interest, in coins: under it nothing opened or closed
+        out["oi_day"] = median([abs(b[1] / a[1] - 1) * 100 for a, b in zip(oi, oi[POS_DAY:]) if a[1] > 0])
     if len(taker) >= POS_DAY:
         b = sum(r[1] for r in taker[-POS_DAY:])
         s = sum(r[2] for r in taker[-POS_DAY:])
@@ -771,24 +774,30 @@ def read_liq(net, freeze_ms, path, notes):
                 short=sum(venues[k]["short"] for k in counted), strays=stamp)
 
 
-def read_deriv(net, freeze_ms, btc_mark, btc_open, btc_fr, btc_chg, deriv_path=DERIV_JSON):
-    """Section 16 step E: BTC's open interest, funding and takers on each venue that answers, the block's sums and
-    its class, and the liquidations of the 24 hours before the freeze (read_liq)."""
+def read_deriv(net, freeze_ms, btc_mark, btc_fr, btc_chg, ordinary, deriv_path=DERIV_JSON):
+    """Section 4a's derivatives of BTC on each venue that answers, the block's sums and its class, and the liquidations
+    of the 24 hours before the freeze (read_liq). `now` is the perpetual's open interest in dollars; `day` its change
+    over 24 hours counted in COINS between two rows of that perpetual's own series, so that neither the price nor a
+    wider count of contracts reads as positions opened or closed (TZ-100). `ordinary` is BTC's own `oi_day`."""
     then_ms = freeze_ms - 24 * HOUR_MS
     venues, notes = {}, []
 
-    def at_or_before(rows, t):
-        older = [r for r in rows if r[0] <= t]
-        return max(older, key=lambda r: r[0]) if older else None
+    def day(rows):
+        rows = [r for r in rows if r[1] > 0]
+        older = [r for r in rows if r[0] <= then_ms]
+        # a series that stopped, or lost the row of a day before, names no day
+        if not older or abs(max(rows)[0] - max(older)[0] - 24 * HOUR_MS) > 3 * HOUR_MS:
+            return None
+        return (max(rows)[1] / max(older)[1] - 1) * 100
     try:
         oi_coins = fnum(net.json(DERIV_URLS["binance_oi"]).get("openInterest"))
-        hist = [r for r in _rows(net.json(DERIV_URLS["binance_hist"]), ("timestamp", "sumOpenInterestValue"))
+        hist = [r for r in _rows(net.json(DERIV_URLS["binance_hist"]), ("timestamp", "sumOpenInterest"))
                 if r[0] <= freeze_ms]
         tk = [r for r in _rows(net.json(DERIV_URLS["binance_taker"]), ("timestamp", "buyVol", "sellVol"))
               if then_ms < r[0] <= freeze_ms]
-        then = at_or_before(hist, then_ms)
-        venues["binance"] = dict(now=oi_coins * btc_mark, then=then[1] if then else None, fr=btc_fr,
-                                 buy=sum(r[1] for r in tk), sell=sum(r[2] for r in tk), at=max(r[0] for r in hist))
+        # its takers are coins and OKX's are dollars: one unit before one sum
+        venues["binance"] = dict(now=oi_coins * btc_mark, day=day(hist), fr=btc_fr, buy=sum(r[1] for r in tk) * btc_mark,
+                                 sell=sum(r[2] for r in tk) * btc_mark, at=max(r[0] for r in hist))
     except Exception as exc:
         notes.append("binance " + exc.__class__.__name__)
     try:
@@ -797,47 +806,47 @@ def read_deriv(net, freeze_ms, btc_mark, btc_open, btc_fr, btc_chg, deriv_path=D
         hist_doc = net.json(DERIV_URLS["bybit_hist"])
         hist = [(fnum(r["timestamp"]), fnum(r["openInterest"])) for r in hist_doc["result"]["list"]]
         hist = [r for r in hist if r[0] is not None and r[1] is not None and r[0] <= freeze_ms]
-        then = at_or_before(hist, then_ms)
-        venues["bybit"] = dict(now=fnum(row["openInterestValue"]), then=then[1] * btc_open if then else None,
-                               fr=fnum(row["fundingRate"]), buy=None, sell=None, at=max(r[0] for r in hist))
+        venues["bybit"] = dict(now=fnum(row["openInterestValue"]), day=day(hist), fr=fnum(row["fundingRate"]), buy=None,
+                               sell=None, at=max(r[0] for r in hist))
     except Exception as exc:
         notes.append("bybit " + exc.__class__.__name__)
     try:
         now = fnum(_okx(net, DERIV_URLS["okx_oi"])[0]["oiUsd"])
         fr = fnum(_okx(net, DERIV_URLS["okx_funding"])[0]["fundingRate"])
-        hist = [(fnum(r[0]), fnum(r[1])) for r in _okx(net, DERIV_URLS["okx_hist"])]
+        hist = [(fnum(r[0]), fnum(r[2])) for r in _okx(net, DERIV_URLS["okx_hist"])]     # its coins, not its contracts
         hist = [r for r in hist if r[0] is not None and r[1] is not None and r[0] <= freeze_ms]
         tk = [(fnum(r[0]), fnum(r[1]), fnum(r[2])) for r in _okx(net, DERIV_URLS["okx_taker"])]
         tk = [r for r in tk if None not in r and then_ms < r[0] <= freeze_ms]
-        then = at_or_before(hist, then_ms)
-        venues["okx"] = dict(now=now, then=then[1] if then else None, fr=fr, buy=sum(r[2] for r in tk),
-                             sell=sum(r[1] for r in tk), at=max(r[0] for r in hist))
+        venues["okx"] = dict(now=now, day=day(hist), fr=fr, buy=sum(r[2] for r in tk), sell=sum(r[1] for r in tk),
+                             at=max(r[0] for r in hist))
     except Exception as exc:
         notes.append("okx " + exc.__class__.__name__)
     lq = read_liq(net, freeze_ms, deriv_path, notes)
     if not venues:
         return dict(venues={}, notes=notes, liq=lq)
-    both = [v for v in venues.values() if v["now"] and v["then"]]
+    both = [v for v in venues.values() if v["now"] and v["day"] is not None]
     total_now = sum(v["now"] for v in venues.values() if v["now"])
-    change = (sum(v["now"] for v in both) / sum(v["then"] for v in both) - 1) * 100 if both else None
+    change = (sum(v["now"] for v in both) / sum(v["now"] / (1 + v["day"] / 100) for v in both) - 1) * 100 if both else None
     weighted = [(v["now"], v["fr"]) for v in venues.values() if v["now"] and v["fr"] is not None]
     funding = sum(w * f for w, f in weighted) / sum(w for w, _ in weighted) if weighted else None
     buys = sum(v["buy"] for v in venues.values() if v["buy"] is not None)
     sells = sum(v["sell"] for v in venues.values() if v["sell"] is not None)
     buy = buys / (buys + sells) * 100 if buys + sells > 0 else None
     cls = None
-    if change is not None:
-        if change > 0 and buy is not None:
+    if change is not None and ordinary is not None:
+        if abs(change) <= ordinary:
+            cls = "\u0431\u0435\u0437 \u0438\u0437\u043c\u0435\u043d\u0435\u043d\u0438\u0439"
+        elif change > 0 and buy is not None:
             cls = "\u043d\u043e\u0432\u044b\u0445 \u0448\u043e\u0440\u0442\u043e\u0432" if buy < 50 else "\u043d\u043e\u0432\u044b\u0445 \u043b\u043e\u043d\u0433\u043e\u0432" if buy > 50 else None
         elif change < 0 and btc_chg is not None:
             cls = "\u0437\u0430\u043a\u0440\u044b\u0442\u0438\u044f \u043b\u043e\u043d\u0433\u043e\u0432" if btc_chg <= 0 else "\u0437\u0430\u043a\u0440\u044b\u0442\u0438\u044f \u0448\u043e\u0440\u0442\u043e\u0432"
     at = max(v["at"] for v in venues.values())
-    return dict(venues=venues, notes=notes, liq=lq, oi=total_now, change=change, funding=funding, buy=buy,
-                cls=cls, at=at)
+    return dict(venues=venues, notes=notes, liq=lq, oi=total_now, change=change, ordinary=ordinary, funding=funding,
+                buy=buy, cls=cls, at=at)
 
 
 def deriv_block(dv):
-    """Section 2's derivatives block of BTC from step E's figures: (lines, colour of indicator 6, of 7)."""
+    """Section 2's derivatives block of BTC from read_deriv's figures: (lines, colour of indicator 6, of 7)."""
     if not dv or not dv.get("venues"):
         return ["\u26a0\ufe0f \u0414\u0435\u0440\u0438\u0432\u0430\u0442\u0438\u0432\u044b: \u0434\u0430\u043d\u043d\u044b\u0435 \u043d\u0435 \u043f\u043e\u043b\u0443\u0447\u0435\u043d\u044b"], "unread", "unread"
     names = {"binance": "Binance", "bybit": "Bybit", "okx": "OKX"}
@@ -846,8 +855,8 @@ def deriv_block(dv):
     no = "\u043d\u0435\u0442 \u0434\u0430\u043d\u043d\u044b\u0445"
     liq = dv.get("liq")
     rows = [("\u041e\u0442\u043a\u0440\u044b\u0442\u044b\u0439 \u0438\u043d\u0442\u0435\u0440\u0435\u0441", "$%.1f \u043c\u043b\u0440\u0434" % (dv["oi"] / 1e9)),
-            ("OI \u0437\u0430 \u0441\u0443\u0442\u043a\u0438", pct(dv["change"]) + "%" if dv["change"] is not None else no),
-            ("\u0420\u043e\u0441\u0442 OI \u0437\u0430 \u0441\u0447\u0451\u0442:" if (dv["change"] or 0) >= 0 else "\u041f\u0430\u0434\u0435\u043d\u0438\u0435 OI:", dv["cls"] or no),
+            ("OI \u0437\u0430 \u0441\u0443\u0442\u043a\u0438, \u0432 \u043c\u043e\u043d\u0435\u0442\u0430\u0445", pct(dv["change"]) + "%" if dv["change"] is not None else no),
+            ({"\u043d\u043e\u0432\u044b\u0445": "\u0420\u043e\u0441\u0442 OI \u0437\u0430 \u0441\u0447\u0451\u0442:", "\u0437\u0430\u043a\u0440\u044b": "\u041f\u0430\u0434\u0435\u043d\u0438\u0435 OI:"}.get((dv["cls"] or "")[:5], "\u041f\u043e\u0437\u0438\u0446\u0438\u0438:"), dv["cls"] or no),
             ("\u041f\u043e\u043a\u0443\u043f\u0430\u0442\u0435\u043b\u0438/\u043f\u0440\u043e\u0434\u0430\u0432\u0446\u044b", "%d%%/%d%%" % (whole(dv["buy"]), 100 - whole(dv["buy"]))
              if dv["buy"] is not None else no),
             ("Funding, \u0441\u0440\u0435\u0434\u043d\u0438\u0439 8\u0447", pct(dv["funding"] * 100, 4) + "%" if dv["funding"] is not None else no)]
@@ -864,7 +873,8 @@ def deriv_block(dv):
     facts = {"\u043d\u043e\u0432\u044b\u0445 \u0448\u043e\u0440\u0442\u043e\u0432": "\U0001f534 \u041d\u043e\u0432\u044b\u0435 \u0434\u0435\u043d\u044c\u0433\u0438 \u0438\u0434\u0443\u0442 \u0432 \u0448\u043e\u0440\u0442: OI \u0440\u0430\u0441\u0442\u0451\u0442, \u043f\u0440\u043e\u0434\u0430\u0432\u0446\u044b \u0441\u0438\u043b\u044c\u043d\u0435\u0435",
              "\u043d\u043e\u0432\u044b\u0445 \u043b\u043e\u043d\u0433\u043e\u0432": "\U0001f7e2 \u041d\u043e\u0432\u044b\u0435 \u0434\u0435\u043d\u044c\u0433\u0438 \u0438\u0434\u0443\u0442 \u0432 \u043b\u043e\u043d\u0433: OI \u0440\u0430\u0441\u0442\u0451\u0442, \u043f\u043e\u043a\u0443\u043f\u0430\u0442\u0435\u043b\u0438 \u0441\u0438\u043b\u044c\u043d\u0435\u0435",
              "\u0437\u0430\u043a\u0440\u044b\u0442\u0438\u044f \u043b\u043e\u043d\u0433\u043e\u0432": "\U0001f534 \u041b\u043e\u043d\u0433\u0438 \u0432\u044b\u0445\u043e\u0434\u044f\u0442: OI \u043f\u0430\u0434\u0430\u0435\u0442 \u0432\u043c\u0435\u0441\u0442\u0435 \u0441 \u0446\u0435\u043d\u043e\u0439",
-             "\u0437\u0430\u043a\u0440\u044b\u0442\u0438\u044f \u0448\u043e\u0440\u0442\u043e\u0432": "\U0001f7e2 \u0428\u043e\u0440\u0442\u044b \u0432\u044b\u0445\u043e\u0434\u044f\u0442: OI \u043f\u0430\u0434\u0430\u0435\u0442, \u0446\u0435\u043d\u0430 \u0440\u0430\u0441\u0442\u0451\u0442"}
+             "\u0437\u0430\u043a\u0440\u044b\u0442\u0438\u044f \u0448\u043e\u0440\u0442\u043e\u0432": "\U0001f7e2 \u0428\u043e\u0440\u0442\u044b \u0432\u044b\u0445\u043e\u0434\u044f\u0442: OI \u043f\u0430\u0434\u0430\u0435\u0442, \u0446\u0435\u043d\u0430 \u0440\u0430\u0441\u0442\u0451\u0442",
+             "\u0431\u0435\u0437 \u0438\u0437\u043c\u0435\u043d\u0435\u043d\u0438\u0439": "\u26aa \u041e\u0442\u043a\u0440\u044b\u0442\u044b\u0445 \u043f\u043e\u0437\u0438\u0446\u0438\u0439 \u043f\u043e\u0447\u0442\u0438 \u0441\u0442\u043e\u043b\u044c\u043a\u043e \u0436\u0435, \u0441\u043a\u043e\u043b\u044c\u043a\u043e \u0441\u0443\u0442\u043a\u0438 \u043d\u0430\u0437\u0430\u0434"}
     lines = [head] + table
     if dv["cls"] in facts:
         fact = facts[dv["cls"]]
@@ -1148,8 +1158,8 @@ def score_block(doc, held, prices, owner, freeze):
         r_open = sum(o["r_open"] for o in opened if isinstance(o.get("r_open"), (int, float)))
         since = date.fromisoformat(str(doc["since"])[:10]).strftime("%d.%m")
         asof = date.fromisoformat(str(doc["asof"])[:10]).strftime("%d.%m")
-        lines.append("\u0418\u0442\u043e\u0433 \u0441 %s (\u043d\u0430 %s): \u0437\u0430\u043a\u0440\u044b\u0442\u043e %d \u0438\u0437 %d \u043d\u0443\u0436\u043d\u044b\u0445 \u0434\u043b\u044f \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0438 (%s USDT) \u00b7 \u043e\u0442\u043a\u0440\u044b\u0442\u043e %d (%s USDT \u043f\u043e \u0437\u0430\u043a\u0440\u044b\u0442\u0438\u044e \u0434\u043d\u044f)" % (
-            since, asof, n, score_mod.GATE_N, signed_usdt(tot * r_usdt), len(opened), signed_usdt(r_open * r_usdt)))
+        lines.append("\u0418\u0442\u043e\u0433 \u0441 %s (\u043d\u0430 %s): \u0437\u0430\u043a\u0440\u044b\u0442\u043e %d (%s USDT) \u00b7 \u043e\u0442\u043a\u0440\u044b\u0442\u043e %d (%s USDT \u043f\u043e \u0437\u0430\u043a\u0440\u044b\u0442\u0438\u044e \u0434\u043d\u044f)" % (
+            since, asof, n, signed_usdt(tot * r_usdt), len(opened), signed_usdt(r_open * r_usdt)))
         return lines
     except (KeyError, TypeError, ValueError, IndexError):
         return ["\u26a0\ufe0f \u0421\u0447\u0451\u0442 \u043d\u0435\u0434\u043e\u0441\u0442\u0443\u043f\u0435\u043d: \u0437\u0430\u043f\u0438\u0441\u044c \u0441\u0438\u0441\u0442\u0435\u043c\u044b \u043d\u0435 \u043f\u0440\u043e\u0447\u0438\u0442\u0430\u043d\u0430"]
@@ -1323,8 +1333,7 @@ def press(tree, now=None, net=None, day_of=None, score_paths=(SCORE_JSON, SCORE_
         lanes["map"] = "not drawn"
 
     try:
-        dv = read_deriv(net, now_ms, btc["mark"], (x_by.get("BTCUSDT") or {}).get("open") or btc["p"],
-                        btc["fr"], btc["chg"], deriv_path)
+        dv = read_deriv(net, now_ms, btc["mark"], btc["fr"], btc["chg"], pos.get("BTCUSDT", {}).get("oi_day"), deriv_path)
         # A lane is ok only with every venue in it, so that a venue missing is named on the brief's second line.
         answered = [k for k in liq.NAMES if k in dv["venues"]]
         lost = [n for n in dv["notes"] if not n.startswith(("record ", "okx pages "))]
