@@ -14,8 +14,8 @@ into the folder it is given and calls the repository's own rule (vps/book.py), n
 
 The universe is point in time: on each day the 30 coins with the largest median turnover of the 30 days BEFORE it,
 60 closed bars at least; no coin is chosen by what it did later. A ticker that stood still and came back is another
-coin (LIT: Litentry until 02.2025, Lighter since 12.2025). Fills are the next open, costs book.COST_SIDE a side, the
-funding the exchange's own prints. Intervals resample months in blocks of two (trades) or blocks of twenty days.
+asset: LIT~1 is Lighter, ANT~1 Anthropic's share. Fills are the next open, costs book.COST_SIDE a side, the funding the
+exchange's prints. Intervals resample months in blocks of two (trades) or blocks of twenty days.
 
 A candidate FILE defines one of
     weights(m)      an array [day, asset] of raw weights, each row decided at that day's close from m up to that close
@@ -69,9 +69,9 @@ FORMER = {"RNDR", "MKR", "TON"}            # the list's coins under their earlie
 VOL_TARGET, GROSS_CAP, DRAWS = 0.20, 2.0, 10_000
 FUTURES = ("https://github.com/robcarver17/pysystemtrade", "bbf5cf823e16be1cca27493a94099eb8cf33f6e7")
 ANSWERS = 3                                # the exam's complete answers in a row, each audited
-# Contracts that are no crypto asset -- equities, funds, commodities, indices, stablecoins -- by name, 22.12.2026.
+# No crypto asset -- equities, funds, commodities, indices, stablecoins -- by Market's name.
 OTHER = set("""
-AAOI AAPL ABBV ACN ADBE AGPU AKAM ALAB AMAT AMC AMD AMDL AMGN AMZN ANET ANTHROPIC APLD APP ARM ASML ASTS AVGO AXTI
+ANT~1 AAOI AAPL ABBV ACN ADBE AGPU AKAM ALAB AMAT AMC AMD AMDL AMGN AMZN ANET ANTHROPIC APLD APP ARM ASML ASTS AVGO AXTI
 BABA BAC BE BIDU BITO BLSH BMNR BOT BRKB BSP BX BYD BZ CBRS CCJ CEG CIEN CL COHR COIN COPPER COST CRCL CRDO CRM CRML
 CRWD CRWV CSCO CSOPSAMSUNG2L CSOPSKHYNIX2L CVNA CXMT DDOG DELL DIS DJT DKNG DRAM EBAY ETN EQT EWJ EWT EWY EWZ EWZS
 FLEX FLNC FRHC FWDI GDX GEV GIGADEV GLW GME GOOGL GPRO GS GTLB HANMI HD HIMS HK0625 HK0700 HK0992 HK1810 HK1888 HOOD
@@ -201,8 +201,8 @@ class Market:
             days = sorted(bars[s])
             cuts = [0] + [i for i in range(1, len(days)) if days[i] - days[i - 1] > MAX_GAP + 1] + [len(days)]
             for k, (a, b) in enumerate(zip(cuts, cuts[1:])):
-                run = days[a:b]
-                if run[-1] - run[0] < 30:
+                run, name = days[a:b], "%s~%d" % (s, k) if k else s
+                if run[-1] - run[0] < 30 or name in OTHER:
                     continue
                 x = np.full((n, 8), np.nan)
                 for d in run:
@@ -212,7 +212,7 @@ class Market:
                     if np.isnan(x[d, 3]):
                         x[d] = (x[d - 1, 3],) * 4 + (0, 0, 0, 0)
                 cols.append(x)
-                self.name.append(s if k == 0 else "%s~%d" % (s, k))
+                self.name.append(name)
                 first.append(run[0])
                 last.append(run[-1])
         cube = np.stack(cols, 1)
@@ -558,9 +558,10 @@ def rule(folder, to):
     print("%d assets to %s, funding to %s; the rule %d/%d, stop %.0f ATR, half at %.0f R; at most %d a side, %d in all"
           % (m.shape[1], to, when(max(max(p) for p in paid.values() if p)), book.ENTRY_N, book.EXIT_N, book.STOP_ATR,
              book.SCALE_R, *ceilings))
-    fresh = [m.name[j] for j in np.nonzero(m.universe()[0].any(0))[0] if when(m.first[j]) > SEEN[1]]
+    top = m.universe()[0]
+    fresh = [m.name[j] for j in np.nonzero(top.any(0))[0] if when(top[:, j].argmax()) > SEEN[1]]
     if fresh:
-        print("  first traded since %s and among the 30 largest: %s -- what is no crypto asset goes into OTHER"
+        print("  new among the 30 largest since %s: %s -- what is no coin goes into OTHER"
               % (SEEN[1], " ".join(fresh)))
     full = held(m, rows, by_size(m), ceilings)
     mine = set(lists) | FORMER
@@ -610,6 +611,11 @@ WEEKS, OUTSIDE = 8, 16                     # the replay's window; the coins outs
 HOUR, MIN, FOUR = 3_600_000, 60_000, 14_400_000
 WORLD = {"BZUSDT": "Нефть Brent", "XAUUSDT": "Золото", "QQQUSDT": "Nasdaq (QQQ)", "SPYUSDT": "S&P 500(SPY)"}
 FUNDS = ("us-btc-spot", "us-eth-spot", "us-sol-spot")
+# The weekdays the New York exchanges are shut, as they publish them (nyse.com, hours and calendars, 25.12.2026).
+SHUT = {"%d-%s" % (y, d) for y, line in (
+    (2026, "01-01 01-19 02-16 04-03 05-25 06-19 07-03 09-07 11-26 12-25"),
+    (2027, "01-01 01-18 02-15 03-26 05-31 06-18 07-05 09-06 11-25 12-24"),
+    (2028, "01-17 02-21 04-14 05-29 06-19 07-04 09-04 11-23 12-25")) for d in line.split()}
 BTC = "BTCUSDT"
 
 
@@ -806,8 +812,8 @@ def pressed(past, t, tree):
                           priceChangePercent="%.3f" % ((p / o - 1) * 100)))
     with open(os.path.join(tree, "analyst", "live.json"), "w") as fh:
         json.dump(dict(v=1, src="replay", ts=press.iso_z(now), n=len(c), c=c, x=x), fh)
-    days = [now.date() - timedelta(k) for k in range(1, 9)]
-    days = [str(d) for d in days if d.weekday() < 5][:5]
+    days = [(now - timedelta(days=k, hours=6)).date() for k in range(1, 13)]    # a session's flows are out by 06:00Z
+    days = [str(d) for d in days if d.weekday() < 5 and str(d) not in SHUT][:5]
     etf = {k: [dict(date=d, net=rnd.uniform(-4e8, 4e8) / (1 if k == FUNDS[0] else 9)) for d in days] for k in FUNDS}
     with open(os.path.join(tree, "etf.json"), "w") as fh:
         json.dump(dict(k="etf", ts=press.iso_z(now - timedelta(minutes=20)), provider="made", host="made", refused=[],
@@ -917,8 +923,10 @@ def figures(past, x):
         say("an event's range", hi, quarter(own, 0.75), 1e-6)
     money = the_money(past, x, p, since(BTC, 1), say, find, value)
     whom = the_positions(past, x, find, say)
-    # the ETF table, every cell
+    # the ETF table, every cell, and no session said to be missing
     f = x["etf"]
+    say("the ETF record", find(r"^## ETF record (stands)")[0], "stands")
+    say("the ETF sessions missed", find(r"^## ETF .* sessions not caught: (\S+)")[0], None)
     table = {line[:8]: [v for v in line[8:].split(" ") if v] for line in text.split("\n") if re.match(
         r"(пн|вт|ср|чт|пт|сб|вс) \d\d\.\d\d|За 3 дня", line)}
     for i in range(3):
