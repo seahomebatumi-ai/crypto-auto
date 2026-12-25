@@ -8,6 +8,9 @@ into the folder it is given and calls the repository's own rule (vps/book.py), n
     rule  DIR [--to DAY]          the rule in force after costs and funding, and the exam of map section 10
     markets DIR                   the same rule on futures markets outside crypto since 1970, read once on 24.12.2026
     try   DIR FILE [--holdout K]  a candidate against the rule in force
+    replay DIR [--per N]          the proof of the program itself, after `fetch`: vps/press.py of this tree at N random
+                                  minutes of each day of the last eight weeks, every figure it prints against the
+                                  archive; a clone of another commit with this file laid in it reads that commit
 
 The universe is point in time: on each day the 30 coins with the largest median turnover of the 30 days BEFORE it,
 60 closed bars at least; no coin is chosen by what it did later. A ticker that stood still and came back is another
@@ -27,10 +30,15 @@ import concurrent.futures
 import csv
 import importlib.util
 import json
+import math
+import multiprocessing
 import os
+import random
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import urllib.parse
 import zipfile
 from datetime import date, datetime, timedelta, timezone
@@ -86,12 +94,31 @@ def at(day):
 
 # ---------------------------------------------------------------- the archive
 
-def fetch(folder, to):
+def session():
     import requests
-    for kind in ("um", "spot"):
-        os.makedirs(os.path.join(folder, kind), exist_ok=True)
     web = requests.Session()
     web.mount("https://", requests.adapters.HTTPAdapter(pool_maxsize=48, max_retries=4))
+    return web
+
+
+def keep(web, key, path):
+    """One file of the archive at `path`, read once: 0, or its key where the archive has none."""
+    if os.path.exists(path):
+        return 0
+    r = web.get(FILES + urllib.parse.quote(key), timeout=60)
+    if r.status_code == 404:
+        return key
+    r.raise_for_status()
+    with open(path + ".part", "wb") as fh:
+        fh.write(r.content)
+    os.replace(path + ".part", path)
+    return 0
+
+
+def fetch(folder, to):
+    for kind in ("um", "spot"):
+        os.makedirs(os.path.join(folder, kind), exist_ok=True)
+    web = session()
 
     def listing(prefix, tag):
         out, marker = [], ""
@@ -108,17 +135,7 @@ def fetch(folder, to):
             marker = got[-1]
 
     def one(key):
-        path = os.path.join(folder, "spot" if "/spot/" in key else "um", os.path.basename(key))
-        if os.path.exists(path):
-            return 0
-        r = web.get(FILES + urllib.parse.quote(key), timeout=60)
-        if r.status_code == 404:
-            return key
-        r.raise_for_status()
-        with open(path + ".part", "wb") as fh:
-            fh.write(r.content)
-        os.replace(path + ".part", path)
-        return 0
+        return keep(web, key, os.path.join(folder, "spot" if "/spot/" in key else "um", os.path.basename(key)))
 
     def pairs(prefix):
         got = [x.split("/")[-2] for x in listing(prefix, "Prefix")]
@@ -415,21 +432,27 @@ def presses():
 
 
 def same_states(m, records):
-    """How many rule states the server printed equal the archive's: side, day, entry, stop, target, exit level, ATR."""
+    """How many states the server printed under the plan (records of v 2, TZ-101) equal the archive's: side, day, entry,
+    stops, target, exit level, ATR; and a position today has closed, the one that stood and what closed it."""
     newest, total, equal = {n.split("~")[0]: j for j, n in enumerate(m.name)}, 0, 0
     near = lambda x, y: x == y or (isinstance(x, (int, float)) and isinstance(y, (int, float)) and y
                                    and abs(x / y - 1) < 1e-6)
     for _, rec, _ in records:
-        for s, st in (rec.get("states") or {}).items():
+        for s, st in ((rec.get("states") or {}) if rec.get("v", 1) >= 2 else {}).items():
             j, d = newest.get(s[:-4]), at(date.fromisoformat(st["asof"])) if st.get("asof") else m.days
             if st.get("state") not in ("long", "short", "flat") or j is None or d >= m.days:
                 continue
             bars = [(T0 + k * DAY, m.open[k, j], m.high[k, j], m.low[k, j], m.close[k, j])
                     for k in range(max(m.first[j], d - 398), d + 1)]
-            mine = book.state_of(s, bars, m.open[d + 1, j] if d + 1 < m.days else None)[0]
+            mine = book.state_of(s, bars, m.open[d + 1, j] if d + 1 < m.days else None, book.SCALE_R)[0]
             total += 1
-            equal += all(near(st.get(k), mine.get(k)) for k in ("state", "entry_date", "entry", "stop", "target",
-                                                                 "exit_level", "atr20"))
+            if st.get("left"):
+                stop, up = mine.get("stop_now", mine.get("stop")), mine["state"] == "long"
+                shut = d + 1 >= m.days or (m.low[d + 1, j] <= stop if up else m.high[d + 1, j] >= stop)
+                equal += st["left"][0] == mine["state"] and (mine.get("exit_due") if st["left"][1] == "exit" else shut)
+                continue
+            equal += all(near(st.get(k), mine.get(k)) for k in ("state", "entry_date", "entry", "stop", "stop_now",
+                                                                 "target", "exit_level", "atr20"))
     return equal, total
 
 
@@ -467,14 +490,15 @@ def exam(m, rows, rank, ceilings, low):
             ("1 the record it never saw: lower end %+.3f R" % (low or 0), bool(low) and low > 0),
             ("2 the same rule outside crypto: 18 434 trades, lower end +0.084 R -- a closed archive, read 24.12.2026 "
              "(`markets`)", True),
-            ("3 the server's rule is the tested one: %d of %d printed states, %d of %d closed trades"
-             % (equal, states, ledger, len(files)), equal == states and ledger == len(files)),
+            ("3 the server's book is the tested plan: %d of %d states printed since TZ-101, %d of %d closed trades"
+             % (equal, states, ledger, len(files)), states and equal == states and ledger == len(files)),
             ("4 the held book at the last close %+.2f R, %d of %d closed: above %.0f %% of %d earlier windows of %d "
              "days, their 5th percentile %+.1f R" % (total, sum(c for _, c in now), len(now),
                                                      100 * (past < total).mean(), len(past), days, bar), total > bar),
             ("5 complete answers in a row: %d of %d, each to be audited" % (min(row, ANSWERS), ANSWERS),
              row >= ANSWERS)):
-        print("  %s  %s" % ("PASS" if ok else "OPEN" if text[0] == "5" else "FAIL", text))
+        unread = text[0] == "5" or text[0] == "3" and not states
+        print("  %s  %s" % ("PASS" if ok else "OPEN" if unread else "FAIL", text))
 
 
 def markets(folder):
@@ -580,6 +604,565 @@ def rule(folder, to):
     exam(m, rows, rank, ceilings, low)
 
 
+# ---------------------------------------------------------------- the whole program on past minutes
+
+WEEKS, OUTSIDE = 8, 16                     # the replay's window; the coins outside the list it serves
+HOUR, MIN, FOUR = 3_600_000, 60_000, 14_400_000
+WORLD = {"BZUSDT": "Нефть Brent", "XAUUSDT": "Золото", "QQQUSDT": "Nasdaq (QQQ)", "SPYUSDT": "S&P 500(SPY)"}
+FUNDS = ("us-btc-spot", "us-eth-spot", "us-sol-spot")
+BTC = "BTCUSDT"
+
+
+def stamp(day):
+    return T0 + at(day) * DAY
+
+
+def moment(t):
+    return datetime.fromtimestamp(t / 1000, timezone.utc)
+
+
+def middle(x):
+    x = sorted(x)
+    return (x[len(x) // 2] + x[(len(x) - 1) // 2]) / 2
+
+
+def quarter(x, k):
+    return sorted(x)[max(1, math.ceil(k * len(x))) - 1]
+
+
+class Past:
+    """The exchange's archive around the replay's minutes, every table keyed by milliseconds: a day, an hour or a
+    minute is (open, high, low, close, volume, turnover, taker volume), a reading (open interest in coins, the large
+    accounts' ratio, the crowd's). Funding whose month is not out yet is a made series, the same for the program and
+    for the check, as Bybit's open interest and the ETF flows are."""
+
+    def __init__(self, folder, to):
+        um, own = os.path.join(folder, "um"), os.path.join(folder, "past")
+        os.makedirs(own, exist_ok=True)
+        files = collections.defaultdict(list)
+        for name in os.listdir(um):
+            files[name.split("-")[0]].append(os.path.join(um, name))
+        self.list, self.end = writer.payload_symbols(ROOT), stamp(to) + DAY
+        self.start, size = self.end - WEEKS * 7 * DAY, {}
+        for s, names in files.items():
+            for name in names:
+                if s not in self.list and name.endswith(("-1d-%s.zip" % to, "-1d-%s.zip" % str(to)[:7])):
+                    size[s] = self.rows(name).get(stamp(to), (0,) * 6)[5]
+        self.out = sorted(size, key=lambda s: -size[s])[:OUTSIDE]
+        coins, keys = self.list + self.out, []
+        for kind, names, back in (("1h", coins + list(WORLD), 31), ("1h", [BTC], 91), ("1m", [BTC, *WORLD], 15),
+                                  ("metrics", coins, 31)):
+            for s in names:
+                for t in range(self.start - back * DAY, self.end, DAY):
+                    d = moment(t).date()
+                    keys.append("data/futures/um/daily/metrics/%s/%s-metrics-%s.zip" % (s, s, d) if kind == "metrics"
+                                else "data/futures/um/daily/klines/%s/%s/%s-%s-%s.zip" % (s, kind, s, kind, d))
+        web, keys = session(), sorted(set(keys))
+        with concurrent.futures.ThreadPoolExecutor(48) as pool:
+            absent = [x for x in pool.map(lambda k: keep(web, k, os.path.join(own, os.path.basename(k))), keys) if x]
+        print("%d coins; %d files of hours, minutes and positions, %d absent" % (len(coins), len(keys), len(absent)))
+        table = lambda: collections.defaultdict(dict)
+        self.day, self.hour, self.minute, self.read, self.paid = table(), table(), table(), table(), table()
+        for s in coins:
+            for name in files[s]:
+                if "-1d-" in name:
+                    self.day[s].update(self.rows(name))
+                else:
+                    self.paid[s].update({t // MIN * MIN: x[1] for t, x in self.rows(name, (1, 2)).items()})
+            last, k = max(self.paid[s], default=self.start - 40 * DAY), 0
+            while last + 8 * HOUR < self.end:
+                last, k = last + 8 * HOUR, k + 1
+                self.paid[s][last] = round(0.0001 * (1 + math.sin(0.7 * k + len(s) + ord(s[0]))), 8)
+        for key in keys:
+            path, (s, kind) = os.path.join(own, os.path.basename(key)), os.path.basename(key).split("-")[:2]
+            if os.path.exists(path):
+                if kind == "metrics":
+                    self.read[s].update(self.readings(path))
+                else:
+                    (self.hour if kind == "1h" else self.minute)[s].update(self.rows(path))
+
+    @staticmethod
+    def lines(path):
+        with zipfile.ZipFile(path) as z:
+            return [x.split(",") for x in z.read(z.namelist()[0]).decode().splitlines() if x[:1].isdigit()]
+
+    def rows(self, path, fields=(1, 2, 3, 4, 5, 7, 9)):
+        return {int(x[0]): tuple(float(x[i]) for i in fields) for x in self.lines(path)}
+
+    def readings(self, path):
+        out = {}
+        for x in self.lines(path):
+            if x[0][14:16] == "00" and x[2] and x[5] and x[6]:
+                t = datetime.fromisoformat(x[0]).replace(tzinfo=timezone.utc)
+                out[int(t.timestamp()) * 1000] = float(x[2]), float(x[5]), float(x[6])
+        return out
+
+    def bar(self, s, a, b):
+        """(open, high, low, close) of s over [a, b): its whole hours, and where it has them the minutes after."""
+        if b - a == DAY and a in self.day[s]:
+            return self.day[s][a][:4]
+        hours, cut = self.hour[s], b // HOUR * HOUR if b - a >= HOUR else a
+        x = [hours[t] for t in range(a, cut, HOUR) if t in hours]
+        if s in self.minute:
+            x += [self.minute[s][t] for t in range(max(a, cut), b // MIN * MIN, MIN) if t in self.minute[s]]
+        return (x[0][0], max(v[1] for v in x), min(v[2] for v in x), x[-1][3]) if x else None
+
+    def price(self, s, t):
+        """The price of the minute t stands in; of a coin with no minutes, its last whole hour's close."""
+        return self.minute[s][t // MIN * MIN][0] if s in self.minute else self.hour[s][t // HOUR * HOUR - HOUR][3]
+
+    def last(self, s, t):
+        """(open, high, low, price, turnover) of the 24 hours before t, or None."""
+        step, table = (MIN, self.minute[s]) if s in self.minute else (HOUR, self.hour[s])
+        end, hour = t // step * step, t // HOUR * HOUR
+        x = [table[k] for k in range(end - DAY, end, step) if k in table]
+        if not x:
+            return None
+        p, turn = self.price(s, t), sum(self.hour[s][k][5] for k in range(hour - DAY, hour, HOUR) if k in self.hour[s])
+        return x[0][0], max(p, *(v[1] for v in x)), min(p, *(v[2] for v in x)), p, turn
+
+    def days(self, s, t):
+        """The 399 closed days before t and the day that runs, as press.py's own reader returns them."""
+        d0 = t // DAY * DAY
+        return ([(d, *self.day[s][d][:4]) for d in sorted(self.day[s]) if d < d0][-399:],
+                (d0, *self.bar(s, d0, t)[:3], self.price(s, t)))
+
+
+class Served:
+    """What Binance, Bybit and CoinGecko answered at t, from the archive; every other host refuses."""
+
+    def __init__(self, past, t):
+        self.past, self.t = past, t
+
+    def __call__(self, url, body=None):
+        out = self.answer(urllib.parse.urlsplit(url)) if body is None else None
+        return (451, b"") if out is None else (200, json.dumps(out).encode())
+
+    def answer(self, u):
+        past, t, q = self.past, self.t, dict(urllib.parse.parse_qsl(u.query))
+        s, n, path = q.get("symbol"), int(q.get("limit", 0)), u.path.rsplit("/", 1)[-1]
+        if u.netloc == "api.coingecko.com":
+            names = [press.underlying(x).lower() for x in past.out]
+            return [{"symbol": x} for x in names + ["%d" % k for k in range(100 - len(names))]]
+        if path == "klines":
+            step = {"1m": MIN, "1h": HOUR, "4h": FOUR, "1d": DAY}[q["interval"]]
+            first = -(-int(q["startTime"]) // step) if "startTime" in q else t // step - n + 1
+            opens = range(first * step, min((first + n) * step, t), step)
+            bars = ((a, past.bar(s, a, min(a + step, t))) for a in opens)
+            return [[a, *map(repr, b), "0", a + step - 1] for a, b in bars if b]
+        if path == "fundingRate":
+            return [{"fundingTime": k, "fundingRate": repr(v)} for k, v in sorted(past.paid[s].items())
+                    if int(q["startTime"]) <= k <= t]
+        read, now = past.read[s], t // HOUR * HOUR
+        if u.netloc == "api.bybit.com":
+            coins = lambda k: bybit(read[k][0], k)
+            if path == "tickers":
+                return {"result": {"list": [{"openInterestValue": repr(coins(now) * past.price(s, t)),
+                                             "fundingRate": "0.00005"}]}}
+            return {"result": {"list": [{"timestamp": str(now - k * HOUR), "openInterest": repr(coins(now - k * HOUR))}
+                                        for k in range(n)]}}
+        if path == "openInterest":
+            return {"openInterest": repr(read[now][0])}
+        if "/futures/data/" not in u.path:
+            return None
+        step = {"1h": HOUR, "4h": FOUR}[q["period"]]
+        stamps = [k for k in range((t // step - n + 1) * step, t + 1, step) if k in read]
+        if path == "takerlongshortRatio":
+            flow = lambda k: [sum(x) for x in zip(*((v[4], v[6]) for v in (past.hour[s].get(a) for a in range(
+                k - step, k, HOUR)) if v))] or [2, 1]
+            return [{"timestamp": k, "buyVol": repr(b), "sellVol": repr(a - b)} for k in stamps for a, b in [flow(k)]]
+        i, field = {"openInterestHist": (0, "sumOpenInterest"), "topLongShortPositionRatio": (1, "longShortRatio"),
+                    "globalLongShortAccountRatio": (2, "longShortRatio")}[path]
+        return [{"timestamp": k, field: repr(read[k][i])} for k in stamps]
+
+
+def bybit(coins, t):
+    """The made open interest of the second venue: a part of the first one's that breathes over the hours."""
+    return coins * (0.6 + 0.02 * math.sin(t / HOUR / 5))
+
+
+def pressed(past, t, tree):
+    """vps/press.py run whole at the minute t: its record, brief and priced cards, and what it was given."""
+    rnd, now, h = random.Random(t), moment(t), t // HOUR * HOUR
+    for path in ("analyst/log", "analyst/press"):
+        os.makedirs(os.path.join(tree, path), exist_ok=True)
+    for path in ("index.html", "analyst/owner.json", "ANALYST-INSTRUCTIONS.md"):
+        shutil.copyfile(os.path.join(ROOT, path), os.path.join(tree, path))
+    gate = os.path.join(tree, "analyst", "live-gate.sh")
+    with open(gate, "w") as fh:
+        fh.write("#!/bin/sh\nexit 0\n")
+    os.chmod(gate, 0o755)
+    c, x = [], []
+    for s in past.list + past.out + list(WORLD):
+        if not past.last(s, t):
+            continue
+        o, high, low, p, turn = past.last(s, t)
+        if s in past.list:
+            rate = [v for k, v in sorted(past.paid[s].items()) if k <= t]
+            c.append(dict(s=s, p=repr(p), chg="%.3f" % ((p / o - 1) * 100), h=repr(high), l=repr(low), qv=repr(turn),
+                          fr="%.8f" % rate[-1], oi=repr(past.read[s].get(h, (0,))[0]), mark=repr(p)))
+        else:
+            x.append(dict(symbol=s, lastPrice=repr(p), quoteVolume=repr(turn), openPrice=repr(o),
+                          priceChangePercent="%.3f" % ((p / o - 1) * 100)))
+    with open(os.path.join(tree, "analyst", "live.json"), "w") as fh:
+        json.dump(dict(v=1, src="replay", ts=press.iso_z(now), n=len(c), c=c, x=x), fh)
+    days = [now.date() - timedelta(k) for k in range(1, 9)]
+    days = [str(d) for d in days if d.weekday() < 5][:5]
+    etf = {k: [dict(date=d, net=rnd.uniform(-4e8, 4e8) / (1 if k == FUNDS[0] else 9)) for d in days] for k in FUNDS}
+    with open(os.path.join(tree, "etf.json"), "w") as fh:
+        json.dump(dict(k="etf", ts=press.iso_z(now - timedelta(minutes=20)), provider="made", host="made", refused=[],
+                       types={k: dict(date=days[0], days=v) for k, v in etf.items()}), fh)
+    rec = press.press(tree, now, net=press.Net(get=Served(past, t)), day_of=lambda s, ms: past.days(s, t),
+                      score_paths=("/-", "/-"), etf_path=os.path.join(tree, "etf.json"), deriv_path="/-")
+    owner = press.read_owner(tree)
+    sized = [dict(rank=k + 1, tier=rnd.choice(["STRONG", "ПЕРСП"]), sym=d["sym"], side=d["side"],
+                  flags={"warn"} if rnd.random() < 0.3 else set())
+             for k, d in enumerate(d for d in rec["cards"] if not d["refusal"])]
+    with open(os.path.join(tree, "index.html"), encoding="utf-8") as fh:
+        lines, problems, _ = press.final(rec, sized, None, owner, fh.read())
+    ranges = []
+    for s in rnd.sample([s for s in past.list if len(past.days(s, t)[0]) > 200], 3):
+        bars = past.days(s, t)[0]
+        dates = rnd.sample([b[0] for b in bars[40:]], rnd.randint(0, 9))
+        got = press.scale_of(bars, [press.utc_day(d) for d in dates])
+        ranges.append((s, dates, got["lo"], got["hi"]))
+    return dict(t=t, rec=rec, brief=press.brief(rec), final="\n".join(lines), problems=problems, sized=sized,
+                owner=owner, etf=etf, ranges=ranges, c={r["s"]: r for r in c})
+
+
+def number(text):
+    return float(re.sub("[^0-9.-]", "", text.replace("\u2212", "-")))
+
+
+def walk(bars, today):
+    """The rule by the methodology's words, sharing no line with book.py: what is open at the minute, and what today's
+    open and today's bar have done. {} where nothing is held."""
+    days = bars + [today]
+    true = [0] + [max(b[2], a[4]) - min(b[3], a[4]) for a, b in zip(bars, bars[1:])]
+    pos, act = {}, None
+    for i in range(56, len(days)):
+        o, high, low = days[i][1:4]
+        shut, act = days[i - 1][4], None
+        month, wide = days[i - 21:i - 1], days[i - 56:i - 1]
+        if pos and (shut < min(b[3] for b in month) if pos["side"] > 0 else shut > max(b[2] for b in month)):
+            pos, act = {}, "exit"
+        elif not pos:
+            side = 1 if shut > max(b[2] for b in wide) else -1 if shut < min(b[3] for b in wide) else 0
+            if side:
+                risk = sum(true[i - 20:i]) / 10
+                pos, act = dict(side=side, stop=o - side * risk, goal=o + 2 * side * risk, entry=o, half=False), "entry"
+        if pos:
+            stop = pos["entry"] if pos["half"] else pos["stop"]
+            if low <= stop if pos["side"] > 0 else high >= stop:
+                pos, act = {}, "entry, stop" if act else "stop"
+            elif high >= pos["goal"] if pos["side"] > 0 else low <= pos["goal"]:
+                pos["half"] = True
+    return pos, act
+
+
+def figures(past, x):
+    """Every figure of one press against the archive, by the methodology's words: (its name, printed, true, equal)."""
+    out, t, rec, text = [], x["t"], x["rec"], x["brief"]
+    say = lambda name, got, want, near=0.0: out.append((name, got, want, got == want if not near else (
+        got is not None and want is not None and abs(got - want) <= near)))
+    find = lambda pattern: (lambda m: m.groups() if m else (None,) * 9)(re.search(pattern, text, re.M))
+    value = lambda g: None if g is None or g in ("unread", "\u2014") else number(g)
+    h, p, hours = t // HOUR * HOUR, float(x["c"][BTC]["p"]), past.hour[BTC]
+    since = lambda s, days: (past.price(s, t) / past.minute[s][t // MIN * MIN - days * DAY][0] - 1) * 100
+    band = lambda v, b: "red" if v < -b else "green" if v > b else "white"
+    days = {s: past.days(s, t) for s in past.list}
+    seen = {s: walk(*v) for s, v in days.items() if len(v[0]) > 55}
+    held = {s: v[0]["side"] for s, v in seen.items() if v[0]}
+    short, long = (sum(1 for v in held.values() if v == k) for k in (-1, 1))
+    prices = {s: float(r["p"]) for s, r in x["c"].items()}
+    # the head, BTC, the list and the world
+    local = moment(t) + timedelta(hours=4)
+    say("the head", local.strftime("%d.%m · %H:%M") in text and (moment(t) - timedelta(1)).strftime(
+        "по закрытию %d.%m") in text, True)
+    say("BTC's day", value(find(r"^BTC .*· \*\*(\S+)%\*\* за сутки")[0]), since(BTC, 1), 0.051)
+    say("BTC's week", value(find(r"BTC за неделю: (\S+)")[0]), since(BTC, 7), 0.051)
+    say("BTC's two weeks", value(find(r"BTC за 2 недели: (\S+)")[0]), since(BTC, 14), 0.051)
+    alts = middle([float(r["chg"]) for s, r in x["c"].items() if s != BTC])
+    say("the list's day", value(find(r"Альткоины списка: \*\*(\S+)%")[0]), alts, 0.051)
+    for s, name in WORLD.items():
+        row = next(line for line in text.split("\n") if line.startswith(name))[len(name):].split(" ")
+        row = [v for v in row if v]
+        say("the world's day", value(row[-2]), since(s, 1), 0.051)
+        say("the world's week", value(row[-1]), since(s, 7), 0.051)
+    # BTC's hours: the regime, the corridor, the map
+    c = [hours[k][3] for k in range(h - 90 * DAY - HOUR, h, HOUR)]
+    vol = float(np.std([b / a - 1 for a, b in zip(c, c[1:])]))
+    z, eff = since(BTC, 7) / 100 / (vol * 168 ** 0.5), since(BTC, 14) / 100 / (vol * 336 ** 0.5)
+    want = ("перегрев" if z >= 2 else "стресс — резкое движение" if z <= -2 or vol >= 0.02
+            else "рост" if eff >= 0.6 else "падение" if eff <= -0.6 else "боковик")
+    say("the regime", find(r"^## MARKET .* · regime (.*)")[0], want)
+    a, b = find(r"Коридор \$([\d\xa0]+) – \$([\d\xa0]+)")[:2]
+    for name, got, k in (("the corridor", a, -1), ("the corridor", b, 1)):
+        say(name, value(got), p * math.exp(k * vol * 48 ** 0.5), p * 2e-5 + 0.51)
+    out += the_map(past, x, vol, p)
+    # the ordinary moves, and the range of an event over its dated instances
+    shut = [b[4] for b in days[BTC][0][-32:]]
+    one, two = ([abs(b / a - 1) * 100 for a, b in zip(shut[2 - k:], shut[2:])] for k in (1, 2))
+    got = find(r"ожидаемый ход ±(\S+)% \(ordinary (\S+)% · two-day median (\S+)% · q75 (\S+)%\)")[:4]
+    for name, g, w, near in zip(("the expected move", "BTC's ordinary day", "BTC's two days", "its upper quarter"), got,
+                                (middle(two), middle(one), middle(two), quarter(two, 0.75)), (0.051, *(0.0051,) * 3)):
+        say(name, value(g), w, near)
+    for s, dates, lo, hi in x["ranges"]:
+        by = {b[0]: b[4] for b in past.days(s, t)[0]}
+        last, line = max(by), [by[d] for d in sorted(by)]
+        own = [abs(by[d + DAY] / by[d - DAY] - 1) * 100 for d in dates if d + DAY in by and d - DAY in by
+               and d >= last - 365 * DAY]
+        own = own if len(own) >= 4 else [abs(b / a - 1) * 100 for a, b in zip(line[-32:], line[-30:])]
+        say("an event's range", lo, middle(own), 1e-6)
+        say("an event's range", hi, quarter(own, 0.75), 1e-6)
+    money = the_money(past, x, p, since(BTC, 1), say, find, value)
+    whom = the_positions(past, x, find, say)
+    # the ETF table, every cell
+    f = x["etf"]
+    table = {line[:8]: [v for v in line[8:].split(" ") if v] for line in text.split("\n") if re.match(
+        r"(пн|вт|ср|чт|пт|сб|вс) \d\d\.\d\d|За 3 дня", line)}
+    for i in range(3):
+        d = date.fromisoformat(f[FUNDS[0]][i]["date"])
+        row = table.get("%s %s" % ("пн вт ср чт пт".split()[d.weekday()], d.strftime("%d.%m")), [])
+        for k, got in zip(FUNDS, row + [None] * 3):
+            say("the ETF table", value(got), f[k][i]["net"] / 1e6, 0.051)
+    for k, got in zip(FUNDS, table.get("За 3 дня", []) + [None] * 3):
+        say("the ETF table", value(got), sum(v["net"] for v in f[k][:3]) / 1e6, 0.16)
+    flows = [v["net"] for v in f[FUNDS[0]][:3]]
+    # the book: what is held, what is due, what waits, and the money of every card
+    a, n, b = find(r"Тренд-система: (\d+) из (\d+) в шорте · (\d+) в лонге")[:3]
+    say("the trend system", (value(a), value(b), value(n)), (short, long, len(seen)))
+    due = {(s, v[0]["side"]) for s, v in seen.items() if s != BTC and v[1] == "entry"}
+    now = {(d["sym"], d["side"]): d["refusal"] for d in rec["cards"] if d["list"] and d["kind"] == "now"}
+    say("the entries due", (due <= set(now), {k for k in set(now) - due if not now[k]}), (True, set()))
+    reach, wait = 7 ** 0.5 / (8 / math.pi) ** 0.5, set()
+    for s, (pos, act) in seen.items():
+        if s != BTC and not pos and act != "entry, stop":
+            bars = days[s][0]
+            for side, level in ((1, max(b[2] for b in bars[-55:])), (-1, min(b[3] for b in bars[-55:]))):
+                if abs(level - prices[s]) <= reach * ranged(bars):
+                    wait.add((s, side))
+    say("the coins that wait", {(d["sym"], d["side"]) for d in rec["cards"] if d["list"] and d["kind"] == "wait"}, wait)
+    the_cards(past, x, say)
+    got = re.search(r"book holds long (\d+) · short (\d+)", x["final"])
+    old = [v for s, v in held.items() if seen[s][1] != "entry"]
+    say("the book's head", (int(got[1]), int(got[2])), (old.count(1), old.count(-1)))
+    # the ten signs, their count and the word
+    o = middle(one)
+    ind = [band(since(BTC, 14), o * 14 ** 0.5), band(since(BTC, 7), o * 7 ** 0.5), band(since(BTC, 1), o),
+           "red" if 3 * short >= 2 * len(seen) else "green" if 3 * long >= 2 * len(seen) else "white",
+           "red" if max(flows) < 0 else "green" if min(flows) > 0 else "white", *money, *whom,
+           band(since("QQQUSDT", 7), 1)]
+    for k, (got, want) in enumerate(zip(rec["market"]["ind"], ind), 1):
+        say("sign %d" % k, got, want)
+    red, green = ind.count("red"), ind.count("green")
+    word = "bear" if red >= 5 and red - green >= 3 else "bull" if green >= 5 and green - red >= 3 else "flat"
+    say("the market's word", rec["market"]["word"], word)
+    say("its count", rec["market"]["confidence"], "перевеса нет" if word == "flat" else "%d/10" % max(red, green))
+    say("its gauge", rec["market"]["gauge"], "🔴" * red + "⚪" * (10 - red - green) + "🟢" * green)
+    return out
+
+
+def ranged(bars):
+    """ATR(20) of closed days."""
+    return sum(max(b[2], a[4]) - min(b[3], a[4]) for a, b in zip(bars[-21:], bars[-20:])) / 20
+
+
+def the_map(past, x, vol, p):
+    """BTC's map: the levels of the day, the week and the month and the turning points, the zones they make, the two
+    lines and the way beyond each."""
+    out, t, text, hours = [], x["t"], x["brief"], past.hour[BTC]
+    whole = lambda v: None if v is None else int(math.floor(v + 0.5))
+    line = re.search(r"^zones: (.*)$", text, re.M)
+    if not line:
+        return [("the map's zones", None, "a map", False)]
+    end, four = t // FOUR * FOUR, []
+    for a in range(end - 180 * FOUR, end, FOUR):
+        b = [hours[k] for k in range(a, a + FOUR, HOUR)]
+        four.append((max(v[1] for v in b), min(v[2] for v in b)))
+    high, low, eve = float(x["c"][BTC]["h"]), float(x["c"][BTC]["l"]), past.day[BTC][t // DAY * DAY - DAY]
+    level = [("H-max", high), ("H-min", low), ("D-max", eve[1]), ("D-min", eve[2])]
+    for name, part in (("W", four[-42:]), ("M", four)):
+        level += [(name + "-max", max(high, *(b[0] for b in part))), (name + "-min", min(low, *(b[1] for b in part)))]
+    named = {k: whole(v) for k, v in level}
+    for i in range(2, 178):
+        near = [four[k] for k in (i - 2, i - 1, i + 1, i + 2)]
+        level += [("S-max", four[i][0])] * all(four[i][0] > b[0] for b in near)
+        level += [("S-min", four[i][1])] * all(four[i][1] < b[1] for b in near)
+    zones = []
+    for name, v in sorted(level, key=lambda k: k[1]):
+        if zones and v - zones[-1][0][1] <= 0.5 * vol * 24 ** 0.5 * p:
+            zones[-1].append((name, v))
+        else:
+            zones.append([(name, v)])
+    zones = [(z[0][1], z[-1][1], {k for k, _ in z}) for z in zones if len(z) > 1]
+    here = [z for z in zones if z[0] <= p <= z[1]]
+    under = sorted((z for z in zones if z[1] < p), key=lambda z: -z[1])[:2]
+    over = sorted((z for z in zones if z[0] > p), key=lambda z: z[0])[:2]
+    want = {name + str(k + 1): z for name, part in (("S", under), ("R", over)) for k, z in enumerate(part)}
+    if here:
+        want["В ЗОНЕ"] = here[0]
+    want = {k: (whole(z[0]), whole(z[1]), z[2]) for k, z in want.items()}
+    got = {}
+    for k, b, a, names in re.findall(r"(R1|R2|S1|S2|В ЗОНЕ) ([\d\xa0]+)(?:–([\d\xa0]+))? \[([^]]*)\]", line[1]):
+        got[k] = (int(number(a or b)), int(number(b)), set(names.split(",")))
+    out.append(("the map's zones", got, want, got == want))
+    far, edge = 0.25 * vol * 2 * p, vol * 48 ** 0.5
+    fall = next((z[0] for z in here + under if p - z[0] >= far), p * math.exp(-edge))
+    rise = next((z[1] for z in here + over if z[1] - p >= far), p * math.exp(edge))
+    up, down = [z[0] for z in zones if z[0] > rise], [z[1] for z in zones if z[1] < fall]
+    want = [whole(v) for v in (fall, rise, min(up) if up else None, max(down) if down else None)]
+    m = re.search(r"cancel: bull ([\d\xa0]+) .* · bear ([\d\xa0]+) .* · next resistance ([\d\xa0]+|—) · next support "
+                  r"([\d\xa0]+|—)", text)
+    got = [None if v == "—" else int(number(v)) for v in m.groups()]
+    out.append(("the map's two lines and the way", got, want, all(
+        a == b or None not in (a, b) and abs(a - b) <= 1 for a, b in zip(got, want))))
+    line = re.search("^named: (.*)$", text, re.M)[1]
+    got = {k: int(number(v)) for k, v in re.findall(r"([MWDH]-(?:max|min)) ([\d\xa0]+)", line)}
+    out.append(("the map's named levels", got, named, got == named))
+    return out
+
+
+def the_money(past, x, p, day, say, find, value):
+    """BTC's futures: the open interest, its day in coins, the takers, the funding, the class; signs 6 and 7."""
+    t, read, hours = x["t"], past.read[BTC], past.hour[BTC]
+    h = t // HOUR * HOUR
+    both = lambda k: read[k][0] + bybit(read[k][0], k)
+    change = (both(h) / both(h - DAY) - 1) * 100
+    flow = [hours[k] for k in range(h - DAY, h, HOUR)]
+    buy = sum(v[6] for v in flow) / sum(v[4] for v in flow) * 100
+    rate = [v for k, v in sorted(past.paid[BTC].items()) if k <= t][-1]
+    fund = (read[h][0] * rate + bybit(read[h][0], h) * 0.00005) / both(h) * 100
+    say("the open interest", value(find(r"^Открытый интерес\s+\$(\S+) млрд")[0]), both(h) * p / 1e9, 0.051)
+    say("its day in coins", value(find(r"в монетах\s+(\S+)%")[0]), change, 0.16)
+    a, b = find(r"продавцы\s+(\d+)%/(\d+)%")[:2]
+    say("the takers", value(a), buy, 0.51)
+    say("the takers", value(b), 100 - buy, 0.51)
+    say("the funding", value(find(r"средний 8ч\s*(\S+)%")[0]), fund, 6e-5)
+    end = t // FOUR * FOUR
+    four = [read[k][0] for k in range(end - 179 * FOUR, end + 1, FOUR) if k in read]
+    calm = middle([abs(b / a - 1) * 100 for a, b in zip(four, four[6:])])
+    want = ("без изменений" if abs(change) <= calm else ("новых шортов" if buy < 50 else "новых лонгов") if change > 0
+            else "закрытия лонгов" if day <= 0 else "закрытия шортов")
+    got = find(r"^(?:Рост OI за счёт|Падение OI|Позиции):\s+(\S.*)$")[0]
+    say("the futures' class", got, got if abs(abs(change) - calm) < 0.16 or abs(buy - 50) < 0.05 else want)
+    said = {"новых шортов": "🔴 Новые деньги идут в шорт", "новых лонгов": "🟢 Новые деньги идут в лонг",
+            "закрытия лонгов": "🔴 Лонги выходят", "закрытия шортов": "🟢 Шорты выходят",
+            "без изменений": "⚪ Открытых позиций почти столько же"}
+    say("the futures' sentence", said.get(got, "-") in x["brief"], True)
+    return ({"новых шортов": "red", "новых лонгов": "green"}.get(got, "white"),
+            "red" if fund > 0.01 else "green" if fund < 0 else "white")
+
+
+def the_positions(past, x, find, say):
+    """Which side the large players build and the crowd is on, coin by coin; signs 8 and 9."""
+    t, side = x["t"], {}
+    end = t // FOUR * FOUR
+    for s in past.list:
+        r = [past.read[s][k] for k in range(end - 179 * FOUR, end + 1, FOUR) if k in past.read[s]]
+        if len(r) < 84:
+            continue
+        q, large, crowd = ([math.log(b[i] / a[i]) for a, b in zip(r, r[42:])] for i in range(3))
+        day, big = math.log(r[-1][1] / r[-7][1]), 0
+        if q[-1] > 0 and r[-1][0] > r[-7][0]:
+            if large[-1] >= quarter(large, 0.75) and large[-1] > 0 < day and crowd[-1] <= quarter(crowd, 0.5):
+                big = 1
+            elif large[-1] <= quarter(large, 0.25) and large[-1] < 0 > day and crowd[-1] >= quarter(crowd, 0.5):
+                big = -1
+        rate, many = [v for k, v in sorted(past.paid[s].items()) if t - 30 * DAY <= k <= t], [v[2] for v in r]
+        side[s] = big, (1 if many[-1] >= quarter(many, 0.75) and rate[-1] >= quarter(rate, 0.75) else -1 if many[-1]
+                        <= quarter(many, 0.25) and rate[-1] <= quarter(rate, 0.25) else 0)
+    coins = {k: {s[:-4] for s, v in side.items() if s != BTC and v[1] == k} for k in (1, -1)}
+    got = find(r"толпа в шорте — \*\*(\d+) из (\d+)\*\*(?: \(([^)]*)\))? · в лонге — (\d+)(?: \(([^)]*)\))?")[:5]
+    names = lambda v: set((v or "").split(", ")) - {""}
+    say("the crowd's coins", (got[0], got[1], names(got[2]), got[3], names(got[4])),
+        (str(len(coins[-1])), str(len(side) - (BTC in side)), coins[-1], str(len(coins[1])), coins[1]))
+    for k, word in ((1, "лонг"), (-1, "шорт")):
+        got = names((find(r"Крупные игроки набирают %s: \S+ (.*)" % word)[0] or "").replace(" · ", ", "))
+        say("the large players' coins", {v for v in got if v + "USDT" in past.list},
+            {s[:-4] for s, v in side.items() if s != BTC and v[0] == k})
+    big, many = side.get(BTC, (0, 0))
+    say("BTC's two classes", find(r"BTC: крупные игроки \S+ (.*) · толпа \S+ (без перекоса|в лонге|в шорте)")[:2],
+        (("без перекоса", "набирают лонг", "набирают шорт")[big], ("без перекоса", "в лонге", "в шорте")[many]))
+    return ("white", "green", "red")[big], ("white", "red", "green")[many]
+
+
+def the_cards(past, x, say):
+    """Every card's level, stop, target and refusal, and the money of each one the program sized."""
+    t, card, count = x["t"], x["owner"]["card"], collections.Counter()
+    by = {(d["sym"], d["side"]): d for d in x["rec"]["cards"]}
+    for (s, side), d in by.items():
+        bars, today = past.days(s, t)
+        step, a = ranged(bars), d["anchor"]
+        if d["kind"] == "wait":
+            level = max(b[2] for b in bars[-55:]) if side > 0 else min(b[3] for b in bars[-55:])
+            for name, got, want in (("level", a, level), ("stop", d["stop"], level - 2 * side * step),
+                                    ("target", d["target"], level + 4 * side * step)):
+                say("a waiting card's " + name, got, want, 1e-9 * abs(want))
+            continue
+        stop = today[1] - 2 * side * step
+        hit = (today[3] <= stop if side > 0 else today[2] >= stop) or side * (a - stop) <= 0
+        say("an entry's stop", d["stop"], stop, 1e-9 * stop)
+        say("an entry's refusal", d["refusal"] in (("forming-day",) if hit else ("half-way",) if abs(a - stop) < step
+                                                   else (None, "liquidation", "large")), True)
+        if d["refusal"] is None:
+            say("an entry's target", d["target"], a + 2 * (a - stop), 1e-9 * a)
+    say("the cards it could not size", x["problems"], [])
+    for v in x["sized"]:
+        d, strong = by[v["sym"], v["side"]], v["tier"] == "STRONG"
+        k, a = count[strong], d["anchor"]
+        count[strong] += 1
+        margins, risks = (card["margin_strong_usdt"], card["risk_strong_pct"]) if strong else (
+            card["margin_other_usdt"], card["risk_other_pct"])
+        block = x["final"][x["final"].index("T%d %s " % (v["rank"], v["sym"][:-4])):]
+        margin, lev, size, loss, gain, liq = (number(re.search(p, block)[1]) for p in (
+            r"Маржа:\*\* `(\d+)` USDT", r"плечо:\*\* `(\d+)`", r"USDT · `(\S+)` ",
+            r"стопе:\*\* (?:≈ )?−([\d\xa0]+) USDT", r"цели:\*\* (?:≈ )?\+([\d\xa0]+) USDT", r"liq@L (\S+)%"))
+        risk = x["owner"]["capital"]["usdt"] * risks[min(k, len(risks) - 1)] / 100 * (0.5 if v["flags"] else 1)
+        lost = size * abs(a - d["stop"]) + size * a * 0.001
+        say("the loss at the stop", loss, lost, 1)
+        say("the gain at the target", gain, size / 2 * abs(d["target"] - a) - size / 2 * a * 0.001, 1)
+        say("the loss inside its risk", lost <= 1.001 * risk or margin <= card["margin_min_usdt"], True)
+        say("the margin inside its tier", card["margin_min_usdt"] <= margin <= margins[min(k, len(margins) - 1)], True)
+        say("the size of its margin", 0.985 * margin * lev <= size * a <= 1.002 * margin * lev + lev, True)
+        far = (d["stop"] / a - 1) * 100
+        say("the liquidation beyond the stop", liq * far > 0 and abs(liq) > abs(far), True)
+        say("the leverage inside his bounds", card["lev_min"] <= lev <= card["lev_max"], True)
+
+
+def one_day(day, per):
+    """The day's random minutes, each pressed and checked: [(name, printed, true, equal, when)]."""
+    rnd, out, tree = random.Random(day), [], tempfile.mkdtemp(prefix="replay.")
+    try:
+        for _ in range(per):
+            t = day + rnd.randint(61, 1439) * MIN + rnd.randint(1, 59) * 1000
+            out += [(*f, moment(t).strftime("%d.%m %H:%M")) for f in figures(PAST, pressed(PAST, t, tree))]
+    finally:
+        shutil.rmtree(tree, ignore_errors=True)
+    return out
+
+
+def replay(folder, to, per):
+    """vps/press.py of this tree at `per` random minutes of each day of the last eight weeks, on the archive in the
+    exchange's place, and every figure it prints against the figure the methodology's words give on the same candles by
+    code that shares none of its own. Exit 1 where one differs."""
+    global PAST, press
+    import press
+    PAST, total = Past(folder, to), collections.OrderedDict()
+    days = range(PAST.start, PAST.end, DAY)
+    with multiprocessing.get_context("fork").Pool(os.cpu_count()) as pool:
+        for part in pool.starmap(one_day, [(d, per) for d in days]):
+            for name, got, want, equal, when_ in part:
+                x = total.setdefault(name, [0, []])
+                x[0] += 1
+                x[1] += [] if equal else ["%s printed %s, true %s" % (when_, got, want)]
+    for name, (n, wrong) in total.items():
+        print("%-34s %6d checked %5d wrong  %s" % (name, n, len(wrong), " | ".join(wrong[:2])[:300]))
+    wrong = sum(len(x[1]) for x in total.values())
+    print("%d minutes, %d figures, %d wrong" % (len(days) * per, sum(x[0] for x in total.values()), wrong))
+    return 1 if wrong else 0
+
+
 # ---------------------------------------------------------------- a candidate
 
 def scaled(m, raw):
@@ -658,11 +1241,12 @@ def attempt(folder, path, holdout, to):
 
 def main():
     ap = argparse.ArgumentParser(description="the proof bench")
-    ap.add_argument("mode", choices=("fetch", "rule", "markets", "try"))
+    ap.add_argument("mode", choices=("fetch", "rule", "markets", "try", "replay"))
     ap.add_argument("folder")
     ap.add_argument("file", nargs="?")
     ap.add_argument("--to", type=date.fromisoformat, default=datetime.now(timezone.utc).date() - timedelta(2))
     ap.add_argument("--holdout", type=int, default=0, metavar="K")
+    ap.add_argument("--per", type=int, default=6, metavar="N")
     a = ap.parse_args()
     if a.mode == "fetch":
         fetch(a.folder, a.to)
@@ -670,6 +1254,8 @@ def main():
         rule(a.folder, a.to)
     elif a.mode == "markets":
         markets(a.folder)
+    elif a.mode == "replay":
+        sys.exit(replay(a.folder, a.to, a.per))
     elif a.file:
         attempt(a.folder, a.file, a.holdout, a.to)
     else:
