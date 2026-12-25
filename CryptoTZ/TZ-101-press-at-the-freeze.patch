@@ -1,0 +1,607 @@
+diff --git a/vps/press.py b/vps/press.py
+index 40a3057..d6408a0 100644
+--- a/vps/press.py
++++ b/vps/press.py
+@@ -56,7 +56,7 @@ ETF_JSON = common.STATE_DIR + "/etf.json"
+ FAPI = "https://fapi.binance.com"
+ TBILISI = timezone(timedelta(hours=4))
+ DAY_MS = book.DAY_MS
+-HOUR_MS = 3_600_000
++MINUTE_MS, HOUR_MS = 60_000, 3_600_000
+ PRESS_S = 420                 # the press's own budget inside the run unit; a lane past it is unread
+ FRESH_S = 900                 # methodology section 5: the gate holds the payload within fifteen minutes
+ WORKERS = 8
+@@ -80,6 +80,8 @@ FORWARD_MAX = 3
+ POS_LIMIT, POS_K, POS_MIN, POS_DAY, POS_FUND_D, FUND_LOOKBACK_D = 180, 42, 84, 6, 14, 30
+ # Methodology section 4: the BTC map, the verdict's scale and the market verdict.
+ MAP_LIMIT, MAP_W, CORRIDOR_H = 181, 42, 48
++HOURS_D = 90                  # the days of BTC's hours its volatility is read on, main.py's own window
++TRIGGER_SD = 0.25             # a scenario line stands at least this much of a four-hour deviation from the price
+ SCALE_DAYS, CLASS_DAYS, CLASS_MIN = 30, 365, 4
+ FUNDING_HOT = 0.0001           # 0.01 %
+ QQQ_BAND = 1.0                 # per cent
+@@ -408,33 +410,6 @@ def stem_of(tree, day):
+     return "%s-%d" % (day, n)
+ 
+ 
+-def structural(tree, freeze):
+-    """The newest journal/data/<date>.jsonl's btc object where dated the freeze's UTC day or the day before, else
+-    None -- a GAP (section 5)."""
+-    folder = os.path.join(tree, "journal", "data")
+-    try:
+-        names = sorted(n for n in os.listdir(folder) if re.fullmatch(r"\d{4}-\d{2}-\d{2}\.jsonl", n))
+-    except FileNotFoundError:
+-        return None, None
+-    if not names:
+-        return None, None
+-    newest = names[-1]
+-    day = date.fromisoformat(newest[:10])
+-    if day not in (freeze.date(), freeze.date() - timedelta(days=1)):
+-        return newest, None
+-    with open(os.path.join(folder, newest), encoding="utf-8") as fh:
+-        for line in fh:
+-            try:
+-                btc = json.loads(line).get("btc")
+-            except ValueError:
+-                continue
+-            if isinstance(btc, dict) and all(fnum(btc.get(k)) is not None for k in
+-                                             ("min_price", "max_price", "price_pos", "volatility", "r7", "r14")):
+-                return newest, {k: fnum(btc[k]) for k in ("min_price", "max_price", "price_pos", "volatility",
+-                                                           "r7", "r14")}
+-    return newest, None
+-
+-
+ def read_owner(tree):
+     try:
+         with open(os.path.join(tree, "analyst", "owner.json"), encoding="utf-8") as fh:
+@@ -469,14 +444,33 @@ def outside_rows(x, list_symbols, top):
+     return sorted(rows, key=lambda r: -r["qv"])
+ 
+ 
++def gone(pos, today):
++    """What closed the plan's position since the last close: `exit` at today's open, `stop` where today's bar reached the
++    stop that holds it, None where it stands at the freeze (TZ-101)."""
++    if pos.get("exit_due"):
++        return "exit"
++    stop = pos.get("stop_now", pos["stop"])
++    return "stop" if (today[3] <= stop if pos["side"] > 0 else today[2] >= stop) else None
++
++
++def stands(state, card):
++    """The side the system holds at the freeze: an entry of today whose stop today's bar or the price has reached is
++    entered and gone (TZ-101)."""
++    return "flat" if card and (card.get("touched") or card.get("band") == "closed") else state["state"]
++
++
+ def read_book(symbols, prices, now_ms, day_of, workers=WORKERS):
+-    """Each symbol's rule state on its 400 daily rows and the card it gives at the frozen price, as `book.py --live
+-    --payload` prints them (TZ-84): a hold gives none. {symbol: (state, card, bars, today)}; a failed read is
+-    `unread` with its error class."""
++    """Each symbol's state under the plan in force -- half at its target, the rest's stop at the entry, as the
++    scorecard's alert and the exam read it (TZ-101) -- and the card it gives at the frozen price: a hold gives none,
++    and one today has already closed is flat, `left` naming its side and why. {symbol: (state, card, bars, today)};
++    a failed read is `unread` with its error class."""
+     def one(s):
+         try:
+             bars, today = day_of(s, now_ms)
+-            state = book.state_of(s, bars, today[1])[0]
++            state, _, pos = book.state_of(s, bars, today[1], book.SCALE_R)
++            why = gone(pos, today) if state["state"] in ("long", "short") and not state["entry_due"] else None
++            if why:
++                state = dict(symbol=s, left=[state["state"], why], **book.levels(bars, None))
+             card = None
+             if state.get("state") != "short-history" and prices.get(s) is not None:
+                 card = book.card_of(state, prices[s], today)
+@@ -989,8 +983,11 @@ def btc_map(p, payload_hl, daily_closed, bars4, vol, sigma_day, chase_sd):
+     prev = daily_closed[-1]
+     levels += [("D", "max", prev[2]), ("D", "min", prev[3])]
+     w42 = closed[-MAP_W:]
+-    levels += [("W", "max", max(b[2] for b in w42)), ("W", "min", min(b[3] for b in w42))]
+-    levels += [("M", "max", max(b[2] for b in closed)), ("M", "min", min(b[3] for b in closed))]
++    # the payload's day lies inside the week and the month: without it a week's low could stand above the day's
++    levels += [("W", "max", max(payload_hl[0], *(b[2] for b in w42))),
++               ("W", "min", min(payload_hl[1], *(b[3] for b in w42)))]
++    levels += [("M", "max", max(payload_hl[0], *(b[2] for b in closed))),
++               ("M", "min", min(payload_hl[1], *(b[3] for b in closed)))]
+     for i in range(2, len(closed) - 2):
+         if closed[i][2] > max(closed[i - 2][2], closed[i - 1][2], closed[i + 1][2], closed[i + 2][2]):
+             levels.append(("S", "max", closed[i][2]))
+@@ -1012,27 +1009,52 @@ def btc_map(p, payload_hl, daily_closed, bars4, vol, sigma_day, chase_sd):
+     below = sorted((z for z in zones if z["hi"] < p), key=lambda z: -z["hi"])[:2]
+     above = sorted((z for z in zones if z["lo"] > p), key=lambda z: z["lo"])[:2]
+     lo, hi = p * math.exp(-vol * math.sqrt(CORRIDOR_H)), p * math.exp(vol * math.sqrt(CORRIDOR_H))
+-    bull = inzone["lo"] if inzone else below[0]["lo"] if below else lo
+-    bear = inzone["hi"] if inzone else above[0]["hi"] if above else hi
++    # A line nearer than TRIGGER_SD of a four-hour deviation fires on noise: the next level outward stands (TZ-101).
++    here, near = [inzone] if inzone else [], TRIGGER_SD * vol * 2 * p
++    bull = next((z["lo"] for z in here + below if p - z["lo"] >= near), lo)
++    bear = next((z["hi"] for z in here + above if z["hi"] - p >= near), hi)
+     return dict(p=p, width=width, levels=[dict(name=n, kind=k, price=v) for n, k, v in levels], zones=zones,
+                 inzone=inzone, S=below, R=above, bull=bull, bear=bear, corridor=[lo, hi])
+ 
+ 
+ def beyond(mp):
+-    """The next resistance above the bear cancel and the next support below the bull cancel, each a zone's near edge,
+-    or None (TZ-99): where no zone holds the price its cancel is the far edge of the nearest zone, whose near edge
+-    the price would already have passed."""
+-    return (next((z["lo"] for z in mp["R"] if z["lo"] > mp["bear"]), None),
+-            next((z["hi"] for z in mp["S"] if z["hi"] < mp["bull"]), None))
++    """The next resistance above the bear cancel and the next support below the bull cancel, each the near edge of a
++    zone of the whole map, or None (TZ-99): where no zone holds the price its cancel is the far edge of the nearest
++    zone, whose near edge the price would already have passed."""
++    return (min((z["lo"] for z in mp["zones"] if z["lo"] > mp["bear"]), default=None),
++            max((z["hi"] for z in mp["zones"] if z["hi"] < mp["bull"]), default=None))
++
++
++def minute_ago(net, sym, freeze_ms, days):
++    """The price of the freeze's own minute so many days before, the open of its candle (TZ-101). A missing one raises:
++    a week read from another moment is not the week."""
++    t = freeze_ms // MINUTE_MS * MINUTE_MS - days * DAY_MS
++    row = net.json(FAPI + "/fapi/v1/klines?symbol=%s&interval=1m&startTime=%d&limit=1" % (sym, t))
++    if not row or int(row[0][0]) != t or not float(row[0][1]) > 0:
++        raise ValueError("%s has no minute %d" % (sym, t))
++    return float(row[0][1])
++
++
++def btc_hours(net, freeze_ms):
++    """BTC behind the freeze, from the exchange itself (TZ-101): the deviation of its 90 days of hours by main.py's own
++    formula, a missing hour raising, and its prices seven and fourteen days before."""
++    now = freeze_ms // HOUR_MS * HOUR_MS
++    start, close = now - (HOURS_D * 24 + 1) * HOUR_MS, {}
++    for a in (start, start + 1500 * HOUR_MS):
++        close.update((int(r[0]) + HOUR_MS, float(r[4])) for r in net.json(
++            FAPI + "/fapi/v1/klines?symbol=BTCUSDT&interval=1h&startTime=%d&limit=1500" % a))
++    c = [close[start + k * HOUR_MS] for k in range(1, HOURS_D * 24 + 2)]
++    ret = [b / a - 1 for a, b in zip(c, c[1:])]
++    mean = sum(ret) / len(ret)
++    return dict(volatility=math.sqrt(sum((x - mean) ** 2 for x in ret) / len(ret)),
++                p7=minute_ago(net, "BTCUSDT", freeze_ms, 7), p14=minute_ago(net, "BTCUSDT", freeze_ms, 14))
+ 
+ 
+ def regime_of(btc, p, index_html):
+-    """The regime word, produced: marketRegime on the structural btc object re-expressed at the frozen price, and
+-    the four prices that go to the state (section 2)."""
+-    pp = btc["min_price"] + btc["price_pos"] / 100 * (btc["max_price"] - btc["min_price"])
+-    r7 = (1 + btc["r7"]) * p / pp - 1
+-    r14 = (1 + btc["r14"]) * p / pp - 1
+-    vol = btc["volatility"]
++    """The regime word, produced: marketRegime on btc_hours' volatility and the frozen price over the prices seven and
++    fourteen days before it, and the four prices that go to the state (section 4a)."""
++    p7, p14, vol = btc["p7"], btc["p14"], btc["volatility"]
++    r7, r14 = p / p7 - 1, p / p14 - 1
+     consts, out = production(index_html, [["regime", {"volatility": vol, "r7": r7, "r14": r14}],
+                                           ["sigmaDay", vol]])
+     reg = out[0]
+@@ -1042,14 +1064,13 @@ def regime_of(btc, p, index_html):
+         word = "up" if reg["dir"] > 0 else "down"
+     else:
+         word = "range"
+-    p14, p7 = pp / (1 + btc["r14"]), pp / (1 + btc["r7"])
+     st = dict(bull=p14 * (1 + consts["EFF_TREND"] * vol * math.sqrt(2 * consts["H_NOISE"])),
+               bear=p14 * (1 - consts["EFF_TREND"] * vol * math.sqrt(2 * consts["H_NOISE"])))
+     if vol < consts["VOL_HARD"]:
+         st.update(hot=p7 * (1 + consts["REG_STRESS_Z"] * vol * math.sqrt(consts["H_NOISE"])),
+                   cold=p7 * (1 - consts["REG_STRESS_Z"] * vol * math.sqrt(consts["H_NOISE"])))
+     return dict(word=word, mode=reg["mode"], dir=reg["dir"], eff=reg.get("eff"), z=reg.get("z"), r7=r7, r14=r14,
+-                sigma_day=out[1], consts=consts, state=st)
++                vol=vol, sigma_day=out[1], consts=consts, state=st)
+ 
+ 
+ def klines(net, sym, interval, limit):
+@@ -1058,8 +1079,8 @@ def klines(net, sym, interval, limit):
+ 
+ 
+ def world_rows(x_by, net, now_ms):
+-    """Section 2's world table: lastPrice, the day's change and the week over field 4 of the first of eight daily
+-    rows; a symbol absent from x drops its row."""
++    """Section 2's world table: lastPrice, the day's change and the week over the price of the same minute seven days
++    before (TZ-101); a symbol absent from x drops its row."""
+     out = []
+     for s in WORLD:
+         row = x_by.get(s)
+@@ -1067,9 +1088,7 @@ def world_rows(x_by, net, now_ms):
+             continue
+         week = None
+         try:
+-            rows = klines(net, s, "1d", 8)
+-            if rows and rows[0][4] > 0:
+-                week = (row["p"] / rows[0][4] - 1) * 100
++            week = (row["p"] / minute_ago(net, s, now_ms, 7) - 1) * 100
+         except Exception:
+             week = None
+         out.append(dict(sym=s, price=row["p"], day=row["chg"], week=week))
+@@ -1217,7 +1236,7 @@ def press(tree, now=None, net=None, day_of=None, score_paths=(SCORE_JSON, SCORE_
+     owner = read_owner(tree)
+     owner_card = (owner or {}).get("card")
+     stem = stem_of(tree, freeze.strftime("%Y-%m-%d"))
+-    rec = dict(v=1, k="press", stem=stem, freeze=iso_z(freeze), payload_ts=ts, gate=gate, lanes=lanes)
++    rec = dict(v=2, k="press", stem=stem, freeze=iso_z(freeze), payload_ts=ts, gate=gate, lanes=lanes)
+ 
+     try:
+         top = cg_symbols(net)
+@@ -1310,21 +1329,20 @@ def press(tree, now=None, net=None, day_of=None, score_paths=(SCORE_JSON, SCORE_
+     btc = c_by.get("BTCUSDT")
+     btc_read = read.get("BTCUSDT", (None, None, None, None))
+     rec["btc"] = dict(p=btc["p"] if btc else None, chg=btc["chg"] if btc else None)
+-    newest, sbtc = structural(tree, freeze)
+-    lanes["structural"] = newest + (" ok" if sbtc else " GAP") if newest else "absent"
+     reg = None
+-    if btc and sbtc:
++    if btc:
+         try:
+-            reg = regime_of(sbtc, btc["p"], index_html)
++            reg = regime_of(btc_hours(net, now_ms), btc["p"], index_html)
++            lanes["hours"] = "ok"
+         except Exception as exc:
+-            lanes["regime"] = "unread " + exc.__class__.__name__
++            lanes["hours"] = "unread " + exc.__class__.__name__
+     rec["regime"] = reg
+     scale = scale_of(btc_read[2]) if btc_read[2] else None
+     rec["btc"]["scale"] = scale
+-    if btc and sbtc and reg and btc_read[2]:
++    if btc and reg and btc_read[2]:
+         try:
+             bars4 = [b for b in klines(net, "BTCUSDT", "4h", MAP_LIMIT) if b[5] < now_ms]
+-            rec["btc"]["map"] = btc_map(btc["p"], (btc["h"], btc["l"]), btc_read[2], bars4, sbtc["volatility"],
++            rec["btc"]["map"] = btc_map(btc["p"], (btc["h"], btc["l"]), btc_read[2], bars4, reg["vol"],
+                                         reg["sigma_day"], reg["consts"]["ENTRY_CHASE_SD"])
+             lanes["map"] = "ok %d bars" % len(bars4)
+         except Exception as exc:
+@@ -1362,7 +1380,7 @@ def press(tree, now=None, net=None, day_of=None, score_paths=(SCORE_JSON, SCORE_
+         ind += ["unread", "unread"]
+     figures[3] = btc["chg"] if btc else None
+     ind.append(band_colour(figures[3], o))
+-    held = [read[s][0]["state"] for s in list_symbols if read[s][0]["state"] in ("long", "short", "flat")]
++    held = [stands(*read[s][:2]) for s in list_symbols if read[s][0]["state"] in ("long", "short", "flat")]
+     n_short, n_long = held.count("short"), held.count("long")
+     figures[4] = [n_short, n_long, len(held)]
+     ind.append("unread" if not held else "red" if n_short * 3 >= 2 * len(held) else
+@@ -1527,7 +1545,7 @@ def brief(rec):
+     m = rec["market"]
+     out += ["", "## MARKET %s \u00b7 %s \u00b7 %s \u00b7 regime %s" % (
+         VERDICT_RU[m["word"]], m["confidence"], m["gauge"],
+-        REGIME_RU[rec["regime"]["word"]] if rec.get("regime") else "\u0414\u0418\u0410\u041f\u0410\u0417\u041e\u041d (no structural file)")]
++        REGIME_RU[rec["regime"]["word"]] if rec.get("regime") else "\u0414\u0418\u0410\u041f\u0410\u0417\u041e\u041d (BTC's hours unread)")]
+     btc = rec["btc"]
+     if btc.get("p"):
+         out.append("BTC **$%s** \u00b7 **%s%%** \u0437\u0430 \u0441\u0443\u0442\u043a\u0438 \u00b7 \u0410\u043b\u044c\u0442\u043a\u043e\u0438\u043d\u044b \u0441\u043f\u0438\u0441\u043a\u0430: **%s%%** \u0437\u0430 \u0441\u0443\u0442\u043a\u0438" % (
+@@ -1540,6 +1558,9 @@ def brief(rec):
+              10: "%s%%" % pct(f[10]) if f.get(10) is not None else "absent"}
+     for i, (name, colour) in enumerate(zip(INDICATORS, m["ind"]), 1):
+         out.append(" %d %s %s: %s" % (i, COLOUR[colour], name, words.get(i, colour)))
++    left = ["%s %s (%s)" % (base_name(s), *st["left"]) for s, st in sorted(rec["states"].items()) if st.get("left")]
++    if left:
++        out.append("held at the last close and closed today, so held no more: " + " \u00b7 ".join(left))
+     out += rec["blocks"]["world"]
+     out += ["", "## BTC MAP"]
+     mp = btc.get("map")
+@@ -1641,7 +1662,7 @@ def lane_ok(name, value):
+         return bool(parts) and all(a == b for a, b in parts)
+     if name == "positioning":
+         return re.fullmatch(r"read \d+ unread 0", v) is not None
+-    return v.startswith(("ok", "stands")) or v.endswith(" ok")
++    return v.startswith(("ok", "stands"))
+ 
+ 
+ def write_press(tree, rec):
+diff --git a/vps/selftest.py b/vps/selftest.py
+index a53d952..be306f0 100644
+--- a/vps/selftest.py
++++ b/vps/selftest.py
+@@ -5019,6 +5019,17 @@ class AfNet(press.Net):
+         q = dict(kv.split("=", 1) for kv in url.split("?", 1)[1].split("&")) if "?" in url else {}
+         sym = q.get("symbol")
+         if "/fapi/v1/klines" in url:
++            if q["interval"] == "1h" and q["limit"] == "1500" and "hours" not in self.refuse:
++                # BTC's hours: every second one half a per cent above the other, so the hourly deviation is about 0.005.
++                start, now = int(q["startTime"]), fms // 3_600_000 * 3_600_000
++                return 200, json.dumps([[t, "1", "1", "1", "100" if t // 3_600_000 % 2 else "100.5", "0", t + 3_599_999]
++                                        for t in range(start, min(start + 1500 * 3_600_000, now + 1), 3_600_000)]).encode()
++            if q["interval"] == "1m":
++                # The same minute a week and two weeks before: BTC now 6 and 12 per cent under them, QQQ 2 above.
++                t, days = int(q["startTime"]), round((fms - int(q["startTime"])) / AF_DAY)
++                past = {"BTCUSDT": AF_BARS["BTCUSDT"][0][-1][4] / (0.94 if days == 7 else 0.88), "QQQUSDT": 500}
++                return 200, json.dumps([[t, str(past.get(sym, 80)), "1", "1", "1", "0", t + 59_999]]
++                                       if t == fms // 60_000 * 60_000 - days * AF_DAY and days in (7, 14) else []).encode()
+             if q["interval"] == "4h":
+                 start = fms - (fms % (4 * 3_600_000)) - 180 * 4 * 3_600_000
+                 rows, px = [], 50000.0
+@@ -5029,10 +5040,6 @@ class AfNet(press.Net):
+                     rows.append([t, str(o), str(max(o, px) * 1.001), str(min(o, px) * 0.999), str(px), "0",
+                                  t + 4 * 3_600_000 - 1])
+                 return 200, json.dumps(rows).encode()
+-            if q["interval"] == "1d" and q["limit"] == "8":
+-                base = fms - fms % AF_DAY - 7 * AF_DAY
+-                return 200, json.dumps([[base + k * AF_DAY, "1", "1", "1", "500" if sym == "QQQUSDT" else "80", "0",
+-                                         base + (k + 1) * AF_DAY - 1] for k in range(8)]).encode()
+             return 451, b""
+         if "/futures/data/" in url and sym in self.kinds:
+             if sym in self.refuse:
+@@ -5089,10 +5096,10 @@ class AfNet(press.Net):
+ 
+ 
+ def af_tree(tmp):
+-    """A checkout of the press's inputs: the repository's index.html and owner channel, a payload, a structural file,
+-    a log of the freeze's day and a gate that passes."""
++    """A checkout of the press's inputs: the repository's index.html and owner channel, a payload, a log of the freeze's
++    day and a gate that passes."""
+     tree = os.path.join(tmp, "tree")
+-    for sub in ("analyst/log", "journal/data", "analyst/press"):
++    for sub in ("analyst/log", "analyst/press"):
+         os.makedirs(os.path.join(tree, sub))
+     for rel in ("index.html", "analyst/owner.json", "ANALYST-INSTRUCTIONS.md"):
+         shutil.copyfile(os.path.join(REPO, rel), os.path.join(tree, rel))
+@@ -5118,9 +5125,6 @@ def af_tree(tmp):
+     with open(os.path.join(tree, "analyst", "live.json"), "w") as fh:
+         json.dump({"c": c, "n": len(c), "src": "fapi", "ts": press.iso_z(AF_FREEZE), "x": x}, fh)
+     day = AF_FREEZE.date()
+-    with open(os.path.join(tree, "journal", "data", "%s.jsonl" % (day - timedelta(days=1))), "w") as fh:
+-        fh.write(json.dumps({"k": "s", "btc": {"min_price": 40000.0, "max_price": 60000.0, "price_pos": 50.0,
+-                                                "volatility": 0.005, "r7": -0.06, "r14": -0.12, "r30": -0.2}}) + "\n")
+     with open(os.path.join(tree, "analyst", "log", "%s.md" % day), "w") as fh:
+         fh.write("an earlier run of the day\n")
+     return tree
+@@ -5203,11 +5207,10 @@ def section_af(s):
+     s.check("lStruct(0.033957, 0.0021718) is 16.997, as the run of 26.11.2026 cut it", abs(out[1] - 16.997) < 0.001)
+     s.check("a long's liquidation lies below its entry, a short's above", out[2] < 100.0 < out[3])
+     s.check("a quiet market is a range", out[4]["mode"] == "range")
+-    # Derived: the run of 26.11.2026 -- the structural btc object of journal/data/2026-11-25.jsonl at the frozen
+-    # 60 884.1 printed «BTC за неделю: −2.2%», «BTC за 2 недели: −18.1%» and «Режим: падение».
+-    reg = press.regime_of({"min_price": 55711.45082202992, "max_price": 87158.43254422718,
+-                           "price_pos": 14.390288741921612, "volatility": 0.004462711445196986,
+-                           "r7": -0.03265061680240344, "r14": -0.18954570561238526}, 60884.1, html)
++    # Derived: the run of 26.11.2026 printed «BTC за неделю: −2.2%», «BTC за 2 недели: −18.1%» and «Режим: падение» at
++    # the frozen 60 884.1, over the prices its two figures name.
++    reg = press.regime_of({"volatility": 0.004462711445196986, "p7": 60884.1 / (1 - 0.0218), "p14": 60884.1 / (1 - 0.1809)},
++                          60884.1, html)
+     s.check("the regime of 26.11.2026: the week −2.2 %, two weeks −18.1 %, падение",
+             (round(reg["r7"] * 100, 1), round(reg["r14"] * 100, 1), reg["word"]) == (-2.2, -18.1, "down"))
+     for bad in ("function marketRegime(", "var VOL_HARD"):
+@@ -5234,10 +5237,6 @@ def section_af(s):
+         open(os.path.join(tree, "analyst", "press", day + "-2.json"), "w").close()
+         s.check("the stem skips a day-N whose press record exists", press.stem_of(tree, day) == day + "-3")
+         os.unlink(os.path.join(tree, "analyst", "press", day + "-2.json"))
+-        old = os.path.join(tmp, "old")
+-        os.makedirs(os.path.join(old, "journal", "data"))
+-        open(os.path.join(old, "journal", "data", "%s.jsonl" % (AF_FREEZE.date() - timedelta(days=2))), "w").close()
+-        s.check("a structural file two days old is a GAP", press.structural(old, AF_FREEZE)[1] is None)
+         kinds = {"BTCUSDT": "flat", "AAAUSDT": "long", "BBBUSDT": "flat", "CCCUSDT": "short", "DDDUSDT": "flat",
+                  "EEEUSDT": "short", "FFFUSDT": "long", "IIIUSDT": "flat", "JJJUSDT": "flat", "KKKUSDT": "flat"}
+         score_json, held = af_score(tmp)
+@@ -5367,6 +5366,15 @@ def section_af(s):
+         days4 = [press.utc_day(b[0]) for b in bars[-60:-20:10]]
+         s.check("scale: four dated instances make the class", not press.scale_of(bars, days4)["stand_in"])
+         s.check("market: ten indicators", len(rec["market"]["ind"]) == 10)
++        s.check("market: the week, two weeks and the stocks' week are the hours' own", abs(rec["market"]["figures"][2] + 6) < 1e-3
++                and abs(rec["market"]["figures"][1] + 12) < 1e-3 and abs(rec["market"]["figures"][10] - 2) < 1e-9
++                and rec["lanes"]["hours"] == "ok" and rec["v"] == 2)
++        s.check("market: the trend system counts what stands -- DDD, entered short and stopped by its own day, is out",
++                rec["market"]["figures"][4] == [2, 3, 7])
++        up, down = 0.5 / 100, -0.5 / 100.5                     # BTC's hours of this market, turn about
++        s.check("regime, corridor and zones stand on the deviation of BTC's hours", abs(
++            rec["regime"]["vol"] - (up - down) / 2) < 1e-12 and abs(math.log(m["corridor"][1] / m["p"]) / 48 ** 0.5
++                                                                    - rec["regime"]["vol"]) < 1e-12)
+         s.check("market: a count of 5 red and 3 more than green is МЕДВЕЖИЙ 5/10",
+                 press.market(["red"] * 5 + ["white"] * 5)[:2] == ("bear", "5/10"))
+         s.check("market: 5 red against 3 green is no verdict",
+@@ -5495,12 +5503,17 @@ def section_af(s):
+         c4 = {(cd["sym"], cd["side"], cd["kind"]): cd for cd in rec4["cards"]}
+         s.check("a list entry with the large players against it and the crowd on it is refused: AAA",
+                 c4[("AAAUSDT", 1, "now")]["refusal"] == "large")
+-        net2 = AfNet(kinds, refuse=("AAAUSDT",), deriv=False)
++        net2 = AfNet(kinds, refuse=("AAAUSDT", "hours"), deriv=False)
+         rec2 = press.press(tree, AF_FREEZE, net=net2, day_of=af_day_of, score_paths=("/nonexistent", "/nonexistent"),
+                            etf_path="/nonexistent", deriv_path="/nonexistent")
+         s.check("a refused positioning read leaves its coin unread", rec2["positioning"]["AAAUSDT"]["large"] == "unread")
+         s.check("no venue answered: the derivatives' one line", rec2["blocks"]["deriv"] == ["⚠️ Деривативы: данные не получены"])
+         s.check("no record: indicators 5-7 unread", rec2["market"]["ind"][4:7] == ["unread"] * 3)
++        text = press.brief(rec2)
++        s.check("BTC's hours unread: the lane says so, no regime, no map, the first two signs unread, never another moment's",
++                rec2["lanes"]["hours"].startswith("unread ") and "hours unread" in text.splitlines()[1]
++                and rec2["regime"] is None and "map" not in rec2["btc"] and rec2["market"]["ind"][:2] == ["unread"] * 2
++                and "regime ДИАПАЗОН (BTC's hours unread)" in text)
+         # The state, never opened by the trader: the lifecycle and the view (methodology section 11).
+         st0 = {"v": 2, "k": "state", "d": "1970-01-01", "ts": "x",
+                "horizon": [{"id": "gone", "sym": "AAA", "d": str(AF_FREEZE.date() - timedelta(days=1)), "dclass": "primary", "cls": "A"},
+@@ -6164,7 +6177,8 @@ def section_ai(s):
+                 not press.lane_ok("book", "list 6/7 outside 3/3") and press.lane_ok("book", "list 7/7 outside 3/3")
+                 and not press.lane_ok("positioning", "read 9 unread 1") and press.lane_ok("positioning", "read 10 unread 0")
+                 and not press.lane_ok("deriv", "short binance,bybit; okx Refused") and press.lane_ok("deriv", "ok binance,bybit,okx")
+-                and press.lane_ok("structural", "2026-11-26.jsonl ok") and not press.lane_ok("map", "not drawn"))
++                and press.lane_ok("hours", "ok") and not press.lane_ok("map", "not drawn")
++                and not press.lane_ok("hours", "unread KeyError"))
+         meth = open(os.path.join(REPO, "ANALYST-INSTRUCTIONS.md"), encoding="utf-8").read()
+         for text in ("curl -sS -L -m 20", "/var/lib/crypto-auto/deriv.json"):
+             s.check("the methodology still states %s, which the press restates" % text, text in meth)
+@@ -7391,7 +7405,7 @@ def am_press(s, tmp):
+             ("24.12", dict(bear=48750.0, bull=48146.9, R=[zone(49580.0, 49580.0), zone(50818.9, 51104.4)],
+                            S=[zone(47289.0, 47470.6), zone(46483.2, 46529.1)]), (49580.0, 47470.6)),
+             ("one zone a side", dict(bear=110.0, bull=90.0, R=[zone(105.0, 110.0)], S=[zone(90.0, 95.0)]), (None, None))):
+-        s.check("the path past the cancel prices, %s" % label, press.beyond(mp) == want)
++        s.check("the path past the cancel prices, %s" % label, press.beyond(dict(mp, zones=mp["R"] + mp["S"])) == want)
+     with contextlib.redirect_stdout(io.StringIO()) as out:
+         code = press.main([]), press.main(["--tree", tmp])
+     s.check("press.py with no mode presses nothing: exit 2 and the modes", code == (2, 2)
+@@ -7794,6 +7808,173 @@ def section_an(s):
+         s.check("the methodology states what the press counts: %s" % want, want in meth)
+ 
+ 
++# --- AO: what stands at the freeze (TZ-101) -----------------------------------------------------------------------
++def ao_net(fms, close, minutes, drop=None):
++    """Binance's klines of BTC: its hours by close(hours back from the newest closed one), the forming hour last, and
++    the minutes given; a minute the exchange lacks answers with the next it has, as Binance does."""
++    now = fms // AN_H * AN_H
++
++    def answer(url):
++        q = dict(kv.split("=", 1) for kv in url.split("?", 1)[1].split("&"))
++        a, n = int(q["startTime"]), int(q["limit"])
++        if q["interval"] == "1m" and n == 1:
++            t = min((t for t in minutes if t >= a), default=None)
++            return 200, json.dumps([] if t is None else [[t, str(minutes[t]), "1", "1", "1", "0", t + 59_999]]).encode()
++        if q["interval"] != "1h" or q["symbol"] != "BTCUSDT" or n > 1500:
++            return 400, b""
++        rows = [[t, "1", "1", "1", str(close((now - t) // AN_H - 1)), "0", t + AN_H - 1]
++                for t in range(a, min(a + n * AN_H, now + AN_H), AN_H) if (now - t) // AN_H - 1 != drop]
++        return 200, json.dumps(rows).encode()
++    return press.Net(get=answer)
++
++
++def ao_bars(tail):
++    """Eighty quiet days, then the days of `tail`: (open, high, low, close) each, one a UTC day."""
++    days = [(100.0, 101.0, 99.0, 100.0)] * 80 + tail
++    return [(k * 24 * AN_H, *map(float, d)) for k, d in enumerate(days)]
++
++
++def section_ao(s):
++    fms = press.ms_of(datetime(2026, 12, 25, 7, 35, 15, tzinfo=timezone.utc))
++    # A week is seven days back to the minute, and BTC's volatility the bot's own formula on 90 days of hours. The two
++    # prices are the exchange's own of 18.12 and 11.12.2026 at 07:35Z.
++    minute = fms // 60_000 * 60_000
++    past = {minute - 7 * 24 * AN_H: 44857.5, minute - 14 * 24 * AN_H: 46635.1}
++    close = lambda back: 50000.0 if back < 0 else 40000.0 + back * 7 + (back % 3) * 100          # noqa: E731
++    st = press.btc_hours(ao_net(fms, close, past), fms)
++    s.check("btc_hours: the prices of the same minute seven and fourteen days before", (st["p7"], st["p14"]) == (44857.5, 46635.1))
++    c = [close(k) for k in range(2160, -1, -1)]
++    r = [b / a - 1 for a, b in zip(c, c[1:])]
++    m = sum(r) / len(r)
++    s.check("btc_hours: main.py's np.std of 2160 hourly returns, the forming hour outside it",
++            abs(st["volatility"] - math.sqrt(sum((x - m) ** 2 for x in r) / len(r))) < 1e-15 and len(r) == 2160)
++
++    def raises(net):
++        try:
++            press.btc_hours(net, fms)
++        except (KeyError, ValueError):
++            return True
++        return False
++    for drop in (0, 1000, 2160):
++        s.check("btc_hours: the hour %d back missing raises" % drop, raises(ao_net(fms, close, past, drop)))
++    for gap in past:
++        late = {t + 60_000 if t == gap else t: v for t, v in past.items()}
++        s.check("a week read from the next minute the exchange has is no week", raises(ao_net(fms, close, late)))
++    s.check("a minute the exchange has none after raises too", raises(ao_net(fms, close, {})))
++    # The answer of 25.12.2026T07:35:15Z printed +7.4 and +4.6 per cent, counted from its daily file's own snapshot.
++    with open(os.path.join(REPO, "index.html"), encoding="utf-8") as fh:
++        html = fh.read()
++    reg = press.regime_of(dict(st, volatility=0.0061770997924544685), 49580.1, html)
++    s.check("the week and the two weeks of 25.12.2026", (round(reg["r7"] * 100, 1), round(reg["r14"] * 100, 1),
++                                                         reg["word"]) == (10.5, 6.3, "range"))
++    x = {"QQQUSDT": {"p": 679.37, "chg": 0.1}, "SPYUSDT": {"p": 739.43, "chg": 0.4}}
++    world = press.world_rows(x, ao_net(fms, close, {minute - 7 * 24 * AN_H: 662.6}), fms)
++    s.check("the world's week is the same minute's, and one unread is no week read from another minute",
++            round(world[0]["week"], 1) == 2.5 and [w["sym"] for w in world] == ["QQQUSDT", "SPYUSDT"]
++            and press.world_rows(x, ao_net(fms, close, {minute: 662.6}), fms)[0]["week"] is None)
++    # The plan in force: half at two risks, the rest's stop at the entry; and what today has already closed.
++    fall = [(100, 100, 97, 98), (98, 98, 90, 91), (91, 91, 84, 85), (85, 101, 85, 90)]
++    bars = ao_bars(fall)
++    today = (bars[-1][0] + 24 * AN_H, 90.0, 91.0, 89.0, 90.5)
++
++    def read(bars, today, price=None):
++        got = press.read_book(["X"], {"X": today[4] if price is None else price}, 0, lambda sym, ms: (bars, today), 1)
++        return got["X"][:2]
++    rule, plan = book.state_of("X", bars, 90.0)[0], book.state_of("X", bars, 90.0, book.SCALE_R)[0]
++    s.check("the case is one: the rule alone still holds, the plan closed its rest at the entry",
++            rule["state"] == "short" and plan["state"] == "flat")
++    s.check("the press reads the plan the owner trades and the exam tested", read(bars, today)[0]["state"] == "flat")
++    more = ao_bars(fall + [(90, 90, 80, 81)])
++    due = read(more, (more[-1][0] + 24 * AN_H, 81.0, 82.0, 80.5, 81.0))
++    s.check("a new low after that is the plan's new entry, and the answer has its card",
++            due[0]["entry_due"] and due[1]["kind"] == "entry" and due[1]["band"] == "now"
++            and not book.state_of("X", more, 81.0)[0]["entry_due"])
++    hold = ao_bars([(100, 100, 97, 98), (98, 98, 96, 97)])
++    now = (hold[-1][0] + 24 * AN_H, 97.0, 98.0, 96.0, 97.0)
++    held = read(hold, now)[0]
++    s.check("a hold stands: its state, its plan's target, no card and nothing left", held["state"] == "short"
++            and "target" in held and "left" not in held and read(hold, now)[1] is None)
++    hit = read(hold, (now[0], 97.0, held["stop"], 96.0, 97.0))[0]
++    s.check("today's bar at the stop has closed it: flat, its side and why", hit["state"] == "flat"
++            and hit["left"] == ["short", "stop"] and hit["short_trigger"] == 96.0 and hit["long_trigger"] == 101.0)
++    s.check("a tick short of the stop has not", read(hold, (now[0], 97.0, held["stop"] - 1e-6, 96.0, 97.0))[0]["state"] == "short")
++    out = ao_bars([(100, 100, 97, 98), (98, 98, 96, 97)] + [(97, 97.5, 96.5, 97)] * 20 + [(97, 98.4, 97, 98.3)])
++    s.check("the case is one: the last close is beyond twenty days and under the stop",
++            book.state_of("X", out, 98.3, book.SCALE_R)[0].get("exit_due") is True)
++    gone = read(out, (out[-1][0] + 24 * AN_H, 98.3, 98.5, 98.0, 98.2))[0]
++    s.check("an exit due at today's open is done: flat with the day's own triggers", gone["state"] == "flat"
++            and gone["left"] == ["short", "exit"] and gone["long_trigger"] == 101.0 and press.can_card(gone))
++    half = dict(side=-1, stop=110.0, stop_now=100.0)
++    s.check("gone: the stop that holds the rest is the entry", press.gone(half, (0, 95.0, 100.0, 94.0, 95.0)) == "stop"
++            and press.gone(half, (0, 95.0, 99.9, 94.0, 95.0)) is None
++            and press.gone(dict(side=1, stop=90.0), (0, 95.0, 96.0, 90.0, 95.0)) == "stop"
++            and press.gone(dict(side=1, stop=90.0), (0, 95.0, 96.0, 90.1, 95.0)) is None
++            and press.gone(dict(side=1, stop=90.0, exit_due=True), (0, 95.0, 96.0, 94.0, 95.0)) == "exit")
++    s.check("stands: an entry whose stop today's bar or the price has passed is entered and gone, a hold and a flat stand", [
++        press.stands(dict(state="short"), c) for c in (None, dict(band="now", touched=False), dict(band="now", touched=True),
++                                                       dict(band="closed"), dict(band="near", touched=True))]
++        == ["short", "short", "flat", "flat", "flat"] and press.stands(dict(state="flat"), dict(kind="trigger")) == "flat")
++    passed = ao_bars([(100, 100, 97, 98)])
++    s.check("the case is one: an entry of today the price has passed carries no touch", "touched" not in read(
++        passed, (passed[-1][0] + 24 * AN_H, 98.0, 110.0, 97.0, 109.0))[1])
++    # BTC's map: the payload's day lies inside the week and the month, and no line is the price itself.
++    bars4 = [(0, 100.0, 104.0 + (k % 9 == 4), 96.0 - (k % 9 == 7), 100.0, 0) for k in range(180)]
++    mp = press.btc_map(100.0, (112.0, 88.0), [(0, 100.0, 103.0, 97.0, 100.0)], bars4, 0.005, 0.0245, 0.5)
++    lv = {(v["name"], v["kind"]): v["price"] for v in mp["levels"] if v["name"] != "S"}
++    s.check("the week and the month hold the last day's extremes", lv[("W", "max")] == lv[("M", "max")] == 112.0
++            and lv[("W", "min")] == lv[("M", "min")] == 88.0)
++
++    def lines_of(zones, day=0.001, p=50000.0, ends=None, vol=0.0061770997924544685):
++        """btc_map's map on zones given as they were drawn, and the way past its two lines."""
++        top, low = ends or (p + 1, p - 1)
++        bars_ = []
++        for v in [v for z in zones for v in z]:
++            bars_ += [(0, p, p + 0.01, p - 0.01, p, 0)] * 3 + [(0, p, max(v, p + 0.01), min(v, p - 0.01), p, 0)]
++        out_ = press.btc_map(p, (top, low), [(0, p, top, low, p)], bars_ + bars_[:3], vol, day, 0.5)
++        return out_, press.beyond(out_)
++    m1, path = lines_of([(48000.0, 48020.0), (49000.0, 49020.0), (49880.0, 49900.0), (50100.0, 50120.0), (51000.0, 51020.0),
++                         (52000.0, 52020.0)])
++    s.check("a line nearer than a quarter of a four-hour deviation gives way to the next level outward, and the way past "
++            "it is read on the whole map", (m1["bull"], m1["bear"]) == (49000.0, 51020.0) and path == (52000.0, 48020.0))
++    m2, path2 = lines_of([(49700.0, 49720.0), (50300.0, 50320.0)])
++    s.check("one at that distance stands", (m2["bull"], m2["bear"]) == (49700.0, 50320.0) and path2 == (None, None))
++    m3, _ = lines_of([(49880.0, 49900.0), (50100.0, 50120.0)])
++    s.check("with no level far enough the corridor's edge is the line", (m3["bull"], m3["bear"]) == tuple(m3["corridor"]))
++    m4, path4 = lines_of([(48000.0, 48020.0), (49800.0, 50200.0), (52000.0, 52020.0)], 0.02)
++    s.check("a zone that holds the price is left at its own edges", (m4["bull"], m4["bear"]) == (49800.0, 50200.0)
++            and path4 == (52000.0, 48020.0))
++    # The map of the answer of 25.12.2026, whose fall line stood at the price itself: 49 580.0 under 49 580.1.
++    m5, path5 = lines_of([(47289.0, 47733.8), (48146.9, 48750.0), (49580.0, 49949.6), (50818.9, 51104.4), (57256.5, 57831.0)],
++                         0.0302615, 49580.1, (49949.6, 47289.0))
++    s.check("the map of 25.12.2026: its zones as printed, its rise line kept, its fall line at the next level", (
++        m5["inzone"]["lo"], m5["inzone"]["hi"], m5["bull"], m5["bear"], *path5)
++        == (49580.0, 49949.6, 48146.9, 49949.6, 50818.9, 47733.8))
++    # The sheriff's head reads what stands, and the brief names what left today.
++    kinds = {"BTCUSDT": "flat", "AAAUSDT": "long", "BBBUSDT": "flat", "CCCUSDT": "short", "DDDUSDT": "flat",
++             "EEEUSDT": "short", "FFFUSDT": "long", "IIIUSDT": "flat", "JJJUSDT": "flat", "KKKUSDT": "flat"}
++    tmp = tempfile.mkdtemp(prefix="vps-selftest-ao.")
++    try:
++        rec = press.press(af_tree(tmp), AF_FREEZE, net=AfNet(kinds), day_of=af_day_of, score_paths=("/nonexistent",) * 2,
++                          etf_path="/nonexistent", deriv_path="/nonexistent")
++    finally:
++        shutil.rmtree(tmp, ignore_errors=True)
++    states = {"AUSDT": dict(state="short", entry_due=False), "BUSDT": dict(state="flat", left=["short", "exit"]),
++              "BTCUSDT": dict(state="short", entry_due=False)}
++    rec2 = dict(rec, states=states, list=["BTCUSDT", "AUSDT", "BUSDT"], cards=[], positioning={})
++    with open(os.path.join(REPO, "analyst", "owner.json"), encoding="utf-8") as fh:
++        owner = json.load(fh)
++    s.check("the sheriff's head counts what is held at the freeze", any("book holds long 0 \u00b7 short 2" in line for line in
++                                                                        press.final(rec2, [], None, owner, html)[0]))
++    s.check("the brief names what today closed, and is silent on a day it closed nothing",
++            "held at the last close and closed today, so held no more: B short (exit)\n" in press.brief(rec2)
++            and "held no more" not in press.brief(dict(rec2, states={"AUSDT": states["AUSDT"]})))
++    with open(os.path.join(REPO, "ANALYST-INSTRUCTIONS.md"), encoding="utf-8") as fh:
++        meth = fh.read()
++    for want in ("half at its target, the rest's stop at the entry", "the same minute seven and fourteen days before the freeze",
++                 "a quarter of a four-hour deviation"):
++        s.check("the methodology states what the press reads: %s" % want, want in " ".join(meth.split()))
++
++
+ SECTIONS = (("A", section_a), ("B", section_b), ("C", section_c), ("D", section_d), ("E", section_e),
+             ("F", section_f), ("G", section_g), ("H", section_h), ("I", section_i), ("J", section_j),
+             ("K", section_k), ("L", section_l), ("M", section_m), ("N", section_n), ("O", section_o),
+@@ -7802,7 +7983,7 @@ SECTIONS = (("A", section_a), ("B", section_b), ("C", section_c), ("D", section_
+             ("Y", section_y), ("Z", section_z), ("AA", section_aa), ("AB", section_ab), ("AC", section_ac),
+             ("AD", section_ad), ("AE", section_ae), ("AF", section_af), ("AG", section_ag), ("AH", section_ah),
+             ("AI", section_ai), ("AJ", section_aj), ("AK", section_ak), ("AL", section_al),
+-            ("AM", section_am), ("AN", section_an))
++            ("AM", section_am), ("AN", section_an), ("AO", section_ao))
+ 
+ 
+ def main():
