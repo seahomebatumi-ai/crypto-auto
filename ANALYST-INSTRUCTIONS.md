@@ -1,13 +1,13 @@
 # ANALYST INSTRUCTIONS — Crypto Market Analysis Engine
 
-**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-12-22-a.**
+**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-12-25-a.**
 
 **Authority.** Authoritative in GitHub and read there alone, written by the Architect and uploaded whole by the Boss;
 the analyst never edits it (`EXECUTOR-INSTRUCTIONS.md` §7 item 14). A rule not here is not in force, a rule here is
 repeated nowhere else, and where it and the contract touch the contract wins. English; Russian labels («…») verbatim.
 
-**`2026-12-22-a` names the hunter of each step of the hunt's order and bounds every search no step names** (§16).
-**§6 and §6a do not move, `sec6_md5` stays.**
+**`2026-12-25-a` counts BTC's open interest in coins (§4a), dates an announced lock by its issuer's terms, names the
+options expiry and gives ALGO a live channel (§6, §6a): `sec6_md5` moves once, and every lane is read anew once.**
 
 **Who reads what:** the trader §15, then its one command (§15); each hunter §16 and what it names; the sheriff §17
 alone; §4a is the press's, read by code and the Architect and by no model.
@@ -106,7 +106,7 @@ and wording change only by his decision. A message ends at the break line: one l
 ```
 **Коридор:** $XX XXX – $XX XXX
 🟢 **Рост:** 4-часовая свеча закроется выше $XX XXX → путь к $XX XXX
-🔴 **Падение:** 4-часовая свеча закроется ниже $XX XXX → продолжение распродажи
+🔴 **Падение:** 4-часовая свеча закроется ниже $XX XXX → путь к $XX XXX
 Почему нейтрально на 2 дня: одно предложение — решающий факт.
 
 ━━━━━━━━━━━━━━━━━━━━━━━━
@@ -146,7 +146,7 @@ BTC **$XX XXX** · **±X.X%** за сутки
 
 ━━━━━━━━━━━━━━━━━━━━━━━━
 # 💵 ПОТОКИ В ETF США · млн $
-Источник SoSoValue · последний торговый день дн ДД.ММ
+Источник SoSoValue · последний день с данными дн ДД.ММ
 ✅ Данные актуальны[: торги дн ДД.ММ ещё идут]
 [таблица пресса, или строки охоты]
 🔴 BTC: одна строка — серия притока или оттока словами
@@ -232,8 +232,8 @@ the window; where the search did not complete — the book unread, a hunt failed
 
 **`# ₿ BTC`.** Every price is the brief's map (§4a), to the whole dollar: its zones from the highest, two a side at
 most, each a «┐»/«┘» pair and a zone of one price a «─» line naming its level, the zone holding the price around «◄
-ЦЕНА СЕЙЧАС», «Коридор» its corridor, «🟢 Рост» the bear cancel and the next resistance, «🔴 Падение» the bull cancel;
-a side with none prints «нет — цена у максимума / минимума месяца $X», and under a GAP the map does not print. **The
+ЦЕНА СЕЙЧАС», «Коридор» its corridor, «🟢 Рост» the bear cancel and the next resistance, «🔴 Падение» the bull cancel
+and the next support; a side with none prints «нет — цена у максимума / минимума месяца $X», and under a GAP the map does not print. **The
 word is never a distance to a level or a touch probability:** it names the scenario the evidence favours — where the
 price stands in the map, how BTC reached it, a print it answered, the positioning classes, the ETF days — and is
 `НЕЙТРАЛЬНО` where they disagree, «Почему» then naming the cancel price that decides, and a class B or S item of the
@@ -255,7 +255,8 @@ line the section drops. **The tracked whales print nowhere in the answer** — t
 within seconds (owner's decision of 03.12.2026), so the brief's `КИТЫ` lines are neither printed nor summarised.
 
 **`# СОБЫТИЯ — 7 ДНЕЙ`.** An item prints only where it names BTC or a list coin, acts on the whole market — a print, a
-proceeding, a venue's rule, a central bank, a mega-cap report — or names a coin that carries a card. **The window is
+proceeding, a venue's rule, a central bank, a mega-cap report, the options expiry — or names a coin that carries a card;
+**a cliff under `UNLOCK_MATERIAL` prints on its coin's card and nowhere else** (§6a). **The window is
 seven days from the freeze plus the last 24 hours;** an event beyond it waits in the horizon store, one with no date
 never prints. The header's sign is 🔥 for the main event, 🔺 bullish, 🔻 bearish, 📅 otherwise; «через N ч», «через N
 дн.» from 48 hours, «сегодня», «✔️ уже было». Times are the publisher's, converted from its zone, never the run's clock.
@@ -484,7 +485,7 @@ range      the median and the upper quartile — rank ⌈0.75 n⌉ — of `class
  3 BTC за сутки         BTC's chg in the payload    🔴 < −ordinary     · 🟢 > +ordinary     · ⚪ between
  4 Тренд-система        the book's list states      🔴 two thirds or more held or entered short · 🟢 the same long · ⚪
  5 ETF                  the hunt's BTC sessions     🔴 three outflows · 🟢 three inflows · ⚪ otherwise or none
- 6 Деньги на фьючерсах  the DERIV class             🔴 новых шортов · 🟢 новых лонгов · ⚪ closing or unread
+ 6 Деньги на фьючерсах  the DERIV class             🔴 новых шортов · 🟢 новых лонгов · ⚪ unchanged, closing or unread
  7 Funding              the DERIV funding           🔴 above 0.01 % · 🟢 below 0 · ⚪ between or unread
  8 Крупные игроки BTC   BTC's large class           🔴 набирают шорт · 🟢 набирают лонг · ⚪ none or unread
  9 Толпа BTC            BTC's crowd class           🔴 в лонге · 🟢 в шорте · ⚪ none or unread
@@ -560,26 +561,29 @@ and never retried (§6):
 
 ```
 binance  fapi.binance.com/fapi/v1/openInterest?symbol=BTCUSDT                  openInterest (coins) × the payload's mark
-         fapi.binance.com/futures/data/openInterestHist?symbol=BTCUSDT&period=1h&limit=25    sumOpenInterestValue, timestamp
-         fapi.binance.com/futures/data/takerlongshortRatio?symbol=BTCUSDT&period=1h&limit=24 buyVol, sellVol, timestamp
+         fapi.binance.com/futures/data/openInterestHist?symbol=BTCUSDT&period=1h&limit=30    sumOpenInterest (coins), timestamp
+         fapi.binance.com/futures/data/takerlongshortRatio?symbol=BTCUSDT&period=1h&limit=24 buyVol, sellVol (coins), timestamp
          funding: the payload's `fr` of BTCUSDT
 bybit    api.bybit.com/v5/market/tickers?category=linear&symbol=BTCUSDT             result.list[0].openInterestValue, fundingRate
-         api.bybit.com/v5/market/open-interest?category=linear&symbol=BTCUSDT&intervalTime=1h&limit=25
+         api.bybit.com/v5/market/open-interest?category=linear&symbol=BTCUSDT&intervalTime=1h&limit=30
                                                                                    result.list[].openInterest, timestamp
 okx      www.okx.com/api/v5/public/open-interest?instType=SWAP&instId=BTC-USDT-SWAP    data[0].oiUsd
          www.okx.com/api/v5/public/funding-rate?instId=BTC-USDT-SWAP                    data[0].fundingRate
-         www.okx.com/api/v5/rubik/stat/contracts/open-interest-volume?ccy=BTC&period=1H data[i] = [ts, oi USD, volume USD]
-         www.okx.com/api/v5/rubik/stat/taker-volume?ccy=BTC&instType=CONTRACTS&period=1H data[i] = [ts, sellVol, buyVol]
+         www.okx.com/api/v5/rubik/stat/contracts/open-interest-history?instId=BTC-USDT-SWAP&period=1H&limit=30  data[i] = [ts, contracts, coins, USD]
+         www.okx.com/api/v5/rubik/stat/taker-volume?ccy=BTC&instType=CONTRACTS&period=1H data[i] = [ts, sellVol, buyVol], USD
 liq      per venue vps/liq.py's record /var/lib/crypto-auto/deriv.json over the 24 hours before the freeze, a
          stamp further than LIVE_S from its arrival a stray outside every sum; where it does not cover OKX:
          www.okx.com/api/v5/public/liquidation-orders?instType=SWAP&uly=BTC-USDT&state=filled&limit=100, paged back
          with `after` to the freeze − 24 h: details[].posSide, sz (contracts of 0.01 BTC), bkPx
 ```
 
-**Per venue that answered:** its open interest in USD now and 24 hours before the freeze, its funding and its
-takers' buy and sell volume over those 24 hours. **The block:** the open interest is the venues' sum; its change
-the sum now over the sum then; the funding the open-interest-weighted average; the buy share Σ buy over Σ (buy +
-sell); the class — `новых шортов` where the open interest grew and the buy share is below 50 %, `новых лонгов`
+**Per venue that answered:** its perpetual's open interest in USD; its change over the 24 hours before the freeze,
+counted in coins between two rows of that perpetual's own series 21 to 27 hours apart — a dollar count moves with the
+price, and one contract against a venue's every contract counts nothing; its funding; its takers' buy and sell
+volume over those 24 hours in USD, coins at the mark. **The block:** the open interest is the venues' sum; its change
+the venues' changes laid on it; the funding the open-interest-weighted average; the buy share Σ buy over Σ (buy + sell);
+the class — `без изменений` where the change is no more than the median 24-hour change of BTC's own month, the
+positioning read's rows, and beyond it `новых шортов` where it grew and the buy share is below 50 %, `новых лонгов`
 where it grew and the buy share is above, `закрытия лонгов` where it fell with BTC's 24-hour change at or below
 zero, `закрытия шортов` where it fell with BTC rising; the liquidations long and short in USD of the venues whose
 covered hours print 24.0, named where fewer than three count — Binance's stream a snapshot, its sum a floor. A row
@@ -665,9 +669,7 @@ record     state.sweeps.discovery.<key> = { d, q, n } (§11) keeps the last sear
 
 **An unlock is READ before it is searched for:** the unlock lane (§6a) states the next cliff of
 every coin the vesting dataset carries, on every run, so the per-coin search's «unlock» is the
-second route — and the only one for the coins the dataset does not carry. **Measured 25.09, 22:22
-Tbilisi:** twenty of the thirty per-coin queries asked for no unlock, FET's among them, and FET's
-cliff of 28.09 reached no stage of the run.
+second route — and the only one for the coins the dataset does not carry.
 
 **Discovery finds and never publishes.** A dated hit is followed to the publisher it names and
 READ there, and it enters state with the class of what was read — §6's source rule below,
@@ -703,7 +705,7 @@ kind an item is, so that «important» and «noise» stop being a matter of tast
 | Class | What it is | Admission |
 |---|---|---|
 | A — asset-specific | an unlock, vote, upgrade, launch, integration, listing, delisting, court or regulator decision NAMING a coin — and a partnership naming it, on the reaction test below | published whenever dated and sourced; no cap |
-| **S — scheduled systemic** | a DATED decision or proceeding of a regulator, legislature, court, exchange or central bank that names no single coin and governs the asset class: a bill, a rule-making deadline, an ETF decision date, a licensing regime, an exchange-wide policy | published whenever dated and sourced; **no cap, and never compressed into B's** |
+| **S — scheduled systemic** | a DATED decision or proceeding of a regulator, legislature, court, exchange or central bank that names no single coin and governs the asset class: a bill, a rule-making deadline, an ETF decision date, a licensing regime, an exchange-wide policy, **the options expiry — the month's last Friday, 08:00 UTC, by Deribit's contract terms, `primary`, no search** | published whenever dated and sourced; **no cap, and never compressed into B's** |
 | B — scheduled macro print | a release every calendar already carries: employment, inflation, a central-bank meeting | **at most two, each with its verdict (§2)** — or one clause under «ДАЛЬШЕ без влияния» where §2 owes none |
 | C — world event | a shock nobody scheduled: conflict, an exchange failure, a chain halt | published only when its market reaction is VISIBLE IN THE FROZEN PAYLOAD |
 
@@ -753,11 +755,7 @@ and maintained: a protocol's forum does not move, and re-deriving where it publi
 the cost §6a exists to remove. A coin whose channel has not been established is named
 unserved in the appendix (item 63), never silently skipped, and a coin whose channel
 answers with nothing has a class-A result of nothing — which is a measurement and not a
-gap, on the terms this section already states for every sweep. **Measured 15.09:** seven
-lanes were read and all seven were type lanes; the two coin channels the run held existed
-because two earlier theses had created them; and the appendix recorded no class-A event
-with a primary source anywhere in the window, over a list of thirty coins, on the morning
-the owner named class-A sourcing as the thing this engine does worst.
+gap, on the terms this section already states for every sweep.
 
 **A state change the protocol has ALREADY SHIPPED prints for 24 hours; after that it is the fact
 a trend is IN, never a catalyst.** A launch, a listing, a mainnet switch or an accepted filing is
@@ -776,8 +774,7 @@ without being a state change, and only on class C's test: inside the 24 hours, w
 in the frozen payload** — the owner's decision of 24.09.2026 names major partnerships among the
 catalysts, the market's own reaction is the one mechanical reading of «major», and a partnership
 no payload reacted to is a press release. It creates no trade and moves no level (§4, map
-inv. 32). **Measured 24.09, 02:02 Tbilisi:** AVAX's Helicon activation of 22.09 headed the section
-as `СВЕРШИЛОСЬ` two days after it shipped.
+inv. 32).
 
 Coverage that must be checked every time:
 
@@ -890,7 +887,9 @@ no amount of searching converts a refusal into a reading. **Admission requires a
 another carry the same date, and no publisher contradicts it. **An unlock needs one source, not
 two:** the vesting dataset of §6a naming the recipient, the tokens and the date is the third
 condition's whole content — a per-allocation schedule transcribed from the protocol's vesting terms
-is not a headline repeated, and the class it earns can only close a side. **The consequences are
+is not a headline repeated, and the class it earns can only close a side. **A lock whose length its issuer announced ends
+that length after the issuer's own start: `reported` at that day whatever day a tracker prints, the item naming both** —
+LIT's stood at `none` on 25.12.2026, 30.12 by its terms and 27.12 by one tracker, and half its supply reached no answer. **The consequences are
 entirely subtractive.** The item prints with `НЕ ПОДТВЕРЖДЕНО` beside its date, with its verdict where §2 owes one and in the collapsed line otherwise — an unlock's effect `ШОРТ · ВЫСОКОЕ` where it closes a long (§6a), because
 supply arrives on either outcome; it may hold a setup at `ЖДАТЬ`, weaken one, or close a
 side. **It may never create or move a level, carry a figure (an unlock's share of circulating supply
@@ -1016,9 +1015,7 @@ names every one that is short a lane (item 63).
 not open a lane does not touch its hash.** Writing this run's digest into a lane last read
 under an older revision does not refresh the lane: it deletes the only evidence that the
 lane is stale, permanently and silently, and every later run sees a full set of fresh lanes
-it never had. **Measured 02.09, second run:** four lanes unopened since 31.08 and 01.09
-received the current digest during a field migration, and the control that exists to catch
-exactly that was disarmed by the migration meant to strengthen it. A lane is refreshed by
+it never had. A lane is refreshed by
 being read; a hash is written only by the read that produced it.
 
 | Sweep | Question | Max age | Primary source |
@@ -1042,7 +1039,7 @@ search** — a sweep that only ever looks fourteen days ahead can never see a se
 reading taken from the Executor's own machine: the forum and release rows and RENDER's feed
 TZ-45 took on 15.09.2026 between 22:35Z and 22:39Z, ETH's and ADA's second rows TZ-46 took on
 16.09.2026 between 09:23:06Z and 09:23:17Z, and the site rows TZ-52 took on 25.09.2026 between
-11:09:07Z and 11:23:54Z, each with its command recorded in its own report —
+11:09:07Z and 11:23:54Z, ALGO's release row TZ-100, each with its command recorded in its own report —
 `CryptoReports/TZ-45-coin-catalyst-channels-report.md`,
 `CryptoReports/TZ-46-eth-ada-release-channels-report.md` and
 `CryptoReports/TZ-52-catalyst-lanes-vps-measurement-report.md`. A channel absent
@@ -1070,7 +1067,6 @@ reported separately.
 | SOL | 3 · site | `https://solana.com/news/sitemap-news.xml` | `solana.com` |
 | ETH | 1 · forum | `https://ethereum-magicians.org/latest.json` | `ethereum-magicians.org` |
 | ETH | 3 · site | `https://blog.ethereum.org/feed.xml` | `blog.ethereum.org` |
-| ALGO | 1 · forum | `https://forum.algorand.org/latest.json` | **`forum.algorand.co`** — redirect |
 | BNB | 1 · forum | `https://forum.bnbchain.org/latest.json` | `forum.bnbchain.org` |
 | ZEC | 1 · forum | `https://forum.zcashcommunity.com/latest.json` | `forum.zcashcommunity.com` |
 | UNI | 1 · forum | `https://gov.uniswap.org/latest.json` | `gov.uniswap.org` |
@@ -1080,6 +1076,7 @@ reported separately.
 | LINK | 3 · site | `https://chain.link/sitemap.xml` | `chain.link` |
 | RENDER | 3 · site | `https://rendernetwork.medium.com/feed` | `rendernetwork.medium.com` |
 | ONDO | 3 · site | `https://ondo.finance/sitemap.xml` | `ondo.finance` |
+| ALGO | 2 · releases | `https://api.github.com/repos/algorand/go-algorand/releases?per_page=5` | `api.github.com` |
 | AVAX | 2 · releases | `https://api.github.com/repos/ava-labs/avalanchego/releases?per_page=5` | `api.github.com` |
 | FET | 2 · releases | `https://api.github.com/repos/fetchai/fetchd/releases?per_page=5` | `api.github.com` |
 | TAO | 2 · releases | `https://api.github.com/repos/opentensor/subtensor/releases?per_page=5` | `api.github.com` |
@@ -1101,7 +1098,7 @@ discovery hit (§6). **One request per channel per read, and a refusal in that f
 it counts toward the host's next-attempt date below, and no second client is tried.
 
 **A lane is recorded where it LANDS.** `host` is the host that served the records — curl's
-`%{url_effective}` — never the one requested, which is why ALGO and XLM show two. A read that
+`%{url_effective}` — never the one requested, which is why XLM shows two. A read that
 lands anywhere other than its row's `Answers from` has changed channel: nothing is taken from
 it, the landing host goes to the appendix, and the coin is unserved until this table names the
 new one. **A redirect that stays on the row's own host is not a channel change**, because the
@@ -1175,12 +1172,7 @@ stream, and only the content says which one changes the protocol.
 text** — an RSS item's `description`, a release's `body` — and a date inside ninety days that a
 protocol's own record states enters the horizon store at `primary` with the record as `src` (§11).
 It costs no request: the text arrives with the page. A sitemap record and a forum topic return a
-path and a title, and are read by title alone unless item 98 opens them. **Measured 25.09, 22:22
-Tbilisi:** SUI's site feed, read that run for the first time, carried since 27.08 the item «The
-Agentic Economy Takes Center Stage at Sui Basecamp 2026, Singapore», whose description reads «Two
-days at Marina Bay Sands in Singapore on October 7-8 with TOKEN2049», and the store held no
-Basecamp entry — a launch event dated on the protocol's own channel inside the store's ninety days,
-which reports had already tied to SUI's rally of 21.09.
+path and a title, and are read by title alone unless item 98 opens them.
 
 | Class | Record list | Record date | Window date |
 |---|---|---|---|
@@ -1208,9 +1200,9 @@ terms** — its own read date, its own host, its own window and the digest it wa
 and `c3` are omitted for a coin without that row, never nulled, and a run that opens one lane
 writes only that lane's fields: a date copied across lanes deletes the only evidence that another
 is stale.
-**The eleven GitHub rows are one host with one quota** — sixty unauthenticated requests an
+**The twelve GitHub rows are one host with one quota** — sixty unauthenticated requests an
 hour, measured by TZ-45 — so a refusal there is one refusal, counted once on
-`api.github.com`, and it holds all eleven lanes. A coin whose channel this section does not
+`api.github.com`, and it holds all twelve lanes. A coin whose channel this section does not
 name costs no request at all, so an unestablished lane is never counted against that quota.
 
 **The exchange's own publications are read on EVERY run, first, in two reads, and neither is cached**
@@ -1265,7 +1257,7 @@ read on the unlock lane (below), whose dataset carries all three.
 | Coin | What each protocol class returned |
 |---|---|
 | HYPE | releases `hyperliquid-dex/node` on `api.github.com` — an empty list · no forum is known, and the native asset of its own L1 has no token contract · site: the registered homepage is the trading application, and its `/sitemap.xml` is that application's HTML |
-| LIT | no candidate in any protocol class: the protocol behind the symbol is not established in this repository · site `lighter.xyz/sitemap.xml` carries no date |
+| LIT | Lighter: no forum and no release list is known · `docs.lighter.xyz/llms-full.txt` holds no vesting schedule (24.12.2026) · site `lighter.xyz/sitemap.xml` carries no date |
 | SKY | forum `forum.sky.money` → `forum.skyeco.com`, whose `robots.txt` disallows every path to every client but Google's crawler · site `sky.money/sitemap.xml` dated, its newest record 11.09 and nothing in the window of its move of 18.09 |
 
 **A forum argues and does not DATE the event that moves its coin.** `ethereum-magicians.org` is
@@ -1341,7 +1333,7 @@ is refused for the run and named, never recorded as thirty `not covered` (map in
 **The lane reaches the book wherever the book reaches the answer:** every outside-list candidate
 the screen produced is looked up before it can be published (§5 step 2), and every book coin a
 discovery hit dates a cliff for inside the holding window is looked up before the hit is classed (§5
-step 4) — in the index this run already read, at no further request. A book coin's CoinGecko id is that
+step 5) — in the index this run already read, at no further request. A book coin's CoinGecko id is that
 of the page its filter-3 lookup returned, or of the page one search on the symbol and «coingecko»
 returns where that lookup returned none. **A refused read is not a read.** Where the lane is refused
 for the run, or the dataset does not carry a book coin, the candidate's LONG is published only after one
@@ -1434,10 +1426,7 @@ no search for it and spends nothing, and it does not print unless its date falls
 (§6). The date is set
 from the event itself and never from a guess: a communiqué is not published before its
 meeting closes, a vote does not resolve before it closes, a figure is not released before
-its release time. **Measured 01.09: the G20 communiqué was searched on five consecutive
-runs and could not have existed on four of them**, so the searches were spent on an answer
-whose earliest possible arrival was known from the start, and the Boss read the same block
-five times. Two costs, one cause. When the date arrives the item is searched again on the
+its release time. When the date arrives the item is searched again on the
 first run past it, and a failure past that date leaves it unprinted (§6).
 
 **A HOST that refuses carries a next-attempt date exactly as an unresolvable event does.**
@@ -1595,7 +1584,7 @@ hold at the freeze:**
 2. **Catalyst** — an `ITEMS` line of this run's hunt on the card's coin, class A or S, whose `names` is the card's side,
    dated inside the holding window or in the 72 hours before the freeze, read at its publisher this run, `dclass`
    `primary` or `archive`, and of a powerful kind: for a long, a partnership or integration with a named counterparty,
-   a listing on a major exchange, a mainnet or major upgrade, an ETF filing or a regulator's approval naming the coin,
+   a listing on a major exchange, a mainnet or major upgrade — never a numbered maintenance release —, an ETF filing or a regulator's approval naming the coin,
    a burn or buyback; for a short, a cliff at or above `UNLOCK_MATERIAL`, a delisting, an exploit, a regulator's action
    naming the coin.
 3. **Money** — the coin's `FLOW`: `oi24` above zero and the takers leaning to the side — a buy share above 50 % for a
@@ -1903,7 +1892,8 @@ or three at a time, each answer read before the next, never for a fact the state
   where it answers, its stream record first, and never an `ITEMS` line of a coin.
   **Your macro search names no event it expects:** its query is «economic calendar <D Month> – <D Month YYYY> central
   bank rate decisions», the window's first and last days, never a list of what the store already holds (item 125).
-  **Every rate decision of the
+  **The options expiry of §6 is an `ITEMS` line where it falls in the window**, a quarter's end with Binance's
+  quarterly settlement of that hour in the same line. **Every rate decision of the
   Federal Reserve, the ECB, the Bank of Japan and the Bank of England dated inside the window is an `ITEMS` line, each
   naming its priced outcome.** **Two searches follow §6's systemic four, each recorded in `sweeps.discovery` like them
   and a systemic lane for items 72 and 91:** `sys|earnings` — «earnings date <D Month> – <D Month YYYY> Nvidia Microsoft Apple
@@ -1988,9 +1978,8 @@ refused and named — and each hunter's record records each step of its part and
 
 **The order is the owner's: his own coins first, the rest of the market after them** — his decision of
 19.10.2026; from step 4 on, nothing outside the list is read before the LIST hunter has returned.
-**§6a's «(§5 step 4)» — the cliff a book hit dates — names step 7 of
-this order:** §6 and §6a keep their bytes until their next rule edit, because a byte moved there re-opens
-every lane (`sec6_md5`). **A run sees what was published before its freeze and nothing after it:**
+**§6 and §6a keep their bytes until their next rule edit,** because a
+byte moved there re-opens every lane (`sec6_md5`). **A run sees what was published before its freeze and nothing after it:**
 an announcement published later reaches the NEXT run, as a mover whose cause that run must search
 for (item 98).
 
