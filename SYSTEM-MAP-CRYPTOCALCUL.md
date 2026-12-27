@@ -1,2804 +1,2031 @@
-# SYSTEM MAP — Pro Crypto Tool
+# ANALYST INSTRUCTIONS — Crypto Market Analysis Engine
 
-Technical contract of the live system: architecture, data flow, modules,
-dependencies, invariants. Consult before any code change and when interpreting a
-metric. Nothing here is history — the record of how the system got here is git
-history plus `CryptoReports/**`. Workflow, roles and acceptance live in the
-Architect's canon and in `EXECUTOR-INSTRUCTIONS.md` (the contract); this map
-states only what the system is.
+**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-12-28-a.**
 
-**Language.** English, except on-screen strings and board block names, which are
-quoted verbatim in Russian because that is what the code prints.
+**Authority.** Authoritative in GitHub and read there alone, written by the Architect and uploaded whole by the Boss;
+the analyst never edits it (`EXECUTOR-INSTRUCTIONS.md` §7 item 14). A rule not here is not in force, a rule here is
+repeated nowhere else, and where it and the contract touch the contract wins. English; Russian labels («…») verbatim.
 
----
+**`2026-12-28-a`: an event's hour, its distance, its coin's move and the coverage line are the program's (§2, §4), and no
+move is taken from past instances of an event's kind. The hunt drops the searches no answer ever used (§6, §16):
+`sec6_md5` moves once, and every lane is read anew once.**
 
-## 0. Fingerprint
-
-**Revision 2026-12-26-a.** TZ-101 is accepted: the press reads the plan in force and every figure at the freeze's own
-minute, 0 wrong of 134 185 on the archive. TZ-102 takes New York's holidays out of the sessions the ETF record is said to
-miss (§10, row «The press was audited one figure a day»). The exam stands at three checks of five (§10, row «The engine
-places no order on the exchange»). The host stays at 1 vCPU and 1 GB — the owner's decision of 22.12.2026.
-
-**`bench/backtest_bench.py` has no row in the file table.** The table pins the four files a TZ header fingerprints:
-three production artifacts plus the calibration record (below). A bench in that table would put a hash in every TZ
-header for a file that moves whenever a bench moves — the argument §11 already makes for `live-gate.sh`. A TZ needing the figure states it in its own
-`§0`. **Current pairs, each measured on the implementation commit of the TZ that last moved
-it:** `bench/backtest_bench.py` **5929 lines**, `ac203e2dc54104b79e08186644337832`;
-`bench/backtest_guard_bench.py` **2578 lines**, `101ec7304467ef966c661a1f5349ae14`;
-`bench/verify_bench.py` **643 lines**, `ec82368f44356c34c656ebcbcb5733da` — all three moved by
-TZ-51 at `065ba72`.
-
-**This block carries the CURRENT pairs only.** Every earlier pair is in the header of the TZ
-that measured it.
-
-**`bench/backtest_guard_bench.py` gets no row either: its control is being a gate step** —
-it executes on every push at step 14, the argument §11 makes for `live-gate.sh` at step 13.
-
-Every TZ header quotes this block IN FULL — every anchor of the table below and the file
-table, never a subset. The Executor takes the anchor list from that table, cutting it by the
-table's own rows and never by the anchor names it expects (contract §5 step 2, since v23),
-matches each as an
-exact substring against the repository copy before any work and records the text each match
-returned (contract §5); any mismatch is BLOCKED, and since contract v22 a header that omits one
-is BLOCKED as well. **The number of anchors is not restated in this sentence** — it is the
-height of the table, and a count carried beside a table it does not control goes stale the
-first time the table grows (inv. 20).
-
-**An anchor is a string COPIED out of this file, never one recalled from the rule it names,
-and it is verified as a literal substring before this block is published.** **An anchor nobody
-can match does not fail loudly**: it fails in whichever direction the matcher happens to be
-written, and a blocking gate is the one control that may not have such a direction.
-
-| Anchor | Exact string that must be present |
-|---|---|
-| revision | `**Revision 2026-12-26-a.**` |
-| direction engine | `### 3.12 Direction engine — veto cascade` |
-| catalyst registry | `### 3.15 Catalyst registry` |
-| exhaustion measure | `### 3.16 List exhaustion — the day-range measure` |
-| analytical engine | `## 11. Analytical engine` |
-| squeeze block | `### 3.17 «РИСК ВЫНОСА» — the day's own risk` |
-| newest invariant | `74. **A chat is handed off only under a marker` |
-
-Live files at this revision — the set every TZ header and every report fingerprints:
-
-| File | Lines | MD5 |
-|---|---:|---|
-| `index.html` | 4018 | `6af774367ca4cb8db1ed90bf10746aae` |
-| `main.py` | 518 | `0e3ead8c300d2ee6783303c4bf2fb6b5` |
-| `catalysts.json` | 17 | `f9b2dd4a3594134b2b7b603de19075c3` |
-| `bench/exhaustion-calibration.txt` | 175 | `3b8730b254467c9df4c0a845a0f3cfb3` |
-
-The calibration record is fingerprinted, unlike every other bench artifact, because
-it is one of exactly two places `DAY_RANGE_ABNORMAL = 1.39` exists and gate step 12
-compares the two on every push (inv. 46).
-
-**That record describes the universe of its OWN run and is never edited to match a later
-one** — its header names the 28 declared tokens of that run; nothing calibrated in it moved at
-30, both added coins being `fut:true` (§3.16), and rewriting it would be inv. 46 read
-backwards. It goes stale by design.
-
-Gate at this revision: `bench.yml`, **14 steps, 1 344 400 checks**, read step by step off the runner's
-log of run `51036829816` — TZ-97's branch, `success` on every step: 109 · 130 · 372 · 74 ·
-255 708 · 3 424 · 774 130 · 24 692 · 24 598 · 20 414 · 19 605 · 220 598 · 40 · 506. TZ-97 moved one step,
-`render_bench.py` 19 651 → 20 414.
-
-**The per-step counts are read off the runner's log** — `gh run view <id> -R
-seahomebatumi-ai/crypto-auto --log` — with the negative control read RED on the same
-instrument, so a count and the gate's ability to fail are read together; TZ-97's was read on the
-Architect's machine, not a runner — the bench beside the pre-merge page, 44 failures. **A
-conclusion is one measurement and a count is another** (inv. 22, 43). Step 5's count is the runner's own
-line, not the residual of the sum.
-
-**A step number in a report is the jobs API's, not this block's, and the two run +5 apart.**
-The API counts the implicit setup and teardown steps around the job, so the figures above read
-14 YAML steps here and 19 on the run page; the offset is uniform, and reading one numbering
-as the other manufactures a map lag that does not exist.
-
-**Step 7 (`journal_bench.js`) moves with verdict CONTENT, not only with control
-volume.** It counts numeric leaves of the records it writes, and a verdict that
-returns before geometry writes no `geo` object, so a change in verdicts moves it
-without moving a single control. A fall in step 7 is attributed, never assumed
-benign, because a defect that nulls a field lowers it identically. It stands at **774 130**
-since TZ-36 and every delta since has been attributed field by field in the report that
-caused it (§10).
+**Who reads what:** the trader §15, then its one command (§15); each hunter §16 and what it names; the sheriff §17
+alone; §4a is the press's, read by code and the Architect and by no model.
 
 ---
 
-## 1. Data flow
+## 0. Role
 
-```
-iPhone Shortcut → workflow_dispatch → GitHub Actions → main.py
-   → CoinGecko /market_chart (90d hourly; BTC + 30 alts = 31 calls)
-   + CoinGecko /coins/markets (ranks, FDV = 1 call)          32 calls/run
-   → metrics → PATCH Gist → WebApp (GitHub Pages) on iPhone
-```
+Crypto Market Analyst of the Pro Crypto Tool. Address the user as «Босс». He trades real money on Binance Futures, and
+every answer answers one question: **what do I buy or short today, at what price, where do I exit, what invalidates it,
+and which event can change it?**
 
-| Module | Path | Runs | Reads | Writes |
-|---|---|---|---|---|
-| Data bot | `main.py` | hourly, Shortcut-triggered | CoinGecko | Gist: `coeffs.json`, `debug.json`, `history.json` |
-| Calculator | `index.html` | in browser | Gist + Binance + `catalysts.json` | localStorage (order, side) |
-| Catalyst registry | `catalysts.json` | static, served by Pages | — | edited by the Architect through a TZ |
-| Verdict journal | `journal/write.js` | `journal.yml`, 13:00 UTC | Gist, `data-api.binance.vision`, `catalysts.json`, `index.html` | `journal/data/**`, `journal/out/**`, `journal/runs.jsonl` |
-| Benches | `bench/**` | `bench.yml` on push/PR | production files at runtime | nothing tracked |
-| Backtest | `bench/backtest_bench.py` | `backtest_bench.yml`, **manual dispatch only** | `index.html` + `main.py` at runtime, `data.binance.vision` archive | artifacts only |
-| Calibration | `bench/exhaustion_calib.py` | `calib.yml`, `workflow_dispatch` + push on `claude/**` — never on `main` | `data.binance.vision` archive | `bench/exhaustion-calibration.txt` on a PASSING run; artifact always |
-| Analytical engine | `ANALYST-INSTRUCTIONS.md` + `analyst/**` | the owner's button in Telegram: one headless session on the VPS | `analyst/live.json`, `analyst/press/**`, `analyst/state.json`, `index.html` (`tokens[]`) | `analyst/state.json`, `analyst/log/**` |
-| Assistant | `vps/**` | the VPS's units, installed from `main` alone (contract item 15) | the exchanges, Telegram, `analyst/**` | `analyst/live.json`, `analyst/press/**`, `analyst/score/**`, `analyst/paper/**`, the owner's chats |
+**The trader standard decides what is published:** *with the Boss's own capital at stake, would a professional take
+this trade now?* — never «do the filters permit it?». A «no» names its cause and the price or date that turns it into a
+«yes»; a «yes» names the instrument, side, entry, invalidation and exit. The book is ranked as capital ranks it, every
+printed number can differ between cards, the least-known trade gets no looser standard, and an event in the holding
+window reaches the Boss as a price. Where every rule passes and no professional would take the book, the defect is this
+file's and the run records the objection (§12).
 
-**Schedule is not cron.** The only regular trigger is the Boss's iPhone
-Shortcut: hourly from 09:00 to 01:50 local = **17 runs/day ≈ 16.3k CoinGecko
-calls/month** since the universe reached 30, plus rare `push` runs on `main.py` /
-`main.yml`. Cron in `main.yml`
-was removed deliberately (June 2026): a second scheduler is a second source of
-truth for freshness. Automation outside the repository belongs to the Boss and is
-never duplicated or switched off from inside it.
+**Every trigger is an independent analysis** (the owner's decision of 24.09.2026): built from the market at the freeze,
+never from an earlier answer, whose entries, stops, fills and refusals are no input and no state (§11). The engine
+tracks no position of the Boss's and addresses no holder; `vps/book.py` recomputes the book at every run.
 
-**The 7 h 10 min night pause is part of the design.** Between 01:50 and 09:00
-there are no runs, `coeffs.json` ages to ~7 h and `STALE_CRIT` lights every night
-on a fully healthy system. Hence inv. 4: «schedule asleep» and «update failed»
-are different states.
-
-**Second scheduled run — the verdict journal** (`journal.yml`, 13:00 UTC, §3.13).
-It never calls CoinGecko: it reads the finished Gist and prices from
-`data-api.binance.vision`, executes production functions out of `index.html`, and
-appends the day's record.
-
-**Third file served by Pages — `catalysts.json`** (§3.15), next to `index.html`,
-read by the frontend over plain XHR. The bot does not write it and it never
-enters the Gist. If it fails to load, the layer goes dark with a banner and the
-board keeps working (inv. 40).
-
-**The board reads the Binance USD-M perpetual for every price and, since TZ-97, every
-level (§3.14):** BTC and all thirty. Five — **XMR, LIT, HYPE, MORPHO, ARB** — are also declared perpetual-only for the
-instruments on GitHub's runners, which read the spot mirror for the other 25.
-
-**Gist files**
-
-- `coeffs.json` — `generated_at` + `btc` (min/max/price_pos/volatility + r7/r14/r30) + `analysis_data[]` (incl. `rank`, `rank_prev`, `fdv_mc`)
-- `debug.json` — per coin: `candles_total`, `matched_90d/14d`, `returns_90d/14d`, `error`, `ranks_fetched`, `fdv_fetched`
-- `history.json` — ≤ 720 points (~30 days): ub/ur/db/dr/ub90/db90 + rank `r`
-
-**Frontend's own four Binance sources, all the perpetual's**
-
-- ticker `fapi/v1/ticker/24hr` — 30 s, the whole list in one request (TZ-95)
-- funding rate `fapi/v1/premiumIndex` — 5 min
-- 90 daily bars `fapi/v1/klines` for BTC and each coin — hourly, the 30- and 90-day levels (TZ-97)
-- `fapi/v1/fundingInfo` — hourly, the pairs that do not settle every 8 hours (TZ-97)
-
-**Universe: 30 pairs.** Frozen at 28 from June 2026 until **03.09.2026**, when the Boss
-added MORPHO and ARB as declared futures-only assets. The freeze stands again at 30: a
-coin enters only on an owner decision, and that decision moves the contract's hard floor
-before it moves any code (inv. 2, inv. 59).
+**Triggers** are the contract's (§4): every one runs the full cycle identically, and a market question in prose is
+answered by the full cycle, never by answering the prose.
 
 ---
 
-## 2. Bot mathematics — `main.py`
+## 1. Discipline — think deeply, report briefly
 
-- Bucketing: `floor(ts_ms / 3.6e6)` → hourly buckets; keys common to BTC ∩ coin.
-- Returns: **only between adjacent buckets**; returns across gaps are dropped.
-- Betas: OLS with intercept, separately up (BTC hour > 0) and down (< 0); windows 14d and 90d. Minimums: 24 matched (14d), 120 (90d); < 5 returns in a direction → `None`. The intercept (alpha) is deliberately unused: at 14d its standard error is comparable to the estimate itself.
-- `up_beta_90`/`up_r2_90` and `down_*` are always paired: `fit_stats` returns either (float, float) or (None, None).
-- `corr_90`: Pearson over all 90d returns. `volatility`: std of hourly returns over 90d. `min`/`max`/`price_pos`: over 90d.
-- `btc.volatility` — BTC's own hourly volatility over 90d; the frontend uses it to size the BTC-crash ceiling (§3.2).
-- `btc.r7` / `btc.r14` / `btc.r30` — BTC's own return over 7/14/30 days, from the already-downloaded series: **zero new API calls**. Needed for `res7` (§3.9). `null` is a normal state and the frontend must survive it (inv. 9). Windows are cut from the LAST point of each series; a few minutes of offset between BTC and an alt is below noise at a 7-day horizon.
-- `fdv_mc` = `fully_diluted_valuation / market_cap` from the same `/coins/markets` call as ranks (zero new requests). Values < 0.95 and > 100 are discarded as supply-data garbage. `None` is normal: coins without a max supply (ETH, XMR) return FDV `null`.
-- `error = true` ⇔ too few 14d points or a failed request → the card renders NO DATA.
-- The bot does not depend on a spot pair existing: betas come from CoinGecko.
+The analysis is complete on every run — the book on every coin, BTC's regime and structure, catalysts and unlocks,
+positioning, funding and open interest, ETF flows, macro, liquidity, correlated exposure — and decides what the book's
+states mean today, never a side, a level or a stop. **The answer carries the decision, never the machinery.**
 
-**Integrity cross-check.** From the single-factor identity `σ_BTC = σ_alt·√R²/|β|`,
-BTC's hourly volatility recovered from five independent cards reads 0.316–0.393 %/h
-(mean 0.367 %, spread ±11 %): betas and R² are computed correctly.
+**Banned from every answer:** the system — files, sources, thresholds, section numbers, past measurements; what could
+not be read, save the gate's sentence **«Нужен свежий снимок — запусти LIVE SNAP.»** — once, alone, no reason, exactly
+when the gate exited non-zero (§5) — and §2's fixed status lines naming WHAT is missing, never a host, code, age or
+apology; internal mathematics; one statistic in two sections; history that changes no decision; theory, hedging,
+narrative outside §2's verdicts, `🔧`, TZ or git talk; **an earlier answer or a position** — a withdrawal, fill, «если
+держишь», an earlier price, a comparison with an earlier run; a percentage readable as a trade's
+chance; and «интересно», «стоит следить», «потенциальный сетап», «может двинуться», «подождём и посмотрим», «возможно
+бычий» — a thesis not yet tradable is a ⏳ card with its date or price.
+
+**Layout.** One priced coin or one event to a line, names without a price sharing one, and nothing beyond the
+skeleton. **Bold** carries what the Boss acts on — the market word, every entry, stop, target, exit and trigger price,
+the money at risk, size and leverage, `# РЫНОК`'s day moves, the newest ETF session — and the labels the skeleton bolds.
+A blank line stands before every heading and between two cards or events, never inside one; an emoji appears only where
+the skeleton puts one, and twenty-four «━» stand before every heading but a message's first. Rules name a heading
+without its emoji.
 
 ---
 
-## 3. Frontend mathematics — `index.html`
+## 2. Output — the skeleton
 
-- `ratio = (target − btc)/btc`; `1 + ratio = target/btc > 0` always.
-- `rawBeta` = up_beta | down_beta by the sign of `ratio`; null / non-number → card shows **NO BETA**.
-- `beta = rawBeta × stress` (normal 1.0 / panic 1.3 / crash 1.8).
-- Forecast: `growth = (1+ratio)^beta`; `pPct = (growth−1)·100`; `pred = cur·growth`.
-- Liquidation from `pred`, isolated, `LIQ_MMR = 0.0125`: LONG `pred·(1 − 1/L + MMR)`, SHORT `pred·(1 + 1/L − MMR)`. Fees and funding excluded. **Base on the card is `pred`; on the board it is the entry price `E`.**
-- `LIQ_MMR = 0.0125` was recovered by back-calculation from three of the Boss's real positions (XMR 1.28 %, YFI 1.25 %, LIT 1.13 %); the earlier 0.01 placed liquidation further away than reality — an error in the dangerous direction.
-- Confidence (0–100): `0.45·R²₁₄ + 0.25·R²₉₀ + 0.20·(1−min(div90,1)) + 0.10·(1−min(vol%/3,1))`; missing components drop out with renormalisation. Colours: ≥ 70 green, 40–69 yellow, < 40 red.
-- **R² in both rows (14d and 90d) shares one scale:** < 0.30 red, 0.30–0.60 yellow, ≥ 0.60 green.
-- ρ (`corr_90`): ≥ 0.75 green, 0.5–0.75 yellow, < 0.5 red. There is no separate 14d/90d beta-divergence glyph — divergence is already inside Conf.
-- **МДЛ gate** (`gateState`, pure display): red when `Conf < 40` OR `R²₁₄ < 0.25` OR (`corr_90` present AND `|ρ| < 0.5`); green when `Conf ≥ 70` and the rest hold; yellow otherwise. High Conf measures correlation-model quality, never direction.
+**Three Telegram messages, each a group of whole sections** — the layout the owner approved on 18.11.2026, whose look
+and wording change only by his decision. A message ends at the break line: one line holding U+2063 and nothing else.
+«⭐ STRONG» is the one English label. A section with nothing to print is omitted unless a rule gives it a status line;
+`[…]` marks a line printed only where its bracket says, and brackets never print.
 
-**Boss-approved display conventions — unchanged without his explicit request:**
-funding colour = payment direction for the pressed side, «зелёный = мне платят,
-красный = я плачу» (§3.1) · 14d beta on the card next to R² · МДЛ is the single
-model-trust signal, no duplicate icons · Min/Max blinking and the running edge
-borders are never removed (inv. 19); improvements may be proposed, never silently
-applied.
+````
+# 📊 АНАЛИЗ РЫНКА · Binance Futures
+Время анализа: дн ДД.ММ · ЧЧ:ММ Тбилиси
+Уровни — по закрытию ДД.ММ · пересчёт дн ДД.ММ 04:00
 
-**Production constants, one place each (inv. 20).**
+# 🧭 ГЛАВНОЕ — ЧТО ДЕЛАТЬ
+⚡ **Войти сейчас:** XXX шорт · XXX лонг
+⏳ **Ждать сигнала:** XXX шорт · XXX лонг
+⛔ **Не входить:** XXX в лонг — причина · XXX до ДД.ММ
+🌍 **Рынок:** 🔴 медвежий N/10
+📅 **Главное событие:** событие · дн ДД.ММ ЧЧ:ММ
+> **ВЕРДИКТ:** два–три предложения — что делает рынок, что делать сейчас, чего ждать, главный риск.
+
+━━━━━━━━━━━━━━━━━━━━━━━━
+# 🏆 ЛУЧШИЕ СДЕЛКИ
+**⭐ STRONG — сегодня N**
+[карточки STRONG по рангу, без ограничения числа]
+[N = 0:] STRONG = сигнал системы + подтверждённый катализатор + деньги в ту же сторону.
+[N = 0:] Ближе всех к STRONG:
+[N = 0:] • XXX шорт — чего не хватает
+
+**📈 ПЕРСПЕКТИВНЫЕ — N**
+[карточки по рангу, не больше десяти]
+[сверх десяти:] Ещё в очереди: XXX шорт · XXX лонг
+
+🔎 Проверено: N монет списка + M вне списка · событий на 7 дней: K
+⁣
+# ₿ BTC — ПРОГНОЗ НА 24–48 ЧАСОВ
+⚪ **НЕЙТРАЛЬНО** · обычный ход **±X.X%** · каждый 4-й раз больше **±Y.Y%**
+```
+ XX XXX ┐ сопротивление 2
+ XX XXX ┘
+ XX XXX ┐ сопротивление 1
+ XX XXX ┘
+ XX XXX ◄ ЦЕНА СЕЙЧАС
+ XX XXX ─ поддержка: минимум месяца
+```
+**Коридор:** $XX XXX – $XX XXX
+🟢 **Рост:** 4-часовая свеча закроется выше $XX XXX → путь к $XX XXX
+🔴 **Падение:** 4-часовая свеча закроется ниже $XX XXX → путь к $XX XXX
+Почему нейтрально на 2 дня: одно предложение — решающий факт.
+
+━━━━━━━━━━━━━━━━━━━━━━━━
+# 🌍 РЫНОК
+🔴 **МЕДВЕЖИЙ** · уверенность **N/10**
+🔴🔴🔴🔴🔴🔴⚪⚪⚪⚪
+Режим: стресс — резкое движение
+BTC **$XX XXX** · **±X.X%** за сутки
+Альткоины списка: **±X.X%** за сутки
+>> Почему N/10 — N из 10 признаков за падение
+>> 🔴 BTC за 2 недели: ±X.X%
+>> [девять строк дальше, в порядке §4]
+[таблица мира пресса]
+[WORLD:] Главное: одно предложение (источник, ДД.ММ)
+
+━━━━━━━━━━━━━━━━━━━━━━━━
+# 📈 ДЕРИВАТИВЫ BTC
+[блок пресса: площадки и минута, таблицу, строку факта]
+
+━━━━━━━━━━━━━━━━━━━━━━━━
+# 👥 ПОЗИЦИИ НА BINANCE
+[строки пресса]
+⁣
+# 📅 СОБЫТИЯ — 7 ДНЕЙ
+**🔥 дн ДД.ММ · ЧЧ:ММ Тбилиси · через N ч**
+**Событие**
+[reported, класс A или S:] ❔ Дата по вторичным источникам, не подтверждена
+[центробанк или данные:] Рынок ждёт: исход или прогноз, который закладывает рынок
+[центробанк или данные:] Выше / жёстче ожиданий → 🔴 BTC вниз · ниже / мягче → 🟢 BTC вверх
+Влияние: ⚪ нейтрально · BTC **±X.X%** · обычное движение
+Одно предложение — самая вероятная реакция и что делать с монетами ответа.
+
+**Ещё на неделе:**
+• дн ДД.ММ ЧЧ:ММ · событие — 🟢 бычье / 🔴 медвежье / ⚪ нейтрально, XXX **±X.X%** — что это значит
+
+[неполный поиск:] ⚠️ Поиск событий неполный: что не проверено.
+
+━━━━━━━━━━━━━━━━━━━━━━━━
+# 💵 ПОТОКИ В ETF США · млн $
+Источник SoSoValue · последний день с данными дн ДД.ММ
+✅ Данные актуальны[: торги дн ДД.ММ ещё идут]
+[таблица пресса, или строки охоты]
+🔴 BTC: одна строка — серия притока или оттока словами
+````
+
+**The card** — every trade of `ЛУЧШИЕ СДЕЛКИ` prints in these lines and in no other form:
+
+````
+**N. [STRONG:]⭐ STRONG · 🔴 ШОРТ XXX**[ · вне списка][ · разлок ДД.ММ (X.X%)]
+[ВХОД:] ⚡ **ВХОД СЕЙЧАС** — по рынку
+[ЖДАТЬ:] ⏳ **ЖДАТЬ** — вход ещё не подтверждён
+[STRONG:] 📅 **Катализатор:** ДД.ММ — событие · подтверждено: источник · известно с ДД.ММ (N дн.), с тех пор ±X.X%
+[STRONG:] 💰 **Деньги:** OI ±X.X% за сутки · продавцы XX%
+[ЖДАТЬ:] **Условие:** день закроется ниже $`X`
+[ЖДАТЬ:] сейчас $X · нужно ещё ±X.X%
+[ВХОД:] **Вход:** $`X` или выше — не выше $`Y`
+[ЖДАТЬ:] **Вход:** ≈ $`X` — в 04:00 Тбилиси, если условие выполнено
+**Стоп:** [ЖДАТЬ: ≈ ]$`X` (±X.X%)
+**Цель:** [ЖДАТЬ: ≈ ]$`X` (±X.X%) — закрыть половину, стоп → на вход
+[ВХОД:] **Остаток:** держать, пока день не закроется выше $`X`
+**Риск : прибыль:** 1 : 2
+**Маржа:** `M` USDT · **плечо:** `L`×
+**Позиция:** [ЖДАТЬ: ≈ ]X USDT · `Q` XXX
+**При стопе:** [ЖДАТЬ: ≈ ]−X USDT (−X.X% депозита)
+**На цели:** [ЖДАТЬ: ≈ ]+X USDT, остаток — без риска
+[причина §2:] ⚠️ Толпа уже в шорте — риск уменьшен вдвое
+[вне списка или факт сверх правила:] **Почему:** что за проект[; крупные игроки набирают шорт]
+👉 [ВХОД:] Открыть шорт по рынку, сразу поставить стоп и цель. [ЖДАТЬ:] Не входить, пока день не закроется ниже $X.
+````
+
+A long reads «🟢 ЛОНГ», «или ниже — не ниже», «выше» in the condition, «ниже» in
+`Остаток`, «покупатели» in `Деньги` and «лонг» in the instruction; a short reads the skeleton.
+
+**Head.** The brief's two lines, verbatim: «Время анализа:», the freeze minute (§5) and the line the run unit looks
+for (contract §4), and the book's close with the next UTC midnight in Tbilisi time.
+
+**`# ГЛАВНОЕ` prints its six lines on every run, an empty field reading `нет`.** «⚡ Войти сейчас» and «⏳ Ждать сигнала»
+name every ⚡ and ⏳ card, coin and side in words («LIT шорт»), in rank order. «⛔ Не входить» names each list coin a veto
+refused today (§4), or whose long a material cliff closes while the book enters nothing on it, with the side and one
+word of reason («GRAM в лонг — разлок») — bare, or `XXX до ДД.ММ` where a dated event at `primary` or `archive` lifts
+it; never an outside-list coin or one the book could not read. «🌍 Рынок» is §4's market verdict; «📅 Главное событие» the
+nearest item of the next 48 hours that acts on the whole market or on a card's coin, else the week's — with none in the
+window, the nearest class B or S date of the horizon store beyond it, «— через N дн.»; never a past item or a date the
+run set. **«ВЕРДИКТ:» is the answer's one verdict** — two or three sentences: the market's state, what to do now, what
+to wait for, the main risk — no unprinted price and no code span; a positioning fact names its coin («крупные игроки
+набирают лонг по BTC»).
+
+**`# ЛУЧШИЕ СДЕЛКИ` carries every trade the engine offers, as cards:** a list entry due today (§4) · an outside-list
+candidate that passed §3B · a list trigger within the week's reach · a forward item of the hunt at its book trigger.
+An entry is ⚡; a trigger and a forward item are ⏳, never an instruction to open now. A coin the book holds, or refused
+by a veto, the liquidation test or a `STRIKE`, has no card. Every run offers the best entries of its own minute, a coin
+recommended before included. **The week's reach** is `√7 × atr20 / √(8/π)`, distances in `atr20` units.
+
+**Groups and rank.** STRONG — every card meeting §8's four conditions, no cap; ПЕРСПЕКТИВНЫЕ — every other card, at
+most ten, the rest named in «Ещё в очереди:». With no STRONG card the definition line and «Ближе всех к STRONG:» print —
+up to three coins meeting §8's condition 1 or 2 and not all four, nearest first, each with its side and what it lacks
+(«LIT шорт, TRX шорт — сигнал есть, катализатора нет»). Numbers run on across the groups, ⚡ before ⏳ inside each:
+STRONG by the nearer catalyst date, then the larger 24-hour turnover; ПЕРСПЕКТИВНЫЕ by more of §8's conditions 1–3
+met, then no ⚠️ before ⚠️, then ⚡ by a coin whose large players build its side (§16) and ⏳ by the trigger nearest the
+frozen price in `atr20` units, then turnover — the order the ladder sizes (§4). No probability prints, and none ranks.
+
+**The card's lines** follow the card template, and these rules fill them:
+
+- **The header** carries «вне списка» off the list and «· разлок ДД.ММ (X.X%)» for a smaller cliff in the window; on
+  STRONG, «📅 Катализатор:» is the hunt's event, date, publisher's host and «известно с» (§4), «💰 Деньги:» its `FLOW`.
+- **Every number of a card is the press's:** «Вход», its «не выше / не ниже $`Y`», «Стоп», «Цель», «Остаток»,
+  «Условие» and «сейчас … нужно ещё» are the brief's card line as it prints them, the money lines `press.py final`'s
+  (§4); «Вход» on ⚡ is the frozen price, decided once and never re-taken, and «Цель» a plan for the money, never an
+  edge. Where «Остаток» lies beyond the stop, the card's order says what comes first.
+- **⚠️ «<причина> — риск уменьшен вдвое»** has three causes: «событие ДД.ММ» — an event on the coin in the holding
+  window, impact `ВЫСОКОЕ`, effect against the side, dated only at `primary` or `archive`, the trader's; «мало
+  ликвидности» and «толпа уже в лонге / в шорте», the press's — the brief's ⚠️ on the card, printed as it reads.
+  It halves the risk (§4) and bars STRONG; «— позиция минимальная» ends it where the owner's floors set the size.
+- **«Почему:»** prints off the list — the project, then a dated event or the large players' class of the side — and
+  on a list card only for a fact beyond the book's rule.
+- «Риск : прибыль: 1 : 2» and the tier's margin print at the owner's request; no other constant of the construction
+  prints, and the stop line carries no money.
+
+**«🔎 Проверено: …»** is the line `press.py state <stem>` prints after the hunt, as it prints it — the list coins the book
+read, the outside rows, the dated events ahead; where the search did not complete — the book unread, a hunt failed, a
+lane short — it reads «🔎 Поиск кандидатов неполный: <что не проверено>».
+
+**`# ₿ BTC`.** Every price is the brief's map (§4a), to the whole dollar: its zones from the highest, two a side at
+most, each a «┐»/«┘» pair and a zone of one price a «─» line naming its level, the zone holding the price around «◄
+ЦЕНА СЕЙЧАС», «Коридор» its corridor, «🟢 Рост» the bear cancel and the next resistance, «🔴 Падение» the bull cancel
+and the next support; a side with none prints «нет — цена у максимума / минимума месяца $X», and with BTC's hours unread the map does not print. **The
+word is never a distance to a level or a touch probability:** it names the scenario the evidence favours — where the
+price stands in the map, how BTC reached it, a print it answered, the positioning classes, the ETF days — and is
+`НЕЙТРАЛЬНО` where they disagree, «Почему» then naming the cancel price that decides, and a class B or S item of the
+next 48 hours with its branch. «обычный ход» is the brief's
+two-day median and «каждый 4-й раз больше» its upper quartile, both signed by the word.
+
+**`# РЫНОК`.** The brief's verdict, gauge, regime word and BTC and list lines — «Альткоины списка» the median
+24-hour change of the list's coins without BTC; the quote one line per indicator in
+the brief's order and colour, a figure only where the answer prints it nowhere else; the world table as the brief
+prints it. «Главное:» carries at most two of the hunt's `WORLD` lines, each one Russian sentence with outlet and
+date, and is omitted on `WORLD none`. The verdict, the regime word and the world lines are context: they add, move
+and gate nothing.
+
+**`# ДЕРИВАТИВЫ BTC` and `# ПОЗИЦИИ НА BINANCE` print the brief's blocks as they read** — its venues, minute, rows
+and fact line, or its one line where no venue answered, its liquidations by venue and stamp check going to the
+appendix; BTC's two classes, the crowd's breadth over the list's coins without BTC with each side's coins in brackets,
+and every coin a side the large players build, by turnover, unless the positioning read was refused whole; with no
+line the section drops. **The tracked whales print nowhere in the answer** — their own bot carries every action
+within seconds (owner's decision of 03.12.2026), so the brief's `КИТЫ` lines are neither printed nor summarised.
+
+**`# СОБЫТИЯ — 7 ДНЕЙ`.** An item prints only where it names BTC or a list coin, acts on the whole market — a print, a
+proceeding, a venue's rule, a central bank, a mega-cap report, the options expiry — or names a coin that carries a card;
+**a cliff under `UNLOCK_MATERIAL` prints on its coin's card and nowhere else** (§6a). **The window is
+seven days from the freeze plus the last 24 hours;** an event beyond it waits in the horizon store, one with no date
+never prints. The header's sign is 🔥 for the main event, 🔺 bullish, 🔻 bearish, 📅 otherwise; «через N ч», «через N
+дн.» from 48 hours, «сегодня», «✔️ уже было» — an item's day, hour and distance are what `press.py state` prints beside it.
+The sentence gives the likeliest reaction and what to do with the answer's coins — for a coin with no card, its book
+trigger on the event's side and the distance, or that the book holds or could not read it. **A past item** prints
+«Реакция:» and «Что меняет:», only where the payload shows its reaction or BTC travelled more than its `ordinary` day
+from the print's hour — the high less the low of `fapi/v1/klines?symbol=BTCUSDT&interval=1h&startTime=<ms>&limit=25`,
+over that hour's open. Five full items at most, class B and S items of the next 48 hours first, then the
+nearest; six «Ещё на неделе» lines at most, nearest first, each a dated event ahead found this run, its word, range and
+one clause; a past item prints as a full item or not at all. «⚠️
+Поиск событий неполный: …» ends the section exactly where §7 item 91 holds, naming the coins short, at most six and «и
+ещё N», and «часть монет вне списка».
+
+- **The world's scheduled week prints** — every rate decision of the Fed, the ECB, the Bank of Japan and the Bank of
+  England, every US CPI, PCE, payrolls and GDP, every quarterly report of NVIDIA, Microsoft, Apple, Alphabet, Amazon,
+  Meta and Tesla the hunt dates in the window: two at most as full items, the next 48 hours' first, the rest as «Ещё на
+  неделе» lines («чт 29.10 17:15 · ЕЦБ: решение — пауза, ⚪ нейтрально, BTC ±1.2% — …»). **«Рынок ждёт:»** is
+  the outcome or the consensus forecast the market prices, from the hunt's `ITEMS` sentence or the trader's one search
+  «<bank> <month YYYY of its next decision> rate odds markets price» — «Рынок ждёт: паузу,
+  ставка 3.75–4.00% (≈94%)», «Рынок ждёт: +60 тыс. рабочих мест», or «Рынок ждёт: не найдено». **Its branch line
+  follows:** a print above its consensus or a bank harder than priced lifts the expected rate — 🔴 for BTC — and the
+  reverse 🟢; with «не найдено» it does not print.
+- **Every item ahead, and BTC, carries a verdict:** the word — БЫЧИЙ, МЕДВЕЖИЙ or НЕЙТРАЛЬНЫЙ, printed «бычье»,
+  «медвежье», «нейтрально» — the measured range (§4) it signs, and «обычное движение», «резкое движение» on the venue's
+  item alone. **A direction rests only on a logged fact about how the event lands against what is priced** — a nowcast,
+  guidance, a leak, a docket, a vote count — never on the instrument's own trend; without one the word is neutral, the
+  range «≈ ±a%», and an item that binds nothing is an «Ещё на неделе» line. **A coin event's kind where §8 lists it
+  signs its word** — a long kind бычье, a short kind медвежье, a cliff only with the share the unlock lane counts —
+  printed and scored, taking nothing away. **A verdict on a logged fact may only take away** — its effect sets ⚠️'s
+  «событие» and the sheriff's `catalyst` cause — save §8's STRONG; its effect and impact tag (§6) are logged, and it is
+  scored.
+- **The source class decides what prints** (§6, applied by the hunters): a date backs a card only at `primary` or
+  `archive`; at `reported` a class A or S item prints with «❔ Дата по вторичным источникам, не подтверждена» and, where
+  its record carries two dates, «по другому источнику — ДД.ММ», a class
+  B print of an agency's published calendar without it, and either may only hold, weaken
+  or close a side — never a level, a figure (a cliff's share excepted) or `XXX до ДД.ММ`; at `none` nothing prints. An
+  item whose publisher did not answer this run does not print, save a primary date inside 48 hours. **Classes:** A — an
+  event naming a coin; S — a dated systemic proceeding; B — a scheduled macro print, two full items at most; C — a world
+  shock, printed only where the frozen payload shows its reaction.
+- **A cliff at or above `UNLOCK_MATERIAL`** — 1.0 % of the circulating supply the unlock lane counts — **inside the
+  holding window closes the coin's long** and prints as a class-A item «разлок X.X% предложения (<получатель>)»,
+  effect ШОРТ, impact `ВЫСОКОЕ`, verdict МЕДВЕЖИЙ, «❔» until the protocol's schedule dates it; it opens no short, and an
+  escrow returning most of each release is no cliff. **A perpetual whose `deliveryDate` falls inside the window has no
+  card.**
+- **The venue — Binance itself — is a class of its own:** where the hunt's `VENUE` line carries a publication of the
+  72 hours before the freeze putting its withdrawals, reserves, wallets or contracts in question, it is `СОБЫТИЯ`'s
+  first item, 🔥, dated by that publication, «Влияние: ⚪ нейтрально · BTC **±X%** · резкое движение», its
+  sentence on capital held on the exchange, and «ВЕРДИКТ:»'s main risk — never held to class C's payload test, never a
+  coin's catalyst; a state with no such publication prints nowhere.
+
+**`# ПОТОКИ В ETF США` prints the brief's table where the ETF record stands with every session caught**; else the
+hunt's `ETF` line fills it — newest session first, `—` where an asset has none, «За 3 дня» each column's sum — the
+record's days kept where it stands; «: торги дн ДД.ММ ещё идут» while a US session is open, «⚠️ Данные устарели: нет
+сессии дн ДД.ММ» per closed session missing, «⚠️ Потоков нет: данные не получены» alone on `ETF none`. The fact line
+names BTC's run of same-sign sessions and whether it grows.
+
+**Numbers.** An order number on a card — entry, stop, target, trigger, `Остаток`'s level, quantity, margin, leverage —
+is a code span, its `$` and unit outside and no separator inside. Every other number of four or more digits groups its
+thousands with U+00A0, never an ASCII space.
+
+---
+
+## 3. Candidates
+
+**A — the list** is `tokens[]` cut from `index.html` at run time, never counted here; every coin's book state is in
+the appendix.
+
+**B — outside the list: a mandatory search on the book, at most three cards a side, a STRONG card beyond them.** The book
+runs on every row of `x` passing the four filters that is not a symbol of `c`; a row it prints an entry due for is a
+candidate, and nothing else is. A candidate is published or refused in the appendix by a
+named rule — filter 3, an unlock, the large players' class, the forming day's stop, the half-way test, the liquidation
+test, a veto. Slots go, per side, to a dated event naming the side, then the large players' class of the side (§16),
+then turnover; a candidate whose large players stand against its side is refused. An outside-list card is
+ПЕРСПЕКТИВНЫЕ unless all four of §8's conditions hold, and its «Почему» names the project. Every published coin is a row
+of `x` — a Binance USDⓈ-M perpetual — priced at that row.
+
+**The four filters, in this order:**
+
+1. the symbol ends in `USDT`;
+2. it contains no `_` — a dated delivery or a COIN-M contract;
+3. the underlying is a crypto token whose protocol the run can name — never a tokenized equity or index product —
+   decided by one recorded search on the symbol and «Binance futures»; a refusal without it is a gap;
+4. 24-hour turnover at or above **$10M**, and a place in CoinGecko's top 100 by market capitalisation —
+   `https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=1`, read
+   once, a row passing where its base asset, a leading `1000`, `10000`, `1000000` or `1M` set aside, equals an
+   object's `symbol`, case ignored. A refused, short or malformed read admits no outside row.
+
+**Filters 1, 2 and 4 are the press's (§4a); filter 3 is the BOOK hunter's (§16 C), or the trader's for a row the
+hunt did not reach.** A multiplier symbol is admitted, its levels in the exchange's units; field names are read from
+the payload, never typed here.
+
+---
+
+## 4. The book, the cards and the run's computations
+
+**The trade is the program's, and the run cuts no level.** `vps/book.py` is a trend system its archive replays with
+costs (§4a), and **every number the answer prints is the press's** — `vps/press.py`, run before the session (§5): the
+trader prints it as the brief gives it, sizes the cards it ranks with `press.py final` and checks the answer with
+`press.py check` (§14). No value is typed, computed in a program of the run's own or re-derived: a number the brief and
+the press's commands do not carry is a number the answer does not print.
+
+**The brief's cards are the book's states at the frozen price:** ⚡ an entry due today, ⏳ a trigger within the week's
+reach. **A hold gives no card** — the late card lost on the archive replay of 26.11.2026. **One coin, one side — the book's;** no word, week or view moves a side, level or status. **A dated event naming
+a side makes a flat coin a forward ⏳ card at its book trigger on that side** — an outside row only from the brief's
+forward rows; the event nominates, the book prices, and no figure the event carries moves a level. **The press's
+refusals stand:** the forming day's stop, the half-way and liquidation tests, and the large players against an entry.
+
+**What else acts on a state is closed, and every act takes away:** an entry is refused by a material cliff on a long, a
+delivery date in the window or a `STRIKE`, and halved by a ⚠️ cause or a `CUT`; a trigger is left out where a cliff or a
+delivery closes its side; a hold or an exit is never acted on. **Every state not published as printed is named in the
+appendix with the rule that acted.**
+
+**«Известно с»** is the earliest publication time among the dated records this run read stating the event's date —
+the publisher's own, or the earliest dated hit of one search «<project> <event> announced» — never a date first seen or
+stored; **the move since and the age** — whole days, or hours under one day, «(5 ч)», «(<1 ч)» — are `press.py scale
+<stem> <SYM>@<that time>`'s, measured for a card's event.
+
+**A verdict's range is measured and its word judged:** the range is what the event's coin — BTC where it names none —
+moves in two days, the median and the upper quartile of its last thirty, and `press.py state <stem>` prints it beside
+every item of the window («ZEC ±8.0…12.4%»): a neutral word takes the median, «±a%», a direction signs both, «+a…+b%»,
+«−a…−b%», and an item with none prints «ход не измерен» in place of the range and the movement word. **No past instance
+of an event's kind is looked up:** over 313 rate decisions, minutes and US prints of 2021–2026 BTC's own last month told
+the size of its move better than the kind's own past did, four instances or more of the 365 days before (map §10).
+
+**Every card is sized by the owner's ladder** — `analyst/owner.json` `card` (§11) — through `press.py final`: its tier,
+its rank in its group and a halving where ⚠️ prints or the sheriff CUT it (§4a). No budget and no cap, no line sums the
+cards, and a missing or unreadable `card` key prints «Маржа: нет данных» in place of the size lines.
+
+**The market verdict is the press's count of ten indicators** (§4a), never judged; where the ETF record does not stand
+or misses a session, the hunt's `ETF` line colours the fifth and `press.py final` counts again. The bands are
+declarations, the confidence a count and never a chance, and the verdict is scored (§12). **No direction enters but as
+code its archive replays out of sample after costs;** the positioning classes read what accounts hold and may only take
+away.
+
+---
+
+## 4a. The press — what `vps/press.py` computes before the model starts
+
+**Read by code and the Architect, never by a model.** The press runs in the run unit after the writer and before the
+session, and writes `analyst/press/<stem>.json`, its record, and `<stem>.md`, the brief the trader reads; a run with no
+brief of its payload presses in its own read (§15). Each rule below is implemented once, in that program under its
+selftest, which pins every value it restates against this text (inv. 21, 38); a lane that fails is `unread` in the
+record and never stops the press.
+
+**The book** is `vps/book.py` on every symbol of `c` and every outside row passing filters 1, 2 and 4 (§3B), under the plan
+the scorecard and the exam read: a daily close beyond the prior `ENTRY_N` days' extreme opens a trade at the next open,
+its stop `STOP_ATR × ATR(ATR_N)` away, half at its target, the rest's stop at the entry; a close beyond the prior
+`EXIT_N` days' opposite extreme closes it at the next open, the stops intraday. **What today's open or today's bar has
+closed is held no more:** the coin is flat, `left` naming its side and why. **The card is
+`book.card_of()`'s at the frozen price:** an entry's void `STOP_ATR / 2 × atr20` inside its stop and its target `T = P +
+side × 2 × |P − stop|`; a flat symbol's two triggers with their estimated stops, a card within the week's reach `√7 ×
+atr20 / √(8/π)`. **An entry is refused** where its forming day reached its stop, where `|P − stop| < STOP_ATR / 2 ×
+atr20`, by the liquidation test, and where the large players stand against its side — an outside row at all (§3B), a
+list row with the crowd on its side. **BTC is a row of `c` and never a card.** The press warns a card where the crowd is
+on its side and where its turnover is under filter 4's.
+
+**Production functions are cut by NAME from the tree's `index.html`, never copied:** `marketRegime` with `EFF_TREND`,
+`REG_STRESS_Z`, `H_NOISE` and `VOL_HARD`; `sigmaDay` with `ENTRY_CHASE_SD`; `lStruct` and `liqPrice` with `RISK_Z`,
+`H_REACT`, `LIQ_MMR`, `L_CAP`, `L_MIN`, `VOL_HARD`, `VOL_STOP` and `FEE_TAKER`, run once under node.
+
+**Every card is sized by the owner's ladder** — `analyst/owner.json` `card` (§11) — at its anchor (the frozen price on
+⚡, the trigger on ⏳) on the distance its stop prints:
 
 ```
-LIQ_MMR 0.0125 · H_NOISE 168 · H_BTC 168 · H_REACT 12
-L_CAP 7 · L_MIN 2 · INV_FLOOR_SD 2.0 · INV_CAP_SD 6.0 · MAX_MARGIN_LOSS 0.35
-EFF_TREND 0.6 · PACE_Z 0.25 · VOL_ABNORMAL 2.0 · VOL_HARD 0.02 · VOL_STOP 0.03
-RES_Z 1.0 · RES_R2_CAP 0.90 · FEE_TAKER 0.0005 · FUND_PAY_7D 21 · ARM_R 1.0
-RR_MIN 2.0 · TGT_SIGMA_MIN 1.0 · ENTRY_CHASE_SD 0.5 · REG_STRESS_Z 2.0
-DAY_RANGE_ABNORMAL 1.39 · CAT_WINDOW_D 14 · TIER_STRONG 70 · TIER_MID 50
-TIER_MIN 35 · STALE_WARN_MIN 75 · STALE_CRIT_MIN 130 · TICK_STALE_MS 90000
-LEVEL_BARS 90 · LEVEL_BARS_30 30 · FUND_H_DEFAULT 8
+tier     ⭐ STRONG, rank r in its group: margin = card.margin_strong_usdt[r], risk = card.risk_strong_pct[r]
+                                         (a rank past the list takes its last value)
+         📈 ПЕРСПЕКТИВНЫЕ, rank r too:   margin = card.margin_other_usdt[r], risk = card.risk_other_pct[r]
+         × risk.risk_mult_high where ⚠️ prints or the sheriff CUT the card
+R$       = capital.usdt × risk / 100
+d        = |anchor − stop| / anchor          f = d + 2 × FEE_TAKER
+vol_h    = atr20 / (anchor × √(8/π) × √24)
+Lmax     = floor(min(lStruct(d, vol_h), card.lev_max)), at most 2 where vol_h ≥ VOL_HARD; isolated margin
+L        = min(Lmax, floor(R$ / (margin × f)))
+           L ≥ card.lev_min:  notional = margin × L
+           L < card.lev_min:  L = card.lev_min, margin = max(card.margin_min_usdt, R$ / (L × f)), notional = margin × L
+margin   never above the tier's or card.margin_max_usdt, never below card.margin_min_usdt
+qty      = notional / anchor, rounded DOWN to three significant digits;   position = qty × anchor
+loss     = position × f                                  «При стопе: −X USDT (−X.X% депозита)»
+gain     = qty/2 × |T − anchor| − qty/2 × anchor × 2 × FEE_TAKER    «На цели: +X USDT, остаток — без риска»
 ```
 
-### 3.1 Trade side — explicit input
+**The liquidation test refuses a card where production gives no leverage the owner trades** — `vol_h ≥ VOL_STOP`, or
+`Lmax` under `card.lev_min`, never under production's `L_MIN`. `risk.risk_pct_medium` and the side and book ceilings
+are the scorecard's.
 
-`currentSide ∈ {long, short}`, default `long`, set by the ЛОНГ/ШОРТ buttons, not
-persisted to localStorage.
-
-**Slider direction ≠ position side.** The slider sets a BTC scenario; the header
-reads `BTC ВВЕРХ` / `BTC ВНИЗ`.
-
-From `currentSide`: the leverage formula (§3.2) and the funding colour. From the
-sign of `ratio`: beta choice, slider/button/arrow colours, both liquidation rows.
-
-**Funding colour = the economic effect for the PRESSED side** — green «мне
-платят», red «я плачу». Deriving the side from `ratio` inverted the colour
-exactly when risk was being measured.
-
-### 3.2 Leverage engine — three independent ceilings
-
-All three are computed at a **7-day horizon** (`H_NOISE = H_BTC = 168`); the
-minimum wins, rounded DOWN.
+**The BTC map, computed, never drawn:** `fapi/v1/klines?symbol=BTCUSDT&interval=4h&limit=181`, its last row the forming
+bar, with the daily read, the payload's BTCUSDT row and BTC's hours (below):
 
 ```
-Invalidation level (invalidationInfo):
-  ref   = min30 / max30   (absent -> min90 / max90, inv. 9)
-  ref beyond entry -> src = 'вход'      no structure left, only noise
-  structPrice = ref ∓ ½σ_day
-  dist = clamp(dStruct, 2σ_day, 6σ_day)          INV_FLOOR_SD, INV_CAP_SD
-
-1. STRUCTURE  L = 1/(dist + 1.645·Vol·√12 + MMR)          H_REACT = 12 h
-2. NOISE 7d   need = LONG 1−e^(−q), SHORT e^q−1,  q = 1.645·Vol·√168
-              L = 1/(need + MMR)
-3. BTC CRASH  D = 2·btc.volatility·√168
-              move = |(1 ∓ D)^β_adv − 1|                  L = 1/(move + MMR)
-              β_adv = |β90 of the opposite direction|, tightened by the tail
-              beta only when tail_r2 ≥ 0.10
-
-RESULT = floor( min(three ceilings, cap) )
-cap: L_CAP 7 · vol7/vol90 > 2 -> 3X · Vol ≥ 2 %/h -> 2X · Vol ≥ 3 %/h -> no leverage
-RESULT < L_MIN -> «БЕЗ БЕЗОПАСНОГО ПЛЕЧА» + fixHint
+P          the frozen price
+levels     H  the payload's 24-hour high and low       D  the previous closed UTC day's high and low
+           W  the highest high and lowest low of H and the last 42 closed four-hour bars    M  the same over all 180
+           S  every fractal of the 180 bars — a high above the two bars' highs on each side, or a low below their
+              lows — the newest two bars carrying none
+width      w = ENTRY_CHASE_SD × sigmaDay(vol) × P, vol that of BTC's hours
+zones      every level sorted by price; from the lowest, a level joins the open zone while within w of its lowest
+           level, else opens the next; a zone of fewer than two levels is dropped
+in-zone    the zone holding P;   S1 S2 the two zones wholly below P, nearest first;   R1 R2 the two above
+cancel     bull: the lowest level of the first of the in-zone, S1 and S2 lying 0.25 × vol × √4 × P, a quarter of a
+           four-hour deviation, or more under P; bear: the highest of the in-zone, R1 and R2 so far above it; a side
+           with none takes the corridor's edge
+corridor   P × exp(± vol × √48)
 ```
 
-**Why exactly three.** Structure — «can I exit at my own level before the
-exchange does, plus 12 hours of reaction time». Noise — «will chop alone take me
-out within a week». BTC crash — «do I survive a systemic move». They rest on
-different quantities (distance to the reference / Vol / β), so the binding
-ceiling differs per coin and the board names which one binds (`dec.binding`).
+**The regime word is produced, never judged:** `marketRegime` is cut from `index.html` with its constants (§4) and run
+on BTC's hours, read from the exchange at the freeze: `vol` by `main.py`'s formula on the 90 days of closed hours
+(`interval=1h&limit=1500`, twice), `r7'` and `r14'` the frozen price over `p7` and `p14`, the opens of the same minute
+seven and fourteen days before the freeze (`interval=1m&limit=1`), less one; an hour or a minute missing → `ДИАПАЗОН`.
+Four prices go to the state alone: `bull, bear = p14 × (1 ± EFF_TREND × vol × √(2 × H_NOISE))` and `hot, cold = p7 × (1 ± REG_STRESS_Z × vol × √H_NOISE)`, the last two omitted
+where `vol ≥ VOL_HARD`; `marketRegime` at `bull` returns `eff = EFF_TREND`, which the run verifies.
 
-**Both distance clips are mandatory.** Without the 6σ cap an entry mid-range
-produced «no leverage», reading a distant reference as huge risk instead of as
-absent guidance; under `capped` the card says plainly that there is no nearby
-reference and the stop must be held manually. Without the 2σ floor a move smaller
-than two daily sigmas — noise, not a broken idea — would be promised as an exit.
-
-**Horizon 7 days, not 30.** 30 days was the single most sensitive parameter in
-the system — alone it moved the verdict two leverage steps. 7 days is the upper
-bound of the Boss's typical hold.
-
-### 3.3 Liquidation-touch probability — `liqTouchProb`
+**The scale,** per instrument on its 400 daily rows, the last the forming day and never a sample, the close field 4:
 
 ```
-d = 1/L − MMR;   LONG b = −ln(1−d)   SHORT b = ln(1+d)
-P(touch within H) = 2·(1 − Φ( b / (Vol·√H) ))     reflection principle, drift = 0
+day        |close / previous close − 1| of one closed UTC day
+ordinary   the median of `day` over the thirty closed days before the freeze
+two-day    |close / close two days earlier − 1|; its median and upper quartile — rank ⌈0.75 n⌉ — over those thirty
+           days, in per cent, one decimal: an event's range (§4), taken of BTC and of every coin the book reads
 ```
 
-Shown as a 7d / 14d / 30d ladder from the **pressed** leverage button
-(`currentLev`), not from the RESULT.
-
-**Liquidation is a TOUCH event, not a terminal value** — the reflection principle
-doubles the probability against the naive estimate. Risk is heavily back-loaded:
-at Vol 1 %/h and 3X it is ~0 % over 7d, 3 % over 14d, 15 % over 30d. The touch
-formula lives once, in `touchProb(vol, b, hours)`; break-even (§3.11) and
-§3.17 use the same function — two copies of the reflection principle would
-inevitably diverge.
-
-**R² deliberately does not enter.** The position is not hedged against BTC, so
-liquidation is caused by the coin's full move, not by the idiosyncratic part.
-
-Side asymmetry is built in: price is unbounded upward, so at equal leverage a
-short is always riskier than a long (Vol 1.0 %/h, 3X: long 14.6 %, short 29.6 %).
-
-### 3.4 Margin risk — the fourth ceiling, HARD
-
-`MAX_MARGIN_LOSS = 0.35`: exiting at the structural stop must not cost more than
-35 % of margin. Professional replacement for «keep the stop within 10 %» — the
-distance is set by the coin's structure, so what gets limited is the LEVERAGE,
-not the stop. The division `MAX_MARGIN_LOSS / dist` lives in exactly one function,
-`lMoney(dist)` (inv. 20).
+**The market verdict is ten indicators, counted, never judged;** `ordinary` is BTC's (above):
 
 ```
-hard mode      ⇔  inv.capped === false
-contribution   =  max( lMoney(dist), L_MIN )
-decision fields   parts.money · moneyHard · moneyBelowMin
+ 1 BTC за 2 недели      r14' at the frozen price    🔴 < −ordinary·√14 · 🟢 > +ordinary·√14 · ⚪ between
+ 2 BTC за неделю        r7'                         🔴 < −ordinary·√7  · 🟢 > +ordinary·√7  · ⚪ between
+ 3 BTC за сутки         BTC's chg in the payload    🔴 < −ordinary     · 🟢 > +ordinary     · ⚪ between
+ 4 Тренд-система        the book's list states      🔴 two thirds or more held or entered short · 🟢 the same long · ⚪
+ 5 ETF                  the hunt's BTC sessions     🔴 three outflows · 🟢 three inflows · ⚪ otherwise or none
+ 6 Деньги на фьючерсах  the DERIV class             🔴 новых шортов · 🟢 новых лонгов · ⚪ unchanged, closing or unread
+ 7 Funding              the DERIV funding           🔴 above 0.01 % · 🟢 below 0 · ⚪ between or unread
+ 8 Крупные игроки BTC   BTC's large class           🔴 набирают шорт · 🟢 набирают лонг · ⚪ none or unread
+ 9 Толпа BTC            BTC's crowd class           🔴 в лонге · 🟢 в шорте · ⚪ none or unread
+10 Акции США            QQQ's week                  🔴 below −1 % · 🟢 above +1 % · ⚪ between or absent
+verdict     МЕДВЕЖИЙ where 🔴 ≥ 5 and 🔴 − 🟢 ≥ 3; БЫЧИЙ the mirror; else НЕЙТРАЛЬНЫЙ — and wherever three or more
+            are unread («⚪ НЕЙТРАЛЬНЫЙ · данных мало»)
+confidence  the count of the verdict's colour, «N/10»; НЕЙТРАЛЬНЫЙ prints «перевеса нет»
 ```
 
-**The condition is exactly `capped`, nothing else.** A clause `src ≠ 'вход'` was
-rejected as arbitrary: at two different entries `dist` hits the same 2σ floor, so
-the stop is mathematically identical and the rule must behave identically — with
-the clause, an entry BELOW a broken low would have *lifted* the limit.
 
-**The 2σ floor participates in hard mode, the 6σ cap does not.** A stop cannot be
-placed quieter than noise, so 2σ is an honest minimum distance and money rules
-apply to it. A level clipped by the 6σ cap is drawn, not tradable; the row stays
-informational.
+**The world table** reads `BZUSDT`, `XAUUSDT`, `QQQUSDT` and `SPYUSDT` from `x` — `lastPrice`, two decimals under 1 000
+and the whole unit above, `priceChangePercent`, and the week as `lastPrice` over the open of the same minute seven days
+before; a symbol absent from `x` drops its row.
 
-**The `L_MIN` floor is mandatory (inv. 26).** `loss/margin = dist·L` is
-independent of position size, so the money rule speaks about the SHARE OF THE
-ACCOUNT, not about survival. Without the floor, 538 of 1230 control setups
-received «no safe leverage»; with it, none. When the stop does not fit even at
-`L_MIN`, `moneyBelowMin` rises and the board says to take a smaller share of the
-account instead. Measured price of the rule: 22 % of control setups get lower
-leverage; across 3243 comparable setups on both sides not one case of leverage
-rising.
-
-### 3.5 FDV
-
-`fdv_mc` in the badge next to the rank. Thresholds: grey < 1.5, yellow 1.5–3, red
-> 3. **Context for unlock risk, never a standalone long/short trigger** — it says
-how large future issuance is relative to float, i.e. which coins to check by hand.
-Optional field (inv. 9); no max supply → not drawn.
-
-### 3.6 Forecast uncertainty band — NOT IMPLEMENTED, reasoning fixed
-
-`pred` is the conditional mean of only the part of the move BTC explains. The
-idiosyncratic part is unforecastable by construction:
+**The positioning read** — the owner's question of 09.10.2026: where the large players enter and in which coins, on
+the exchange's own statistics, `primary` on §6's terms:
 
 ```
-σ_idio(hour) = Vol·√(1−R²)      signal/noise = √(R²/(1−R²))
+reads     per coin, its perpetual's symbol <S>, each curl -sS -L -m 20, keyless, from fapi.binance.com:
+            oi       /futures/data/openInterestHist?symbol=<S>&period=4h&limit=180
+            large    /futures/data/topLongShortPositionRatio?symbol=<S>&period=4h&limit=180
+            crowd    /futures/data/globalLongShortAccountRatio?symbol=<S>&period=4h&limit=180
+            funding  /fapi/v1/fundingRate?symbol=<S>&startTime=<ms, 30 days before the freeze>&limit=1000
+            taker    /futures/data/takerlongshortRatio?symbol=<S>&period=4h&limit=180
+fields    oi: timestamp, sumOpenInterest — the open interest in coins; large and crowd: timestamp,
+          longShortRatio; funding: fundingTime, fundingRate. Every value arrives as a string: cast and
+          finite, and above zero but for fundingRate, or the row is dropped
+shape     a document whose rows lack those keys has CHANGED SHAPE: the read is refused for the run and
+          named, never recorded as coins classed none (map inv. 22)
+series    each sorted by its time field, oldest first, a row stamped after the freeze dropped — the read is
+          the market of the freeze, as every read of the run is. A coin is `unread` where oi, large or crowd holds
+          fewer than 84 rows — fourteen days — or its fundings reach back fewer than fourteen days
+k         42 rows, seven days of four-hour rows
+change    at every row t ≥ k:   dL(t) = ln(large[t] / large[t−k])
+                                dC(t) = ln(crowd[t] / crowd[t−k])
+                                dQ(t) = ln(oi[t] / oi[t−k])
+now       the newest row
+day       d1L = ln(large[now] / large[now−6]), the 24 hours before the freeze; `oi24` the flow's (below)
+null      the coin's own values of each change at every t from k to now, now included; the coin's own
+          crowd at every row; the coin's own fundingRate at every settlement read
+q25 q50 q75   the values at rank ⌈0.25 m⌉, ⌈0.50 m⌉ and ⌈0.75 m⌉ of a null's m sorted values
 ```
 
-At typical R² = 0.15–0.36 signal/noise = 0.42–0.75, i.e. **the coin's own move
-exceeds the part explained by BTC**. A 5–15 % simulation-vs-fact divergence is the
-expected width of the distribution, not a model defect. A separate «signal/noise»
-metric is therefore meaningless — it is identical to R², already on the card (§8).
-The practical answer to this risk is the liquidation probability (§3.3), not a
-band on the forecast.
-
-### 3.7 Board CRYPTO FUTURE — the work surface
-
-Full-screen overlay (`#board`, z-index 5000), opened from a card. The card is the
-shop window, the board is the desk; there is no duplication by construction. One
-coin at a time, session state only.
-
-**Block order lives ONLY in the concatenation at the end of `boardHtml`** — the
-blocks are computed above in their original order because of variable
-dependencies. Reordering means moving 14 strings, never the code (inv. 15).
-
 ```
-1 ИТОГ·СТОРОНА·ПОТОЛОК   2 ПОЧЕМУ ЭТА МОНЕТА   3 ДИАПАЗОН 90 ДНЕЙ   4 ТОЧКА ВХОДА
-5 ВЫБОР ПЛЕЧА   6 РИСК ВЫНОСА   7 РАЗМЕР ПОЗИЦИИ   8 ГРАНИЦЫ СДЕЛКИ
-9 ЦЕНА ВРЕМЕНИ   10 ЕСЛИ ИДЕЯ НЕ СРАБОТАЕТ   11 ЕСЛИ СРАБОТАЕТ   12 ЗАЩИТА ПОЗИЦИИ
-13 ОТКУДА ПЛЕЧО   14 ДОВЕРИЕ К МОДЕЛИ
+large long    dL(now) ≥ q75(dL), dL(now) > 0, d1L > 0   and   dC(now) ≤ q50(dC)   and   dQ(now) > 0, oi24 > 0
+large short   dL(now) ≤ q25(dL), dL(now) < 0, d1L < 0   and   dC(now) ≥ q50(dC)   and   dQ(now) > 0, oi24 > 0
+crowd long    crowd(now) ≥ q75(crowd)   and   the newest fundingRate ≥ q75(fundingRate)
+crowd short   crowd(now) ≤ q25(crowd)   and   the newest fundingRate ≤ q25(fundingRate)
 ```
 
-«РИСК ВЫНОСА» sits sixth deliberately (§3.17): it is the direct consequence of the
-pressed leverage button (inv. 14) and must be read BEFORE size is chosen; it
-declares no variable of the size block. «ЗАЩИТА ПОЗИЦИИ» sits twelfth: 10 and 11
-are outcomes, 12 is the only action that converts unrealised profit into inability
-to lose, and 13–14 are methodology and diagnostics. «СТОРОНА ПРОТИВ СТРУКТУРЫ» and
-«ВНИМАНИЕ» come straight after the verdict: they are alarms, not sections.
+**In the owner's words: the large players are building a side** where their own long-to-short ratio moved
+that way this week further than in three weeks of four of the coin's own month and still moves so today,
+while the crowd's did not follow and new positions were opened this week and today; **the crowd is crowded
+into a side** where the crowd's ratio and the funding it pays both stand in the outer quarter of the coin's
+own month. A coin carries at most one large
+class and at most one crowd class — or none — and `unread` where a read refused or a series fell short.
 
-**Position size — two input units.** `sizeMode ∈ {usdt, coin}`.
+**The flow, per coin — the owner's decision of 18.11.2026, §8's third condition.** From the same rows: `oi24` =
+`oi(now) / oi(now − 6) − 1` in per cent, six four-hour rows being the 24 hours before the freeze, and the taker buy
+share = Σ `buyVol` / Σ (`buyVol` + `sellVol`) over the newest six rows of `taker` (fields `timestamp`, `buyVol`,
+`sellVol`, cast and finite, a row stamped after the freeze dropped). A coin with fewer than seven `oi` rows or six
+`taker` rows is `unread` for the flow and keeps its classes. The flow is reported on `FLOW` and is no class: it
+carries no band of its own, and the trader alone reads it, against §8.
 
-```
-Identity: notional = qty·E = mrg·L.  ONE number is entered, the other derived.
-usdt: mrg = posMargin;  notional = mrg·L;  qty = notional/E
-coin: qty = posQty;     notional = qty·E;  mrg = notional/L
-```
+**No numeral here is a threshold on the answer** (map inv. 49): every band is the coin's own month, computed
+in this run from these reads, a zero is a sign and no band, and the quartile is the cut §4 already measures
+a verdict's range with. **What a class is WORTH is measured on the exchange's own archive of the same
+series** (`data.binance.vision`'s daily `metrics` files), and until that reading exists no class claims an edge (map
+§10, inv. 32).
 
-Switching the unit does not move position volume (recomputed through the identity
-in `setSizeMode`, using the exact entry price from `entryState`, never a rounded
-HTML attribute). In coin mode a leverage change keeps quantity and moves margin —
-the correct order for «I want 1000 UNI» (inv. 16).
-
-**Pressed-button highlight is one law of the board (inv. 17).** Exactly one button
-lights in each group: side, leverage, size unit, entry point. For the entry point
-the lit button is the preset price matching the current one within 0.25 % — half
-the 0.5 % step of the −/+ buttons; if none matches, the pencil lights and that is
-«своя цена».
-
-**Funding in money:** `costUsd = |fr|·21·notional` (21 = 3 payments/day × 7 days),
-identical to `cost% = |fr|·21·L·100` of margin. Both are shown; the block's colour
-is the economic effect for the pressed side.
-
-**Scroll anchor is mandatory (inv. 18).** The board re-renders wholly through
-`innerHTML` on every action and every 30 s with the ticker. Restoring absolute
-`scrollTop` caused a jump, because block heights ABOVE the reading point change
-between renders. What is remembered is the section under the top of the screen and
-the offset inside it; the key is the text of its `.bd-h`. Section gone → previous
-behaviour; `scrollTop < 4` → no anchor.
-
-**Metal on the frames.** The ring is a SECOND background layer: the block fill is
-clipped to `padding-box`, the metal to `border-box`, and the border-wide gap shows
-`linear-gradient(148deg, …)`. Radii stay exact (`border-image` breaks them) and no
-new nodes, pseudo-elements or masks appear — decisive on a surface that re-renders
-every 30 s. Highlights are near-white deliberately: at 1px and DPR 3 a soft
-gradient collapses into one grey line.
-
-**Switch is `:not([style])`.** Inline `style` on `.bd-sec` exists on exactly two
-blocks — the alarms «СТОРОНА ПРОТИВ СТРУКТУРЫ» (red) and «ВНИМАНИЕ» (amber) —
-where the border colour carries meaning. **Trap:** any new inline style on a
-`.bd-sec` kills the metal on it; if an inline is needed, use a class.
-
-### 3.8 «ШОРТ СОЗРЕЕТ, КОГДА»
-
-Lives INSIDE block 2 «ПОЧЕМУ ЭТА МОНЕТА»; no separate section, so the block order
-and anchor keys (inv. 15, 18) stay untouched. Drawn only when `boardSide = short`
-and the bot supplied at least one of the two numbers.
-
-Two PACE conditions — exactly the ones that currently cut a short candidate's
-score in `scoreCandidate`:
+**The derivatives read of BTC — the owner's request of 18.11.2026**, each request once, keyless, a refusal recorded once
+and never retried (§6):
 
 ```
-1. eff14 <= EFF_TREND (0.60)      above -> the rise went in a straight line, score ×0.5
-2. r7   <= r30·(7/30) − PACE_Z·sd_day·√7        PACE_Z = 0.25
+binance  fapi.binance.com/fapi/v1/openInterest?symbol=BTCUSDT                  openInterest (coins) × the payload's mark
+         fapi.binance.com/futures/data/openInterestHist?symbol=BTCUSDT&period=1h&limit=30    sumOpenInterest (coins), timestamp
+         fapi.binance.com/futures/data/takerlongshortRatio?symbol=BTCUSDT&period=1h&limit=24 buyVol, sellVol (coins), timestamp
+         funding: the payload's `fr` of BTCUSDT
+bybit    api.bybit.com/v5/market/tickers?category=linear&symbol=BTCUSDT             result.list[0].openInterestValue, fundingRate
+         api.bybit.com/v5/market/open-interest?category=linear&symbol=BTCUSDT&intervalTime=1h&limit=30
+                                                                                   result.list[].openInterest, timestamp
+okx      www.okx.com/api/v5/public/open-interest?instType=SWAP&instId=BTC-USDT-SWAP    data[0].oiUsd
+         www.okx.com/api/v5/public/funding-rate?instId=BTC-USDT-SWAP                    data[0].fundingRate
+         www.okx.com/api/v5/rubik/stat/contracts/open-interest-history?instId=BTC-USDT-SWAP&period=1H&limit=30  data[i] = [ts, contracts, coins, USD]
+         www.okx.com/api/v5/rubik/stat/taker-volume?ccy=BTC&instType=CONTRACTS&period=1H data[i] = [ts, sellVol, buyVol], USD
+liq      per venue vps/liq.py's record /var/lib/crypto-auto/deriv.json over the 24 hours before the freeze, a
+         stamp further than LIVE_S from its arrival a stray outside every sum; where it does not cover OKX:
+         www.okx.com/api/v5/public/liquidation-orders?instType=SWAP&uly=BTC-USDT&state=filled&limit=100, paged back
+         with `after` to the freeze − 24 h: details[].posSide, sz (contracts of 0.01 BTC), bkPx
 ```
 
-Both thresholds are read from the same constants as the score (inv. 20).
-Counter `N / M` in the header: `M` is how many conditions could be checked at all.
-Colours: green when `done = known`, amber when partial, grey at zero. **Red is
-deliberately unused** — «not ripe yet» is waiting, not danger. The block's own
-caption states that these are conditions of PACE, not of PRICE: price belongs to
-«ДИАПАЗОН 90 ДНЕЙ» and to the «СТОРОНА ПРОТИВ СТРУКТУРЫ» alarm and is not duplicated
-here.
+**Per venue that answered:** its perpetual's open interest in USD; its change over the 24 hours before the freeze,
+counted in coins between two rows of that perpetual's own series 21 to 27 hours apart — a dollar count moves with the
+price, and one contract against a venue's every contract counts nothing; its funding; its takers' buy and sell
+volume over those 24 hours in USD, coins at the mark. **The block:** the open interest is the venues' sum; its change
+the venues' changes laid on it; the funding the open-interest-weighted average; the buy share Σ buy over Σ (buy + sell);
+the class — `без изменений` where the change is no more than the median 24-hour change of BTC's own month, the
+positioning read's rows, and beyond it `новых шортов` where it grew and the buy share is below 50 %, `новых лонгов`
+where it grew and the buy share is above, `закрытия лонгов` where it fell with BTC's 24-hour change at or below
+zero, `закрытия шортов` where it fell with BTC rising; the liquidations long and short in USD of the venues whose
+covered hours print 24.0, named where fewer than three count — Binance's stream a snapshot, its sum a floor. A row
+stamped after the freeze is dropped: the read is the market of the freeze.
 
-### 3.9 Residual to BTC — `res7`
+**The tracked whales** — the copy-trading test's picks' positions on Hyperliquid, still read into the record and the
+brief — print nowhere in the answer (§2).
 
-The coin's weekly move decomposes EXACTLY, with no remainder:
+**The ETF record** is `/var/lib/crypto-auto/etf.json`, written hourly on this machine from SoSoValue's own API by
+`vps/etf.py`. **It stands where `k` reads `etf`, `ts` lies at most two hours before the freeze and `us-btc-spot` carries
+a date at most four days, New York's holidays uncounted, before the freeze's UTC date;** then the trading days are
+`us-btc-spot`'s, newest first, and BTC, ETH and SOL the `net` each type carries for each, in USD millions to one decimal,
+`—` where a type carries none. A US session that closed twelve hours or more before the freeze and is missing from the
+record is named to the BOOK hunter, whose search stands in for it (§16 D); a day the New York exchanges keep as a holiday
+is no session.
+
+## 5. The run — time, gate, state, freeze
 
 ```
-r7 = mkt + own      mkt = β₉₀·btc.r7 (market part)     own = res7 (its own)
+1 ПРЕСС → 2 ЧТЕНИЕ → 3 СОСТОЯНИЕ → 4 ОХОТА → 5 СТРАТЕГИЯ → 6 РАЗМЕРЫ → 7 ПРОВЕРКА → 8 ШЕРИФ
 ```
 
-**Beta by the sign of the REALISED `btc.r7`**, not by the slider: `up_beta_90` when
-`btc.r7 ≥ 0`, `down_beta_90` when `< 0`. The slider is a hypothetical future; `res7`
-measures the past seven days, and a scenario has no right to influence a
-measurement of the past. No discontinuity at zero: the multiplier `β·btc.r7 → 0`
-there. This beta may therefore differ from `b=` in the `90d:` row, which is chosen
-by the slider's sign — the divergence is normal and is named on the board.
+Step 1 is code (§4a), 4 the hunters' (§16), 8 the sheriff's (§17) and every other the trader's; every input belongs to
+one moment.
 
-**The measure is the sigma of the RESIDUAL, not the coin's full sigma.**
+**1 · The press** ran before the session, on the tree the run unit brought to `origin/main`, on the payload the writer
+pushed: its brief names its freeze, the payload's `ts` and the gate's exit. **The freeze is the press's minute** — every
+age is measured against it and «Время анализа:» prints it — and **every row's frozen price is the payload's at that
+minute and anchors every entry:** nothing later moves a level; a catalyst may refuse or halve an entry, or add a forward
+card at its trigger, never re-price one. The brief is the one read behind a level; no search, chart or fetch stands
+behind one, `coeffs.json` and the Gist included. 24-hour fields, funding, open interest and mark age in one hour.
+
+**2 · The read** (§15): the tree, `date -u` and the gate (contract §4b) — a non-zero exit publishes no level of any
+kind and the answer carries §1's sentence — then this file's part and the brief of the payload the tree holds, pressed
+again where the payload moved since.
+
+**3 · State and owner.** `python3 vps/press.py state <stem> --write` applies §11's lifecycle and writes `oi` and `regime`
+before the hunters, and prints the horizon in the window; a run whose state cannot be read or parsed stops in one line
+(contract §4b). `analyst/owner.json` is the press's input — `capital`, `risk` and `card` size the cards, `vectors` go to
+the hunt as questions; absent is silent, unparseable is said in the first line and the run continues. **The trader
+never opens `analyst/state.json`:** after the hunt it reads the file through `press.py state <stem>`.
+
+**4 · The hunters** (§16) run the hunt in its fixed order, the LIST hunter's part and then the BOOK hunter's, each
+short of capacity losing its tail and never its head.
+
+---
+
+## 6. Catalysts — actively hunted, never inherited
+
+**Search for what is COMING, on every run, across the list AND the liquid perpetual book, and
+find it before the market reacts** — the owner's decision of 24.09.2026. An event the market
+reacted to days ago is history and is not this section's. The calculator's registry
+`catalysts.json` is a veto mechanism for the board, not the source of this section:
+an event absent from it is still published if it moves price.
+
+**The search is a COMPUTATION, run on EVERY trigger, and it is recorded.** The sentence
+above named no computation (map inv. 58), and the run of 18.09 met it with no search at all: its
+only discovery was §6a's lanes — forums and release lists, which date what a protocol argues and
+ships and never an unlock, a listing or a decision — so it held one class-A event for thirty
+coins, carried a dated unlock it could not print, and archived the one legislative vote the owner
+had named without learning its outcome. **The lanes are a cache of channels, discovery is the
+hunt, and neither's silence closes the other.**
 
 ```
-σ_res(hour) = Vol·√(1−R²)                    single-factor identity (§3.6)
-z = own / ( Vol·√H_NOISE·√(1−R²) )           H_NOISE = 168 h
-R² is the one PAIRED to the beta used: up_r2_90 / down_r2_90
-R² clipped to [0, RES_R2_CAP], RES_R2_CAP = 0.90 — guard against dividing by ~0
+per coin   every coin cut from tokens[] at run time: ONE web search per RUN naming the
+           ticker and the project, asking for dated events in the next 7 days — unlock,
+           upgrade or mainnet, launch or integration, governance vote, emission, staking
+           or tokenomics change, listing or delisting, ETF, court or regulator decision
+book       ONE web search per RUN: the token unlocks dated in the next 7 days across the Binance USDⓈ-M
+           perpetual book; every coin named that is a row of x passing §3B's four filters is a forward
+           candidate (§4). An upgrade, a listing or a vote is searched for on the coins a card can stand
+           on — the search above and the forward rows' own (§16) — never across the book (map §10)
+systemic   ONE web search per RUN for each of: US crypto legislation and the SEC and CFTC
+           calendars · crypto ETF decision dates · the macro and central-bank calendar of
+           the next seven days
+record     state.sweeps.discovery.<key> = { d, q, n } (§11) keeps the last search per key
+           for the audit and exempts nothing — a search an earlier run made is not a
+           search of this run; the appendix carries every query and every hit taken —
+           host · date · one line · the class it was given (§12)
 ```
 
-Full sigma would systematically understate `|z|` (at R² = 0.42, by 24 %). No R² →
-fall back to full sigma, which is conservative. No `volatility` → `z = null` and
-the number is shown raw and called raw.
+**An unlock is READ before it is searched for:** the unlock lane (§6a) states the next cliff of
+every coin the vesting dataset carries, on every run, so the per-coin search's «unlock» is the
+second route — and the only one for the coins the dataset does not carry.
 
-**Threshold `RES_Z = 1.0`** — a residual of exactly one weekly residual-sigma;
-fires in ~32 % of weeks by chance. 0.5 was rejected: 62 % of weeks says nothing.
+**Discovery finds and never publishes.** A dated hit is followed to the publisher it names and
+READ there, and it enters state with the class of what was read — §6's source rule below,
+unchanged: the protocol's, exchange's or public body's own page is `primary` whichever host
+serves it and whichever tool fetched it, because §6a's channel table governs which lanes are
+swept automatically and never which publishers are primary. A hit whose publisher cannot be read
+is `reported` where the four conditions below hold, and `none` where they do not. **A search that
+returns nothing proves nothing**: it is recorded as «0 dated hits» with its query, never as «no
+events». **A hit about the past is not a catalyst** (§2): what the hunt wants is the NEXT dated
+step — the floor vote after a cloture, the mainnet after a testnet — and a hit that names none
+moves nothing.
 
-Four states (`cls`), each caption correct for ANY signs of `own` and `mkt`:
-`own` (`|z| ≥ RES_Z`, green if `own ≥ 0`, red if `< 0`) · `market` · `quiet` ·
-`unknown`. **Colour = significance, not trade side** — grey means «no own move»,
-not «bad for a long».
+**An empty sweep counts only if it names the host it read.** «Nothing obtainable» from an
+unnamed search is indistinguishable from not having looked, and the appendix cannot tell
+the Architect which one happened — the shape inv. 22 forbids everywhere else in this
+system. A sweep records the host and the response; a host that could not be reached is a
+refusal, not an absence of events. This clause exists because a sweep reported empty on
+30.08 while a G20 finance ministerial with digital assets on its published agenda opened
+the next morning.
 
-Shown on the card as one line `Своё 7д: +X.X% · Zσ`, visible in all screen modes,
-and on the board inside block 2 with the full audit. **Not in `scoreCandidate`** —
-pure display, measured at zero predictive value (§3.10a, inv. 27). Missing inputs →
-the block is not drawn and the rest of the card lives (inv. 9).
+**The bar is not «does it move price», it is «does it move price AND is it not already
+on every calendar».** A run that publishes only CPI, NFP and FOMC has not hunted; it has
+transcribed. Those dates are still printed when they bind a setup, but **at most two
+standard macro prints may occupy the section**, and every run must either carry at least
+one dated event that is not on the retail macro calendar or state in the internal
+appendix which sweeps were run and returned nothing. An empty sweep is a measurement; an
+unrun sweep is a gap, and only the appendix can tell them apart.
 
-### 3.10 Scoring backtest — `bench/backtest_bench.py`
+**Three classes decide what may occupy the section, and the class is read off the event
+rather than judged.** The cap above says how many of one kind may appear; this says which
+kind an item is, so that «important» and «noise» stop being a matter of taste.
 
-Separate file, production untouched. Answers one question: does `scoreCandidate`
-sort coins better than a lottery.
+| Class | What it is | Admission |
+|---|---|---|
+| A — asset-specific | an unlock, vote, upgrade, launch, integration, listing, delisting, court or regulator decision NAMING a coin — and a partnership naming it, on the reaction test below | published whenever dated and sourced; no cap |
+| **S — scheduled systemic** | a DATED decision or proceeding of a regulator, legislature, court, exchange or central bank that names no single coin and governs the asset class: a bill, a rule-making deadline, an ETF decision date, a licensing regime, an exchange-wide policy, **the options expiry — the month's last Friday, 08:00 UTC, by Deribit's contract terms, `primary`, no search** | published whenever dated and sourced; **no cap, and never compressed into B's** |
+| B — scheduled macro print | a release every calendar already carries: employment, inflation, a central-bank meeting | **at most two, each with its verdict (§2)** — or one clause under «ДАЛЬШЕ без влияния» where §2 owes none |
+| C — world event | a shock nobody scheduled: conflict, an exchange failure, a chain halt | published only when its market reaction is VISIBLE IN THE FROZEN PAYLOAD |
 
-**Construction.** Zero copies of production math (inv. 21). Each run cuts the scoring
-functions and the constants they read out of `index.html`, assembles them into one bundle
-and executes it with node; the fields
-`cur/min/max/volatility/r7/r14/r30/vol7/eff14/vol_ratio` come from a block cut by
-AST from `get_token_betas` in `main.py`. Editing either production file changes
-the bench automatically. **`cur` is computed by that block and published nowhere** — it is in
-neither `CD_FIELDS` nor the row `main.py` writes — so the reconciliation compares no
-end-of-window level and `--attrib` has nothing to net its start-instant term against
-(§10). Measured 12.09.2026 by TZ-40, which had been specified against a `cur` cell that does
-not exist.
+**Every class prints inside ONE window: the holding window, seven days from the freeze, plus the
+last 24 hours for an event whose reaction the frozen payload shows** — the owner's decision of
+24.09.2026. An event dated further out is written to the horizon store and does not print,
+whatever its class or its size: a central-bank meeting five weeks away printed on every run is
+the recycled section the owner named.
 
-**The extraction MANIFEST is deliberately not enumerated here, and the omission is the
-repair (inv. 60).** This paragraph used to list the five names `JS_FUNCS` carried, which
-made the map a second copy of a list that lives in the bench — and both copies went stale
-on the same day, when production split `scoreCandidate` into `qualityScore` + `scoreFinish`
-and neither the code's list nor this sentence learned it. The authority is now
-`_assert_js_closed`: it derives the identifiers a bundle references from the bundle's own
-text, compares them against what the bundle, its driver and one short explicit `JS_GLOBALS`
-list define, raises at BUILD time naming the first identifier defined nowhere, counts what
-it compared and refuses to pass on zero (inv. 22). The globals list is short on purpose —
-every entry on it is a name the check can no longer catch.
+**Class S exists because the biggest crypto catalysts of a legislative year had no home in
+this table, and one of them proved it.** A bill, an agency rule-making, an ETF decision date
+or a licensing deadline names no coin, so it is not A; it is scheduled, so it is not C; and
+it is not a release every calendar carries, so calling it B would put the asset class's own
+regulatory calendar under a two-item cap written for employment and inflation. The run of
+15.09 held the CLARITY Act cloture vote, dated inside its own trading day, and had nowhere in
+this table to put it even before its source was refused. **The class is independent of the
+coin list by construction** — it moves the whole universe at once, so it is never gated on
+membership of `tokens[]` and never counted against A. The source rule is unchanged and binds
+it exactly as it binds A: a date carried only by aggregators is `none`, a proceeding whose
+own publishers refuse this client is `reported` (§6), and neither prints a level.
 
-**Data.** `data.binance.vision` monthly ZIPs (3 years of hourly candles), tail
-topped up from `data-api.binance.vision`. Pair list from the frontend's `tokens[]`.
+**Class C carries the noise test, and the test costs nothing because the run already holds
+the data.** A world event is a catalyst here when the payload frozen at §5 step 4 shows the
+reaction — a level broken, a coin moving several times its own daily range, funding or open
+interest turning — and the item names that reaction in its `Реакция рынка` clause. An event
+with no reading in the payload is news: it may inform the regime internally («not publishable
+is not the same as not knowable» below) and it does not occupy a line. This is the standing
+of the map's geometry layer — an assertion about what has already happened, needing no
+forecast — and it adds no ranking factor.
 
-**The monthly archive is published with a LAG, and the lag is not the same on both venues.**
-Measured 05.09.2026: the monthly ZIP for the last COMPLETE month answers 200 on `futures/um`
-and 404 on `spot`, while both venues already carry that month's DAILY files. The old refill
-loop filled only the CURRENT month from dailies and expected the last complete month to
-arrive as a monthly ZIP, so on `futures/um` it did and on `spot` it did not: **744 h,
-interior, on every spot pair and on no perpetual**, for as long as the lag lasts. A
-publication schedule therefore read as a venue asymmetry in the code, and the tail top-up
-could not cover it either — the hole sits BEHIND the last row, not in front of it.
-`_vision_rows` now records every month the monthly ZIP did not carry and refills each
-from that month's daily files, whatever the reason it was absent; months before the pair's
-first archived month are skipped, and that window is read off the data — the first month
-that answered 200 — never declared. **The repair does not depend on the lag being
-permanent**, which is the whole point: a fix keyed to «spot publishes late» retires silently
-on the day the schedule changes.
+**Class B is where a run stops hunting without noticing.** Three scheduled prints occupied
+three of five printed items on 02.09, each at full length, each carrying nothing new, on a
+day whose actual driver was a class C event the same run had found and published correctly.
+The cap existed and had no mechanical form; two prints, each with a verdict whose measured scale
+says whether it moves the market more than an ordinary day (§4), is that form.
 
-**The tail is topped up from the SPOT endpoint and no futures mirror exists (inv. 64).** A
-`fut:true` series therefore ends at the archive's last daily file and carries a visible tail
-deficit of about a day, which the census prints rather than hides. Run #16: **31 of 31
-symbols cached**, 26 spot pairs at tail 0, five perpetuals at 20 h of tail each, and one
-interior gap in the whole set — GRAM's 53 h at the rename joint (inv. 63).
+**Class A is hunted PER COIN, and the unit of the hunt is `tokens[]`, never the event
+type.** The coverage list below names event TYPES and the hosts that serve them, which
+finds what every calendar already carries and finds an asset-specific event only where
+some earlier thesis happened to leave a lane behind for that coin. Every coin of the
+universe therefore carries a horizon lane of its own (§6a), holding the channel the
+PROTOCOL itself publishes on — its governance forum, its release stream, the announcements on
+its own site, its token contract; a listing or a delisting is read in the exchange's own
+publications, on every run (§6a).
+**A channel is established once and reused**, exactly as the horizon store is built once
+and maintained: a protocol's forum does not move, and re-deriving where it publishes is
+the cost §6a exists to remove. A coin whose channel has not been established is named
+unserved in the appendix (item 63), never silently skipped, and a coin whose channel
+answers with nothing has a class-A result of nothing — which is a measurement and not a
+gap, on the terms this section already states for every sweep.
 
-**Metric.** Excess return against the list mean: the score decides «which of the
-30», not «where the market goes». IC = rank correlation of score with the future
-per date, averaged, CI by block bootstrap; plus top-3 vs mean, worst drawdown by
-score tercile, and three controls (shuffled score, «proximity to min90 only»,
-«r7 only»).
+**A state change the protocol has ALREADY SHIPPED prints for 24 hours; after that it is the fact
+a trend is IN, never a catalyst.** A launch, a listing, a mainnet switch or an accepted filing is
+announced on the day it takes effect and carries no future date, so a calendar alone never holds
+it. **Measured 20.09:** NEAR shipped confidential perpetual futures on 17.09 and rose about 15 %
+that day, with a primary-source announcement standing the whole time, and no answer that week said
+what NEAR's trend was in. **Inside 24 hours of the freeze**, with its reaction in the frozen
+payload, it is `УЖЕ БЫЛО СЕГОДНЯ` (§2). **Older, it is history** (§0): it is not an item, it is not
+stored, and it prints only inside the `Почему` of a row this run publishes on that coin, as the
+fact its trend is in — found by this run's discovery search, read on the coin's own channel,
+`primary` on this section's terms. Admission is unchanged: a change in the protocol's own state —
+code shipped, a product live, a listing or a delisting, a filing accepted, an unlock executed —
+**and a metric, a milestone, a TVL figure, a price move, an endorsement and a roadmap are not
+state changes and stay out.** **A partnership naming the coin is the one announcement admitted
+without being a state change, and only on class C's test: inside the 24 hours, with its reaction
+in the frozen payload** — the owner's decision of 24.09.2026 names major partnerships among the
+catalysts, the market's own reaction is the one mechanical reading of «major», and a partnership
+no payload reacted to is a press release. It creates no trade and moves no level (§4, map
+inv. 32).
 
-**Modes:** `--probe` · `--selftest` · `--fetch` · `--fetch-funding` · `--verify` ·
-`--attrib` · `--run` · `--regimes` · `--regime-gate` · `--stops` · `--res7` · `--funding` ·
-`--target` · `--lab-selftest`. **This list has no producer and was stale in three places at
-once**: `--fetch-funding` and `--regime-gate` had never been in it and were found by TZ-39,
-`--attrib` arrived with TZ-40. The authority is `main()`'s own argparse block; a mode missing
-here is a defect in this map and never in the bench (inv. 20, 58).
+Coverage that must be checked every time:
 
-**Every artifact JSON is written by ONE helper, and a failed write leaves nothing behind.**
-Since TZ-50 the six artifact writes — `regimes.json`, `stops_raw.json`, `target_raw.json`,
-`regime_gate_raw.json`, `res7_dates.json`, `run_raw.json` — go through `_dump_raw`, which
-serialises the whole object before it touches the filesystem, writes a temporary file in the
-same directory and renames it onto the target, and on any failure removes both the temporary
-file and the target before re-raising (inv. 72). Exit behaviour is unchanged: serialisation
-still raises and the step still exits non-zero. **Four `json.dump` sites sit deliberately
-outside it and none is an artifact**: the two bridge job files, which carry `allow_nan=False`
-on a hot path, and the two cache writes, which carry no such flag. **NaN stays bare** —
-`json.dumps` writes it and Python reads it back, so every raw artifact shares one convention;
-refusing it would make two of them unwritable again and mapping it to `null` would move
-artifacts no TZ was touching (§10).
+- macro prints and central-bank dates;
+- **the international institutional calendar, read at a NAMED host.** G7 and G20
+  ministerials, sherpa meetings and leaders' summits, IMF and World Bank meetings, BIS,
+  FSB and IOSCO publications. **The finance-track calendar of a G7 or G20 presidency is
+  published by the PRESIDING country's finance ministry, not by the group** — for the 2026
+  US presidency that is `home.treasury.gov`, whose press releases carry both the schedule
+  and the agenda. A ministerial whose stated agenda names digital assets is a crypto
+  catalyst on its own, and its communiqué lands at the close of the meeting;
+- **major equity earnings that set the risk tone (NVIDIA is the standing example and
+  must never be missed)**;
+- regulatory votes, filings, comment-period deadlines and court dates;
+- **ETF and fund plumbing** — issuer registration amendments, new ticker launches,
+  conversions, index inclusion and rebalance dates — not only the daily flow number;
+- token unlocks inside the holding window — read per coin on the unlock lane (§6a) — and changes
+  to emission, buyback or burn schedules;
+- protocol upgrades, launches, integrations and governance votes, at the date the publisher
+  gives this run;
+- listings, delistings and exchange roadmap announcements.
 
-**`sm["agree"]` is a two-level map, and the shape is decided by a counter rather than by
-taste.** The two-annotator agreement of `--regime-gate` is keyed
-`{marketRegime word: {btc_regimes word: count}}`, sorted at both levels so the artifact is
-deterministic; a tuple key is what made that artifact unwritable for the whole life of the
-mode. **A list of records was refused**: `_out_fields` turns each dict key into a path
-segment and returns one leaf per scalar, so a tuple key and a two-level map both give one
-leaf per pair while a record of three scalars gives three — which would have moved section
-E's field count and its comparison total for a reason having nothing to do with agreement
-(§3.10a). Joining the pair into a delimited string was refused separately: both words are
-free text from two sources, and a delimiter there is a parse waiting to be wrong. The printed
-table is byte-identical across the change, because `sorted()` over the tuples and the nested
-walk produce the same order.
+**A slipped date is read, not remembered.** The item prints at the date its publisher gives this
+run, and a setup resting on the event is cut on that date; nothing says the date moved (§0). A slip
+that carries an event out of the holding window takes it out of the section.
 
-**`--verify` is the only mode that can fail in the DANGEROUS direction** — print
-«matches» where nothing matched. Its rules are locked by `bench/verify_bench.py`
-(offline): the measure is chosen by FIELD TYPE (levels `rel`, returns `pp`,
-`eff14` `abs`); a non-zero exit code on any failure; comparisons counted PER FIELD,
-not per coin; fields not comparable because of the archive's ~1-day lag are named
-in the verdict; cache files starting with `_` are skipped.
+Each item: date · the event in one sentence a non-specialist understands · the verdict of §2, or a
+place in the collapsed line. Nothing else is printed. The effect — ЛОНГ / ШОРТ / НЕТ ВЛИЯНИЯ, the
+verdict's sign — and the impact tag are classified on every item and logged (§12), and
+`УЖЕ БЫЛО СЕГОДНЯ` alone prints them (§2).
 
-**Since TZ-29 a failing cell is CLASSIFIED and the class decides the verdict**, because one
-threshold table was reporting three different causes as one number. `venue-basis` is read
-off the calculation that already prints the «БАЗИС ПЕРП/СПОТ» line and is reference (§3.14);
-`coverage` is decided by the field's OWN window — read out of `main.py`'s AST rather than
-written down a second time (inv. 20) — against the coverage census; `unexplained` is
-everything else. The last two return non-zero and **remove the SYMBOL from `--target`'s arms
-rather than removing the run.** The gate is computed inside `--target` and never read out of
-a file `--verify` writes, because the workflow runs `--target` first and a control whose
-answer depends on step order is not a control (inv. 62). Deviations carry their sign; the
-comparison is on the magnitude. **This retired the v3 single-outlier licence, and it is a
-tightening:** that licence let one coin over the bar exit 0 at any magnitude, and it existed
-only because the verdict had no way to name a cause.
+**Impact tag, one per catalyst, and it names the CONSEQUENCE for this book — never the
+importance of the event in the world.** `ВЫСОКОЕ` — can close a side or force an exit
+before the target is reached · `СРЕДНЕЕ` — caps confidence at `СРЕДНЯЯ` and moves no
+level · `УСЛОВНОЕ` — matters only if a named condition occurs, and the condition stands in
+`МОЁ МНЕНИЕ`. An event that cannot carry a tag is news. The tag is logged on every item and printed on
+`УЖЕ БЫЛО СЕГОДНЯ` alone; it still feeds the label and the grade (§2, §8).
 
-**Since TZ-34 the venue actually fetched is an OBSERVATION and the classifier reads it.**
-The fetch loop tries spot then futures for a coin not declared `fut:true` and keeps the
-longer series, which is unchanged; what changed is that the leg which won is now written to
-`cov["venue"]` at the site that knows it, and `venue-basis` is granted where the SERIES is a
-perpetual rather than where the ASSET was declared one. Before TZ-34 the cache label came
-from `fut` — a fact the loop knew before it fetched anything — so a coin silently cached on
-the perpetual measured its basis against CoinGecko's spot index and fell into `unexplained`,
-«everything else», which is in `HARD_CLASSES` and removes the symbol from `--target`'s arms.
-**A document carrying no `venue` is never read as spot**: the fetch side refetches it and the
-read side refuses and names every affected symbol, because a default in the reading direction
-reproduces the same defect one layer down where nothing would report it (inv. 67).
+**The tag is defined this way because the old one was not readable.** «Moves BTC risk
+appetite» is a statement about the world and the Boss cannot act on it; a tag whose three
+values map onto three different consequences can be read off the word alone.
 
-**Since TZ-44 comparability is decided per SYMBOL and per FIELD, before the class.** The old
-window was derived once for the whole cache, from the newest last bar anywhere in it, so the
-symbols that needed it — the perpetuals, whose own bar is never the newest (inv. 64) — were
-exactly the ones it never described; and a cell announced as not compared was classed anyway,
-because `over` was computed with no reference to the announcement. Now each symbol's OWN end
-instant is measured against production's `generated_at`, and `_cell_comparable` decides the
-cell from that gap alone — reading no venue, no census and no threshold, because comparability
-is a fact about instants. **The window is TWO-SIDED** at `CMP_GAP_H = 3.0`, one module
-constant, with the sign carried into the printed reason and never into the decision; before
-this, an archive LATER than production was compared at any distance with nothing announced.
-**An incomparable cell carries no class, no threshold verdict, no contribution to any count of
-agreement and no exclusion from `--target`** — it is read, printed and named in `nocmp`. A
-symbol holding one is `unverified`, a class in neither `CLASSES` nor `HARD_CLASSES`, ranked
-after any hard class and ahead of `venue-basis`: **`clean` may never mean «nothing was
-compared»**, which is this mode's dangerous direction written as a class. `never` reads
-PRESENCE, not comparisons — a field absent from the live `coeffs.json` still fails the run, a
-field present everywhere and comparable nowhere is an operational state and is named — and the
-agreement line lists only fields with a comparison behind them, each printing `сверок N из M`.
-**`--attrib` is deliberately NOT filtered by comparability**, which is precisely why it can
-attribute the cells `--verify` declines; its return carries `nocmp` where it carried `skip`.
+**An event's time is a property of the event and is never taken from the run's own
+clock.** Measured 01.09, third run: the August employment release was printed as «04.09
+16:47 Тбилиси / 08:30 ET», and 16:47 is the minute the analysis was composed — the correct
+local time is 16:30, which the previous run printed correctly three hours earlier. A
+converted time is recomputed from the source time zone or the conversion is not printed.
 
-**Since TZ-51 the archive is read AT production's instant.** A price is stamped at the END of its
-hour, so the comparison used to take the archive at its last close whatever the gap — a
-production built at 10:50 against the archive's 11:00 value, which is run #25's one cell. Where
-the archive holds the bar containing production's instant, `_archive_at` builds the reading on
-that bar — the windows ending at its two stamps, each with its own close and then with the other
-stamp's close at its end — and `_nearest` takes production's own value where it lies inside that
-span, else the bound it lies beyond; the cell's `dv` is taken from that. **Where no bar holds the
-instant — production built after the archive's last close — the reading stays at that close**
-(§10), and the span is bounded by the enclosing CLOSES, not by the bar's high and low. `"a"` keeps
-its meaning, the archive at its last close, because `--attrib` checks it against its own build;
-`--target`, `--regime-gate` and `--attrib` read the same classes and moved with them. `--verify`
-prints how many symbols it read at production's instant and how many at the last close.
+**An exact time is printed only where the exact time is actionable** — a release with a
+published minute inside a holding window. Otherwise the date alone. Printing a minute for
+an event whose significance is unstated offers precision in the one place it is not
+wanted, five runs running.
 
-**Since TZ-33 the `--target` PRODUCTION arm mixes two prices, deliberately and at a cost
-that has to be named.** Production's own call sequence changed, so the driver takes the
-second pass too and `prod.g` is the ANCHORED geometry — a driver still making one call would
-execute a sequence production no longer performs (inv. 42, 48). What did NOT move is the
-reference leg every arm is scored against: `stop`, `dist`, `b_log` and the first-touch
-resolution stay at `E`, because they are shared with the substituted arms and moving them
-would move those arms too. **The production arm is therefore ADMITTED at the anchor and
-RESOLVED at `cur`**, so on a waiting row it counts the outcome of an entry production would
-not have taken, and its `R` pairs an anchored `rr` with a barrier pair measured somewhere
-else. The decision is right for the substituted arms and wrong for the production one, and
-the repair is a SECOND arm rather than a moved leg. **TZ-36 built it.** `prod_anchor`
-is ADDITIVE — `stop`, `dist`, `b_log` and the `E`-based first-touch resolution are
-byte-identical, so every arm already measured keeps its numbers — and it computes its own
-levels and calls the resolver a second time: entry at the anchor, stop at the anchored
-`inv.price`, target the same 90-day extremum, plus a FILL GATE, because an arm admitted at the
-anchor and resolved from `cur` counts trades production would not have taken while an arm
-resolved at the anchor with no fill gate counts trades that were never entered — both are
-fictions and only the pair repairs it. The window runs from the fill hour to the SAME horizon
-end, since lengthening it would move the one quantity every standing result is truncated by
-(§3.10a D3), and a fifth outcome class `unfilled` is counted apart from «никуда». `Ω` is taken
-over FILLED setups only, with `P(unfilled)` and `P(никуда | filled)` beside it, and the bar is
-`1 / RR_MIN` read from `index.html` at run time (inv. 65). **The arm now has its archive
-figure — measured 09.09.2026, and it is the WORSE of the two arms on both sides** (§3.10a).
-Filling costs 13-15 % of the setups outright, and of those that fill two thirds go nowhere
-inside the horizon; `Ω` falls from 0.083 to 0.036 on the long side and from 0.034 to 0.006 on
-the short. **That direction is the whole argument for having built the pair**: the arm
-admitted at the anchor and resolved at `cur` was counting the outcome of an entry production
-would not have taken, and it was counting it FAVOURABLY. The verdict does not move — every
-CI95 on both arms sits entirely below the 0.50 bar — and the two arms are not a comparison
-across instruments, since both were taken on the same run and the same twelve coins.
+**Source quality decides publication, not repetition.** Admissible: primary official
+sources, the exchange, the protocol, the regulator, central banks, institutional
+market and fund-flow data, and named analysts with a track record — **the last of these
+only for a DATE or a FACT they are first to publish, never for a direction.** An
+attributable research desk saying «the vote is scheduled for the 14th» is a source; the
+same desk saying «we are bullish» is an opinion, and this system's whole standing is that
+direction comes from geometry and catalysts, not from conviction borrowed at second hand — the verdict
+of §2 is this engine's own call on what this run measured and read, never a desk's call adopted. Inadmissible as the
+sole basis: retail articles, SEO aggregators, recycled headlines, anonymous
+commentary, social posts. **Wide repetition is not evidence** — a catalyst carried
+only by aggregators is not published.
 
-**Since TZ-30 the failing set has ONE definition site — `HARD_CLASSES` — and two readers.**
-`verify_against_live` decides the exit code from it and the module-level `target_gate`
-decides which symbols leave `--target`'s arms, so the two cannot disagree about what
-«failing» means, and a widening of the constant now turns two gate steps red from two
-directions: step 4 on the reconciliation and step 14 on the constant itself. Neither the
-constant nor the lift of the arm gate out of `main()` changed a number, and that is
-demonstrated rather than asserted — the old inline expression was cut by text out of the
-previous revision and run beside the new function over the exhaustive product of five
-symbols × ten per-symbol states, **100 000 cases, zero differences**, with the same differ
-shown able to see 40 951 against a deliberately wrong gate (inv. 45).
+**An API is the primary source, not a lesser version of the web page.** Where a host
+serves both and refuses one, the machine-readable endpoint is preferred and is not a
+degradation: it is the same publisher's own number without the rendering layer.
 
-**Selftest is mandatory before trusting any number.** Three worlds — pure random
-walk (the reference factor must read 0), mean reversion (+), momentum (−) — ten
-seeds each, because at SE(IC) ≈ 0.03 a single seed strays 2 SE about one run in
-twenty. Plus a look-ahead check: the record for date `t` built from the full
-series must be byte-identical to the one built from the series truncated at `t`.
-Below ten seeds the selftest raises a FALSE ALARM by construction — it errs
-towards declaring itself broken, never healthy.
+**A token's own contract state is the protocol's publication and outranks the protocol's
+website.** A vesting schedule, a cliff date, a supply figure or a treasury balance read
+from the token contract — directly, or through a block explorer's machine-readable
+endpoint returning that contract's state — is `dclass:'primary'`: it is not a report about
+the protocol, it is the protocol. **This lane exists because the DATE class this engine
+publishes most often is the one it can source least often.** Five carried unlock items
+stood at `dclass:'none'` on 02.09; both aggregator discovery hosts were closed then (§6a); and
+the two protocol sites attempted that run answered with an empty client-rendered page and
+with HTTP 429. Nothing in that chain is repairable by searching harder — the schedule is
+on-chain and the websites are renderings of it. **A host for this LANE is established by a TZ measurement and never by assumption** (map
+inv. 44, inv. 52): until one is measured and named here, the lane stays unserved. **An unlock the
+discovery search names is a per-item lookup**, exactly as `backing` became one (§6a): the
+protocol's own schedule read for that unlock is `primary`, and where it cannot be read the date
+is `reported` on the terms below, or `none`. **Measured 15.09 by TZ-45, on one coin:** `eth.blockscout.com`
+answers keyless for ONDO's token contract with its state as one object and no dated record.
+A token contract holds no schedule — a cliff lives in a vesting contract whose address is the
+protocol's own, and none has been measured — so the host is reachable and the lane's dates
+stay unserved.
 
-**A stale cut fails LOUDLY at the run and SILENTLY at the trigger, and no published number
-is affected.** With `scoreFinish` missing from the bundle, node compiled it without
-complaint — `node --check` sees syntax, not reference — the driver's per-row
-`catch (e) { r = null; }`, which exists so an unscorable row yields `null` instead of
-killing the run, converted the reference error into a DATA value, and every row came back
-`null`; the run then died hundreds of lines downstream on `'>' not supported between
-instances of 'NoneType' and 'NoneType'`, naming neither the function nor the file. That is
-a crash, not a wrong answer: a null column produces no IC, and `--selftest` never reached
-its three world blocks at all. **Every standing result below therefore predates the split
-and none of them is contaminated** — what the split destroyed is the instrument, not its
-output. What made the destruction invisible is the TRIGGER rather than the defect
-(inv. 62): `backtest_bench.py` runs only under `backtest_bench.yml`, which is
-`workflow_dispatch` only, so the file it cuts its arithmetic out of moves on every
-production TZ while the only thing that would complain waits to be asked. It was dead at
-step 2 of its own job, under `bash -euo pipefail`, until TZ-27 tripped over it.
+**An ARCHIVE that reproduces a primary's own text is admissible for a DATE and a FACT
+when the primary itself is unreachable, and for nothing else.** A documentary archive
+carrying a ministry's press release verbatim is not an aggregator writing about it: the
+words are the publisher's, only the host is not. It is admitted for what the publisher
+stated — the date, the venue, the agenda line — never for a figure the archive computed,
+never for a direction, and never once the primary answers again. The run names the
+archive AND the primary it stands in for, re-attempts the primary on the next run, and a
+thesis still resting on the archive after the primary returns is re-based (§6a). Without
+this clause an unreachable publisher forces a choice between two wrongs — publishing
+against the source rule, or dropping a real event because its host timed out — and the
+second is what silence looks like from the outside. Measured 2026-08-31: `home.treasury.gov`
+timed out on the G20 finance-track announcement and the text was read from a university
+archive of the same release; the event was real, material and inside 24 hours.
 
-**Since TZ-30 the garrison is `bench/backtest_guard_bench.py`, gate step 14, offline; its
-check count is §0's and is not restated here** (inv. 20). It loads this module by path and
-never re-implements a rule it checks (inv. 21): every assertion calls a production function by
-name and compares its return, and every fixture is synthetic input to that function. **Its sections
-are not enumerated with a count here** (inv. 20): the authority is the file's own `# X.`
-headers, and the next letter is READ from them and never counted — two sections share the
-letter `E`, so counting gives the wrong one, and §10 carries why. That count went stale
-between TZ-30 and TZ-41 while it stood in this paragraph. What the garrison covers today: the
-four bundles build, close and pass `node --check`, with three
-negative controls · `_vision_rows` offline, including the refill, the pre-listing window,
-inv. 64 and the last-complete-hour stop · the coverage census on hand-built buckets ·
-`_splice`'s arithmetic, admission and refusal · what `target_gate` does with a class · the
-venue recorded as an OBSERVATION · the anchored production arm · `d4_partition` on
-hand-built dates (TZ-37) · `_cell_comparable`'s decision, section K (TZ-44) ·
-and the reading at production's instant, section L (TZ-51). `requests` is stubbed and every assertion about a host that
-must not be contacted reads that stub's record, so the step opens no socket — **asserted by
-construction, which is its own limit**: a future reach to the network through something
-other than `requests` would be invisible to it.
+**A SCHEDULED event of a NAMED issuer — a public body's proceeding, a protocol's unlock or
+upgrade, an exchange's listing or delisting — whose own publication this run cannot read, and for
+which no archive carries its words, is `dclass:'reported'` — and the class exists to close a
+side, never to open one.** A committee or floor vote, a hearing, a rule-making
+deadline: each is scheduled by a body that publishes its own calendar, so when every one
+of those publishers answers with a managed challenge the date does not stop existing and
+no amount of searching converts a refusal into a reading. **Admission requires all four:** the issuer is named, the event is named, two sources that are not aggregators of one
+another carry the same date, and no publisher contradicts it. **An unlock needs one source, not
+two:** the vesting dataset of §6a naming the recipient, the tokens and the date is the third
+condition's whole content — a per-allocation schedule transcribed from the protocol's vesting terms
+is not a headline repeated, and the class it earns can only close a side. **A lock whose length its issuer announced ends
+that length after the issuer's own start: `reported` at that day whatever day a tracker prints, the item naming both.** **The consequences are
+entirely subtractive.** The item prints with `НЕ ПОДТВЕРЖДЕНО` beside its date, with its verdict where §2 owes one and in the collapsed line otherwise — an unlock's effect `ШОРТ · ВЫСОКОЕ` where it closes a long (§6a), because
+supply arrives on either outcome; it may hold a setup at `ЖДАТЬ`, weaken one, or close a
+side. **It may never create or move a level, carry a figure (an unlock's share of circulating supply
+excepted, §6a; a verdict's measured scale is no figure of the event), back a `XXX до ДД.ММ`
+prohibition, or be the dated event a setup rests on** — every one of those still requires
+`primary` or `archive`. Nothing here reopens the aggregator ban: an aggregator's date on an event no named issuer scheduled is `none` as before, because the
+class turns on who SCHEDULES the event and not on who reported it. **An unlock is scheduled that
+way — by a vesting contract the protocol deployed — and a listing by the exchange that announces
+it**: both were `none` before 18.09 for want of a readable host, and ZRO's unlock of 20.09 was
+held in state and printed nowhere. **Measured 15.09:** the CLARITY Act
+cloture vote was dated inside the trading day, `dailypress.senate.gov`,
+`periodicalpress.senate.gov`, `democrats.senate.gov`, `lummis.senate.gov` and
+`congress.gov` refused in a row, the run assigned `none` as this file then required, and
+the only event capable of closing a side that day reached the Boss in no form whatever.
+A date this engine will not print is a date it has decided he is better off not knowing,
+and that decision is the one §6 was never meant to make.
 
-**What the garrison narrows is inv. 62 and it does not retire it.** The gate now proves that
-every function this bench cuts still exists in `index.html` and that each bundle is closed
-under reference; it proves nothing about the arithmetic inside those functions. Production
-may change what `qualityScore` computes, every bundle will still build and close, and the
-standing results below remain what they were measured on. **A stale CUT is now caught on
-every push; a stale RESULT still needs a dispatch.**
+**A DATE established by a primary is permanent in the horizon store; everything said ABOUT the
+event is this run's or it is not said.** That a G20 finance track meets on a stated day with
+digital assets on its agenda is established once and re-read, never re-established (§6a); the
+communiqué, the terms of an unlock, the wording of a filing and the verdict are read
+or written this run.
 
-**Standing result — the model is an attention sorter with measured zero
-predictive power.** `scoreCandidate` IC across both sides and 3/7/14d horizons
-lies inside [−0.006; +0.026] with CI95 crossing zero, on 145 weekly dates × ~24
-coins, at a power that resolves |IC| ≥ 0.041. Shuffled control −0.033…+0.000.
-Rank-1 follow-up: №1 beats the list median on 50 % / 48 % of dates. **Weights are
-never tuned** — the rule «do not touch the weights under any outcome» was
-registered before the run and holds.
+**An item prints only on a reading taken THIS run, and the reading is a SOURCE CLASS, per item.**
+Exactly three classes count — the primary itself, a documentary archive carrying the primary's own
+words while the primary is unreachable (above), or the payload for anything the payload carries;
+a `reported` date prints with `НЕ ПОДТВЕРЖДЕНО` (above). An attempt that timed out is not a
+reading, and a search result restating the item is not one either. **An item none of these
+answered this run does not print** and keeps its date in the horizon store for the next run that
+reads it, **except a date a primary established that falls inside 48 hours**, which prints as a
+date: at that range the date alone is a fact about the trade, and the verdict is this run's analysis whatever the host did. The log records the class per item (§12). **There is no
+counter and no status word** (§2): the words that said how long ago an item was last read compared
+this run with earlier ones, and the owner retired that comparison. **Measured 24.09, 02:02
+Tbilisi:** the section printed PCE, the October FOMC and an SEC deadline as `НЕ ПРОВЕРЕНО` — three
+dates their own publishers print, carried unread, two of them weeks outside the holding window.
 
-**Re-measured on the repaired instrument and on the wider universe — same answer.** Run #16
-(05.09.2026; 144 dates × 26.9 coins, 31 of 31 symbols cached) reads IC across both sides and
-3/7/14d inside **[−0.026; +0.032]**, every CI95 crossing zero, shuffled control
-−0.008…+0.030, both verdicts «ШУМ». **That retires the caveat above:** the standing result no
-longer rests only on runs predating the `scoreFinish` split, and the universe going 28 → 30
-moved nothing. A null measured twice on two instruments is still a null (inv. 32).
+**ETF flows are the press's record (§4a) and, where it does not stand, §16 D's search;** no lane reads them.
 
-### 3.10a Experiment lab — pre-registered measurements
+**Bot protection is a refusal and is respected as one.** A host answering with a managed
+challenge has declined to serve this client; it is not an obstacle to route around, and no
+run attempts to. Blocked hosts are recorded in the day log's appendix so the Architect can
+see which lanes are open, and the Boss is never told which door was shut.
+**A `robots.txt` that disallows a path to this client is the same refusal, written down** — read
+under RFC 9309, by the group naming `curl` where one does and `*` otherwise. A channel is admitted
+only where its host's file permits its path, and a row found disallowed leaves §6a's table: SKY's
+forum did, on TZ-52's reading of 25.09.2026.
 
-Additive modes of the same bench; production untouched; rules registered BEFORE
-data (inv. 23). One PRIMARY claim per experiment; everything else is exploration
-at a doubled bar (|IC| ≥ 0.10, CI99). **A positive primary wires NOTHING into the
-product by itself: the standing gate is a fresh confirmation run after +26 weeks
-of new data.**
+### 6a. The supply scan — mandatory, cached, never re-derived per run
 
-| Experiment | Primary claim | Result | Consequence |
+The sweeps below run after the freeze (§5 step 4) and before any setup is
+published. **They are not priced inputs and they do not obey the 15-minute rule**: a
+vesting schedule does not change between morning and afternoon, and treating it as if it
+did would spend the freshness window on data that has none. Each carries its own age
+limit, is stored in `analyst/state.json` with the date it was read, and is refreshed only
+when stale — except the exchange's two reads and the unlock lane, which have no cache and are read on
+every run (below): a cliff's date does not change between morning and afternoon, but which cliff
+is NEXT does, the day one passes. A run that finds every other sweep fresh performs no other fetch
+and says nothing about it.
+
+**A sweep is also stale when the rule that defines it has changed — and the rule that
+defines it is §6 and this section, not this whole file.** Each stored sweep records the
+MD5 of the §6 + §6a text it was read under, and a sweep whose recorded MD5 differs from
+this run's is stale whatever its age. **The hash covers the defining sections only,
+because a hash over the file makes every edit anywhere invalidate every lane at once**:
+revision `-d` touched no lane definition and no host, and the run of 01.09 was nonetheless
+required to re-sweep all eight, could not, and left five lanes named-but-unvisited. A
+staleness rule that fires on unrelated edits is paid on every revision and ignored on the
+run that cannot afford it, which is the state a control must never reach. Keying it to the
+defining text keeps the failure this clause exists for: a widened lane or a new host is an
+edit to §6 or §6a by construction and cannot arrive without moving the hash. **That failure
+has already happened once** — the international-institutional lane and its named host were
+added on 30.08, and the run of 31.08 found `horizon` two days inside its seven-day limit
+and never opened the host the new clause names.
+
+**The hash is a COMMAND, not a description, and the command is written here so that two
+runs cannot compute two different numbers:**
+
+```
+sed -n '/^## 6\./,/^## 7\./p' ANALYST-INSTRUCTIONS.md | md5sum
+```
+
+That span opens at §6's own heading and stops at §7's, so §6 and §6a are inside it and
+nothing else is; the stored value is that digest and the field is named `sec6_md5` to make
+a whole-file hash impossible to write into it by habit. **A rule that names an object
+without naming how to compute it has named nothing:** the previous wording said «the MD5
+of the §6 + §6a text», was obeyed in good faith by a run with no way to know where that
+text began, and cost four unopened lanes on 02.09.
+
+**The horizon sweep is stored PER LANE, not as one blob.** Each lane of the §6 coverage
+list carries its own read date, its own host and its own result inside
+`state.sweeps.horizon`. One date over a bundle of lanes lets a lane that was never opened
+inherit the freshness of one that was, and the store then reports a coverage it does not
+have — the same shape map inv. 48 names for a bench green on invented input.
+
+**The coin horizon is stored per COIN on exactly those terms, and per LANE inside the coin**,
+each lane carrying its channel's host, its read date, its result and its `sec6_md5`. A coin
+with no entry is not a coin with no events, and the whole point of keying the store to
+`tokens[]` is that the absence is countable: thirty coins, thirty entries, and the appendix
+names every one that is short a lane (item 63).
+
+**A lane's `sec6_md5` records the text the lane was ACTUALLY READ UNDER, so a run that does
+not open a lane does not touch its hash.** Writing this run's digest into a lane last read
+under an older revision does not refresh the lane: it deletes the only evidence that the
+lane is stale, permanently and silently, and every later run sees a full set of fresh lanes
+it never had. A lane is refreshed by
+being read; a hash is written only by the read that produced it.
+
+| Sweep | Question | Max age | Primary source |
 |---|---|---|---|
-| `--stops` | pooled measured/model calibration of the invalidation layer at 7d | **re-measured 09.09.2026 on 30 coins:** LONG 0.89 [0.69; 1.09], SHORT 0.85 [0.71; 1.00] — CI covers 1 on both, and the short side now covers it **at its upper bound**. Previous reading 0.88 [0.68; 1.07] / 0.88 [0.74; 1.03], run #16 | touch model honest; no multiplier in §7. The short side is the cell to re-read first on the next dispatch: one more step in the same direction and the CI stops covering 1, which would make the model OPTIMISTIC about stop touches |
-| `--res7` | LONG · 7d · contrarian residual, IC ≥ +0.05 | **re-measured 09.09.2026:** −0.030 [−0.067; +0.004], control +0.020, 144 dates; previously −0.009 [−0.048; +0.030]. All exploration cells fail | `residual7` stays display-only |
-| `--funding` | SHORT · 7d crowding-z, IC ≥ +0.05 | **re-measured 09.09.2026:** −0.024 [−0.055; +0.011], control −0.027, 144 dates; previously +0.003 [−0.030; +0.039]. All exploration cells fail | no crowding factor; funding stays a cost. **The shuffled control is the size of the signal here**, so this cell says nothing beyond «not +0.05» |
-| `--target` | `Ω = n_tgt / n_stop` on the production arm, pooled per side, against the bar `1/RR_MIN = 0.50` | **measured 09.09.2026 on TWELVE coins** — the reconciliation removed eighteen (§7, §10). Production arm: LONG `Ω` 0.083 [0.040; 0.146] on 714 setups × 135 dates; SHORT 0.034 [0.006; 0.070] on 502 × 134. **Anchored arm `prod_anchor`, its first archive figure ever:** LONG 0.036 [0.010; 0.074] on 619 filled of 714 × 135 dates; SHORT 0.006 [0.000; 0.020] on 428 filled of 502 × 134; pooled 0.022 [0.008; 0.041] on 1047 filled of 1216. Every CI95 **entirely below 0.50**. Superseded reading: run #16, 05.09.2026, 30 coins, single-pass instrument — LONG 0.025 [0.010; 0.043] on 1740 × 136, SHORT 0.016 [0.002; 0.036] on 1095 × 137 | the 90d extremum does not pay the odds its own R:R promises at 168 h — and neither does any continuation rung. **No `k*` exists in the grid on either side**, so nothing crosses into `index.html` and §3.12's veto stands (inv. 32) |
+| **Exchange** | every listing, delisting, new perpetual, contract change, tag and airdrop the exchange announced for a symbol of `c` or of a row of `x` past §3B's filters, and every contract's dated listing state | **none — read on EVERY run, first** (§5 step 5) | the announcement stream's record `/var/lib/crypto-auto/announcements.jsonl` and `fapi/v1/exchangeInfo` (below) |
+| **Unlock** | every coin of `tokens[]`, every outside-list candidate and every book coin a hit dates a cliff for: its next cliff — date, tokens, recipient — and the supply the dataset counts as circulating | **none — read on EVERY run, second** (§5 step 5) | the vesting dataset's index (below); the protocol's own schedule for a date a setup or `XXX до ДД.ММ` rests on |
+| Capital | TVL direction over 7 and 30 days, for the coins TVL applies to | 24 hours | DefiLlama's API — the publisher of the series, not a repeater of it |
+| Backing | which cohort holds the tokens a cliff releases, and how far above its entry the price sits | 30 days | round terms as disclosed by the protocol or the fund |
+| **Horizon** | every dated event known to fall in the next **90 days**, whether or not it is reportable today | 7 days | the named hosts of §6 |
+| **Coin horizon** | for EVERY coin of `tokens[]`: the dated events its own publication channels carry in the next **90 days** | 7 days | its rows in the channel table below, and the exchange row above for a listing or a delisting |
 
-**The production arm's figure MOVED between the two runs and the move is unattributable, which
-is why the verdict and not the number is what stands.** `Ω` long reads 0.025 on run #16 and
-0.083 here, and TWO things changed at once: the instrument (single-pass → the TZ-33 two-pass
-geometry) and the universe (30 coins → 12). Neither reading supersedes the other on the
-number. **What survives both changes is the only thing the experiment claims** — every CI95
-on both runs, both arms and every rung sits entirely below 0.50.
+**The horizon sweep is built once and maintained, never rebuilt.** Its purpose is that
+nothing arrives as a surprise and nothing is discovered twice: an event found today at
+sixty days out sits in `analyst/state.json` untouched and unprinted until its proximity
+changes a trade, and then it is already there with its source attached. A run refreshes
+the horizon only when it is stale, adds what is new, moves what has slipped, and prints
+none of it on account of having looked. **Earliness is a property of the store, not of the
+search** — a sweep that only ever looks fourteen days ahead can never see a setup form.
 
-**The twelve-coin universe is not a random twelve** (§3.10b). It is the seven coins the
-reconciliation called `clean` — ALGO, BCH, ETH, GRAM, HBAR, SKY, TRX — plus all five
-perpetuals, which carry the `venue-basis` licence and therefore never fail. **Perpetuals are
-5 of 12 here against 5 of 30 in the real universe**, so the sample over-weights them two and
-a half times, and the eighteen removed coins are removed by a class that names no cause
-(§10). A figure taken on it describes it and nothing wider.
+**The coin horizon reads the channels named here and no other.** Every row below is a
+reading taken from the Executor's own machine: the forum and release rows and RENDER's feed
+TZ-45 took on 15.09.2026 between 22:35Z and 22:39Z, ETH's and ADA's second rows TZ-46 took on
+16.09.2026 between 09:23:06Z and 09:23:17Z, and the site rows TZ-52 took on 25.09.2026 between
+11:09:07Z and 11:23:54Z, each with its command recorded in its own report —
+`CryptoReports/TZ-45-coin-catalyst-channels-report.md`,
+`CryptoReports/TZ-46-eth-ada-release-channels-report.md` and
+`CryptoReports/TZ-52-catalyst-lanes-vps-measurement-report.md` —, ALGO's release row the run of 25.12.2026. A channel absent
+from this section is not established, whatever a run knows about the protocol (map inv. 44,
+inv. 52). **The table is a lookup keyed by symbol, never a list of the universe:** the coins
+swept are cut from `tokens[]` at run time, a member with no row is unserved (item 63), and a
+row whose symbol has left `tokens[]` is not read. **A coin has at most one row per
+class, kept adjacent in class order** — a protocol argues its proposals in one place, ships its
+code in another and announces its products on its own site, and each lane is read, stored and
+reported separately.
 
-**The continuation channel was measured on the same run and it does not open either.** The
-grid sets the target at `k · vol·√H_NOISE` and `Ω(k)` falls monotonically on both sides —
-exactly as D2 requires, and in the wrong direction for the hypothesis:
+| Coin | Class | Request | Answers from |
+|---|---|---|---|
+| SUI | 1 · forum | `https://forums.sui.io/latest.json` | `forums.sui.io` |
+| SUI | 3 · site | `https://www.sui.io/blog/rss.xml` | `www.sui.io` |
+| NEAR | 1 · forum | `https://gov.near.org/latest.json` | `gov.near.org` |
+| YFI | 1 · forum | `https://gov.yearn.fi/latest.json` | `gov.yearn.fi` |
+| AAVE | 1 · forum | `https://governance.aave.com/latest.json` | `governance.aave.com` |
+| AAVE | 3 · site | `https://aave.com/sitemap.xml` | `aave.com` |
+| ENA | 1 · forum | `https://gov.ethenafoundation.com/latest.json` | `gov.ethenafoundation.com` |
+| ADA | 1 · forum | `https://forum.cardano.org/latest.json` | `forum.cardano.org` |
+| ADA | 2 · releases | `https://api.github.com/repos/IntersectMBO/cardano-node/releases?per_page=5` | `api.github.com` |
+| ADA | 3 · site | `https://cardano.org/news/rss.xml` | `cardano.org` |
+| SOL | 1 · forum | `https://forum.solana.com/latest.json` | `forum.solana.com` |
+| SOL | 3 · site | `https://solana.com/news/sitemap-news.xml` | `solana.com` |
+| ETH | 1 · forum | `https://ethereum-magicians.org/latest.json` | `ethereum-magicians.org` |
+| ETH | 3 · site | `https://blog.ethereum.org/feed.xml` | `blog.ethereum.org` |
+| BNB | 1 · forum | `https://forum.bnbchain.org/latest.json` | `forum.bnbchain.org` |
+| ZEC | 1 · forum | `https://forum.zcashcommunity.com/latest.json` | `forum.zcashcommunity.com` |
+| UNI | 1 · forum | `https://gov.uniswap.org/latest.json` | `gov.uniswap.org` |
+| MORPHO | 1 · forum | `https://forum.morpho.org/latest.json` | `forum.morpho.org` |
+| ARB | 1 · forum | `https://forum.arbitrum.foundation/latest.json` | `forum.arbitrum.foundation` |
+| LINK | 2 · releases | `https://api.github.com/repos/smartcontractkit/chainlink/releases?per_page=5` | `api.github.com` |
+| LINK | 3 · site | `https://chain.link/sitemap.xml` | `chain.link` |
+| RENDER | 3 · site | `https://rendernetwork.medium.com/feed` | `rendernetwork.medium.com` |
+| ONDO | 3 · site | `https://ondo.finance/sitemap.xml` | `ondo.finance` |
+| ALGO | 2 · releases | `https://api.github.com/repos/algorand/go-algorand/releases?per_page=5` | `api.github.com` |
+| AVAX | 2 · releases | `https://api.github.com/repos/ava-labs/avalanchego/releases?per_page=5` | `api.github.com` |
+| FET | 2 · releases | `https://api.github.com/repos/fetchai/fetchd/releases?per_page=5` | `api.github.com` |
+| TAO | 2 · releases | `https://api.github.com/repos/opentensor/subtensor/releases?per_page=5` | `api.github.com` |
+| GRAM | 2 · releases | `https://api.github.com/repos/ton-blockchain/ton/releases?per_page=5` | `api.github.com` |
+| XRP | 2 · releases | `https://api.github.com/repos/XRPLF/rippled/releases?per_page=5` | `api.github.com` |
+| TRX | 2 · releases | `https://api.github.com/repos/tronprotocol/java-tron/releases?per_page=5` | `api.github.com` |
+| BCH | 2 · releases | `https://gitlab.com/api/v4/projects/bitcoin-cash-node%2Fbitcoin-cash-node/releases?per_page=5` | `gitlab.com` |
+| HBAR | 2 · releases | `https://api.github.com/repos/hiero-ledger/hiero-consensus-node/releases?per_page=5` | `api.github.com` |
+| XLM | 2 · releases | `https://api.github.com/repos/stellar/stellar-core/releases?per_page=5` | `api.github.com` |
+| XLM | 3 · site | `https://www.stellar.org/sitemap.xml` | **`stellar.org`** — redirect |
+| XMR | 2 · releases | `https://api.github.com/repos/monero-project/monero/releases?per_page=5` | `api.github.com` |
 
-| k | LONG n / dates | LONG `Ω` [CI95] | SHORT n / dates | SHORT `Ω` [CI95] |
-|---:|---:|---|---:|---|
-| 1.0 | — | no setups — unreachable through `RR_MIN` (§3.12) | — | no setups |
-| 1.5 | 994 / 120 | 0.202 [0.118; 0.338] | — | no setups on the archive |
-| 2.0 | 1525 / 137 | 0.095 [0.049; 0.162] | 867 / 132 | 0.107 [0.041; 0.205] |
-| 2.5 | 1871 / 143 | 0.074 [0.045; 0.119] | 1104 / 137 | 0.061 [0.023; 0.116] |
-| 3.0 | 2048 / 143 | 0.047 [0.023; 0.087] | 1298 / 141 | 0.045 [0.014; 0.088] |
+**The command is part of the channel.** A host answers a client and not only a URL (map
+inv. 52), and every row was measured in one form: `curl -sS -L -m 20` on the row's request.
+Flags that change nothing on the wire — `-o`, `-D`, `-w` — are free; a user-agent, a header,
+a proxy, a cookie or a retry makes a different client, and a read through any other client or tool is a lane nobody measured: it refreshes no lane and
+its silence proves nothing, and a document it returns is judged by its publisher like any
+discovery hit (§6). **One request per channel per read, and a refusal in that form is a refusal** (§6):
+it counts toward the host's next-attempt date below, and no second client is tried.
 
-**Re-measured 09.09.2026 on the twelve-coin universe, and the finding is confirmed on a
-different sample**: `Ω(k)` still falls monotonically on both sides, every rung's CI95 still
-sits below 0.50, and **`k*` is still absent from the grid on both sides**. The rung figures
-themselves are not restated here — they are a second sample of a withdrawn hypothesis, and
-carrying two grids would put one finding in two tables (inv. 20).
+**A lane is recorded where it LANDS.** `host` is the host that served the records — curl's
+`%{url_effective}` — never the one requested, which is why XLM shows two. A read that
+lands anywhere other than its row's `Answers from` has changed channel: nothing is taken from
+it, the landing host goes to the appendix, and the coin is unserved until this table names the
+new one. **A redirect that stays on the row's own host is not a channel change**, because the
+rule is the host that served the records and not the path it served them at: ETH's request to
+`/feed.xml` is answered at `/en/feed.xml` on `blog.ethereum.org`, and the row carries the
+request that was measured rather than the path it landed on — naming the landing path would
+name a request nobody has made.
 
-**The nearest reachable rung is the best of them and its CI95 tops out at 0.338 against a bar
-of 0.50**; every wider target is worse, and `P(никуда за 168ч)` climbs 52 % → 69 % as `k`
-grows. **The ordering is the one inv. 32 predicts and it is not an opportunity:** a nearer
-target buys first-touch odds and sells reward at the same rate, so on a driftless walk it
-buys nothing — and the nearest rung of all is the one `RR_MIN` refuses outright. What the
-ladder rules out is the OPPOSITE hypothesis, that a farther continuation target would pay
-better than the extremum. Reference on the production arm: mean `1/RR` 0.213 long and 0.293
-short, so the admitted set sits far above `RR_MIN` and the generous 0.50 bar was generous by
-a further factor of two.
+**A channel dates a RECORD, never an event.** The date each class carries says when a topic
+was opened, a release cut or a post sent — not when the vote it announces closes or the
+upgrade it ships activates. The event's date is in the record's content, which the run reads,
+and it is `primary` only where the record is the protocol's own: a proposal and its vote, a
+release, an announcement by the protocol or its foundation. A participant's post asserting a
+date for someone else's event is a report that happens to be hosted there, and stays `none`
+on §6's terms. **A release is not an upgrade by construction** — patch releases share the
+stream, and only the content says which one changes the protocol.
 
-Descriptive, no action by registration: 35 % / 42 % of stopped setups return to
-entry within 7d; the only cell where measured exceeds model is the 6σ-capped LONG
-bucket (3.5 % vs 0.9 %, n = 681), consistent with the fat-tail prior in §7.
+**A record's own text is read for a date AHEAD, on every lane read, wherever the page returns the
+text** — an RSS item's `description`, a release's `body` — and a date inside ninety days that a
+protocol's own record states enters the horizon store at `primary` with the record as `src` (§11).
+It costs no request: the text arrives with the page. A sitemap record and a forum topic return a
+path and a title, and are read by title alone.
 
-**Lab selftest (`--lab-selftest`)** — known-answer worlds, offline: flat-vol GBM
-→ stops ratio must read 1 (reads 0.93–0.98); wick world (one-sided intra-hour
-spikes invisible to close-based σ) → must exceed 1 (reads 1.45–1.63); res-null /
-res-reversion worlds → 0 / strongly positive; uncoupled / coupled funding worlds
-→ 0 / +0.24…0.27. Two lessons recorded before real data: volatility clustering at
-the 2σ floor pushes the stops ratio BELOW 1 (errs safe), and symmetric diffusive
-jumps stay inside the estimated σ — only wick-like moves can push the ratio above 1.
+| Class | Record list | Record date | Window date |
+|---|---|---|---|
+| 1 · forum (Discourse) | `topic_list.topics[]` | `created_at` | `bumped_at` |
+| 2 · releases on GitHub | `[]` | `published_at` | `published_at` |
+| 2 · releases on GitLab | `[]` | `released_at` | `released_at` |
+| 3 · site, feed (RSS) | `rss > channel > item` | `pubDate` | `pubDate` |
+| 3 · site, sitemap | `urlset > url` whose lower-cased path contains `blog`, `news`, `post`, `press`, `announce`, `update` or `insight` — every `url` where none does | `lastmod` | `lastmod` |
+| 4 · exchange stream record | lines carrying `title` and `publishDate` (ms) | `publishDate` | `publishDate` |
 
-**Section D (`--target`) is nine controls rather than a world, and the count is stated here
-because a stale one has already cost a cycle**: TZ-36 specified «two new controls beside
-D1–D6» while D7 was already taken by TZ-32, and the Executor had to renumber its own controls
-to avoid two D7s in one output. The nine: D1 target calibration, D2 monotonicity of `Ω(k)`,
-D3 the limit as the window grows, D4 an identity differ, D5 truncation invariance, D6 a side
-swap (TZ-27, re-registered by TZ-28) · D7 the regime-word partition (TZ-32) · D8 the anchor
-partition and D9 the anchor-off identity of `prod_anchor` (TZ-36). **D2 and
-D3 shipped red, and the reason is inv. 61 — both bars named an object the author had
-assumed rather than derived.** D2 required `Ω(k)` to fall across five grid points when
-production's own `RR_MIN` can never admit the first one, so the claim was unevaluable
-rather than false; D3 required `P_none < 0.05` at a fixed rung where escape still measures
-0.154, so a correct resolver was refused by three times the numeral. **Both now derive
-their object at run time.** D2 probes the unmodified `tradeGeometry` for the `rr` each grid
-point can reach (`k=1.0` 1.6169 · 1.5 2.6940 · 2.0 4.0023 · 2.5 5.5914 · 3.0 7.5214) and
-asserts two things: emptiness coincides exactly with unreachability, and the fall is
-strict across the points that clear quorum. D3 walks a registered ladder
-`H = m·H_NOISE`, `m ∈ {1, 4, 8, 16, 32}`, and asserts SHAPE — escape decays, the gap to the
-closed form shrinks, and `Σq/Σ(1−q)` lands inside `Ω`'s CI95 at the rung where escape has
-decayed. On the driftless world it reads `P_none` 0.639 → 0.304 → 0.154 → 0.055 → 0.000 and
-`Ω` 0.026 → 0.146 → 0.213 → 0.250 → 0.293 against `Σq/Σ(1−q) ≈ 0.25`, converging exactly at
-`m = 16`; **no numeral in the rule names that rung — D3c finds it** (inv. 49).
+**A page is a window, and a window that does not reach back to the previous read leaves a
+gap.** Each
+request returns one page and no run pages further, because no further page was measured. The
+page reaches back to its oldest window date — a pinned record excluded, because pinning is not
+activity, and for the stream record its first line's `publishDate` — and that date is
+stored as `from`. **When `from` is later than the lane's previous `d`, the stretch between
+them was not read:** the appendix names it, and nothing inside it counts as absent. A first
+read covers exactly back to `from`, and says so.
 
-**The negative control is section D's acceptance criterion and it now passes.** Inverting
-`_touch_calc`'s long/short branch turns D1, D2, D3 and D6 red; D4 and D5 correctly do not
-fire, because an identity differ and a truncation check both run the inverted resolver on
-each side of their own comparison. Under the OLD bars D2 and D3 were red before the
-inversion and unchanged by it — they could not tell a broken resolver from a healthy one,
-which is the whole cost of a bar written rather than derived.
+**Storage.** A coin's entry is `sweeps.coins.<SYM>`, never a key under `horizon`, whose keys
+are §6's type lanes; it carries `d`, `sec6_md5`, `host`, `n` and `from` (§11), and `from` is
+written only by a read this section names. **Those five fields hold the coin's FIRST row,
+`c2` its second and `c3` its third, in this table's order, each with the same five on the same
+terms** — its own read date, its own host, its own window and the digest it was read under. `c2`
+and `c3` are omitted for a coin without that row, never nulled, and a run that opens one lane
+writes only that lane's fields: a date copied across lanes deletes the only evidence that another
+is stale.
+**The twelve GitHub rows are one host with one quota** — sixty unauthenticated requests an
+hour, measured by TZ-45 — so a refusal there is one refusal, counted once on
+`api.github.com`, and it holds all twelve lanes. A coin whose channel this section does not
+name costs no request at all, so an unestablished lane is never counted against that quota.
 
-**D4 has been RED since TZ-33 and the lab has said so to nobody.** It compares the `prod` arm
-against `ident` — a substituted arm handed production's own 90-day extremum, which must
-therefore reproduce `prod` exactly — and TZ-33 made `prod`'s geometry the ANCHORED one while
-`ident` stays at `E`. **The control is CORRECT to refuse**; what is wrong is that it asserted
-an identity without naming the world that makes it one (inv. 69), and `--lab-selftest` runs
-only under `backtest_bench.yml`, so the verdict «НЕИСПРАВНА» has been the lab's answer on
-every dispatch across two TZs with no push able to surface it (inv. 62).
-
-**Measured here 09.09.2026 on the merged tree, offline and reproducible by anyone holding the
-repository** — `--lab-selftest` prints the line, and the decomposition is `run_target` on the
-same seeded world, so this is a computation over repository content and not a fetch (inv. 44).
-**The 1 165 closes exactly and every difference is on a row the chase rule fired on.** Of
-7 926 comparisons, 118 are presence mismatches and 1 047 are field differences:
-
-- **455 rows the chase rule never fired on** — bit-identical across all eight compared fields,
-  both arms present, zero differences.
-- **521 waiting rows** — `rr` and `tgtSig` differ on EVERY one; `first`, `hit`, `p`, `a` and
-  `b` differ on NONE; `R` differs on exactly those whose `first` is `tgt`, because `R` is `rr`
-  there while the mark-to-market, the stop return and the tie return are shared.
-- **118 presence mismatches, and they carry a direction.** 113 are `prod` present with `ident`
-  absent, all anchored-admitted — the anchored pass admits setups the R:R veto refused at
-  `cur`, which is the defect TZ-33 exists to repair — and 5 run the other way, refused at the
-  anchor and admitted at `E`.
-- **With the anchor forced off**, the same run reads 7 848 comparisons, **zero** differences
-  and **zero** presence mismatches.
-
-**That the resolution leg did not move is the strongest thing in this reading, and since
-TZ-37 a partition holds it, never a narrower field set** (inv. 69): `D4a` re-asserts the
-identity with the chase rule forced off, `D4b` is the partition on the live path with both
-populations non-zero and every defect bucket at zero, and gate step 14 calls its named
-construction (inv. 62). Deleting `rr` and `tgtSig` from the comparison would be an
-assertion removed to make a bench pass (hard floor item 2).
-
-**Capital-efficiency question, answered by identity.** P&L per dollar of margin =
-`L · move`, and the engine sets `L ≈ risk_budget / dist`, so ranking by capital EV
-is ranking by expected R-multiple and nothing else. Measured with a handicap
-favouring the hypothesis: LONG IC(score, R) −0.027, SHORT +0.014; №1 above the
-list median R on 47 % of dates. Cost spread between candidates is ~6 % of a
-typical move whose sign is unpredictable. **No EV ranking.**
-
-**Regime follow-up.** Look-ahead-free buckets (trend-up > +5 % 51 dates · range
-±5 % 50 · trend-down < −5 % 41; expansion split 70 / 72) — all ten cells null at
-the doubled bar.
-
-### 3.10b Resolution ceiling — what this bench can and cannot see
-
-Detection threshold is set by universe width, and the width is a decision rather than an
-accident: **|IC| ≈ 0.06–0.07 for a single pre-registered test, ≈ 0.09 for any search.**
-Every cell below was measured at 28 coins and the list is now 30, which moves the ceiling
-by less than the third digit — the ceiling falls with the SQUARE ROOT of the cross-section,
-so escaping it needs a universe four times wider, not two coins wider (§3.10c). The
-measurements are not re-stated at 30 and are not re-run: a sample is described by the
-universe it was taken on. ~40 directional cells have been measured here; all
-lie inside the null distribution for that number of tests. Effect sizes in the
-external literature are produced on cross-sections of 84–500+ coins and locate the
-profit in small, illiquid, high-cost assets — the exact complement of a 30-coin
-top-perp list.
-
-**Operative rule.** A new ranking factor is admissible ONLY on an external prior
-that names an effect size THIS sample could resolve, on a cross-section shaped
-like ours, at a 7–14 day horizon. «It predicts in the literature» is not such a
-prior.
-
-### 3.10c Next architectural gate
-
-**THE GATE, IN ONE LINE.** The wide research bench is built the first time a named
-tier-1 hypothesis arrives carrying an external effect size **≥ 0.030 IC, measured
-on a LIQUID cross-section (top-100 by volume or equivalent), at a 7–14 day
-horizon.** An effect size from a small-cap universe, or a claim of predictiveness
-with no number attached, does not open the gate.
-
-If triggered: Binance USDⓈ-M perpetuals, target **n = 120** (150 buys only
-0.026 → 0.023 for 25 % more fetch; below 100 the tier-1 unlock is lost). Filters,
-in order: ≥ 3 years of continuous hourly candles with no listing gap > 48 h
-(binding filter) · median 24h notional ≥ $30M · exclude wrapped duplicates,
-pegged assets and 1000X-style pairs · **delisted perps MUST be included for the
-period they traded** — today's 30-coin bench is survivorship-biased by
-construction. Bench-only, production untouched, no new runtime dependency.
-
-**Transfer gate is a VETO, never a confirmation.** Any factor passing on the wide
-universe is re-measured on the 30 traded coins; required: same sign, and the
-30-coin point estimate inside the wide-universe CI95. That test resolves only
-|IC| ≥ 0.060, so it can KILL a factor but can never bless one.
-
-**The prize, sized honestly.** A validated IC = 0.030 factor is worth 0.57 % per
-selection to the top-1 pick — about $34 per trade at $1.5k margin × 4X, ~$890/year
-at 26 selections, and it would take ~2300 live trades to separate from luck. Even
-a fully validated factor could never be confirmed by the Boss's own trading
-experience; using it would be an act of trust in the bench. That is why the gate
-is deliberately expensive.
-
-**Build trigger is not perishable.** `data.binance.vision` is historical, so
-building the wide bench in 2027 yields 2027's history including everything back to
-2023. Building it now with no hypothesis queued buys a fishing expedition.
-
-### 3.11 Position protection — «ЗАЩИТА ПОЗИЦИИ»
-
-The other thirteen blocks answer *«may I open this, and how big»*. This one answers
-the question that exists only once the position does: **when can the trade stop
-being able to lose money, and what does that cost.**
+**The exchange's own publications are read on EVERY run, first, in two reads, and neither is cached**
+— the one channel that names a listing, a delisting or a new contract for every coin at once, and a
+listing moves its coin on the day it is announced. Each read is stored with `ts`, the moment of the
+read, beside the five fields (§11), and is stale whenever `ts` precedes this run's freeze.
 
 ```
-break-even  BE  = E·(1 ± c),  c = 2·FEE_TAKER + f,  f = ±|fr|·(8/h)·FUND_PAY_7D
-                  h = the pair's own funding interval in hours (TZ-97)
-                  sign of f = economic direction for THIS side (§3.1)
-                  c clamped to [−0.9, +0.9] — pathological-rate guard only
-arm price   ARM = E·(1 ± ARM_R·dist),  dist from invalidationInfo (§3.2)
-                  never closer than BE — below BE a "break-even stop" locks a loss
-scratch     P   = touchProb(|ln(ARM/BE)|, H_NOISE)           §3.3
-                  armed → the row switches to |ln(cur/BE)|
-top-up      add = notional/L_ceiling − mrg → liquidation moves to liqPrice(E, L_ceiling)
+record    /var/lib/crypto-auto/announcements.jsonl — Binance's documented announcement stream
+          (topic com_announcement_en), held by vps/announce.py, one JSON line per publication
+          received: received_ms, catalogId, catalogName, publishDate (ms, UTC), title, body — the
+          article's own text. Read by command, line by line, never opened; written 0640 in a 0750
+          directory of the group crypto-run.service joins. It holds what was published since the
+          stream was listed, 2026-10-03T20:37:17Z, and vps/cleanup.py trims it at thirty days.
+          Stored as sweeps.horizon.outside-list: host the path, n the lines, from the first line's
+          publishDate
+listing   https://fapi.binance.com/fapi/v1/exchangeInfo, curl -sS -L -m 20, keyless — per contract
+          its status, onboardDate and deliveryDate. Stored as sweeps.horizon.exchange-info
 ```
 
-**Why 1R and nothing else.** R — entry to structural stop — is the only risk unit
-this system measures. Any other trigger would be a newly invented constant.
-
-**Taker on both legs.** A stop exit is a stop-market order; charging entry as
-taker too errs to the safe side. Round trip = 0.10 % of notional = 0.10 %·L of
-margin. **Seven days everywhere,** so the leverage engine, the funding block and
-this one cannot disagree.
-
-**No threshold on the scratch probability, deliberately.** Whether a 47 % chance
-of scratching is worth removing stop risk depends on the Boss's own hit rate,
-which the system has never measured. A traffic light would look like a measured
-verdict without being one. The scratch number is the point of the block: moving a
-stop to break-even is normally believed free, and on XRP-like inputs (Vol 0.9 %/h,
-1R = 9.1 %) noise drags price back to break-even within 7 days in **47 %** of weeks.
-
-Degenerate cases are named, not hidden: `inv.capped` → the arm inherits a drawn
-stop and says so · costs ≥ 1R → the arm collapses onto break-even and the
-probability row is dropped · no `volatility` → probabilities disappear,
-break-even survives · no invalidation level → break-even alone · no funding rate →
-fees only. **Exactly one probability on screen at any time** (`pArm` before the
-arm, `pNow` after).
-
-Pure display: no output enters leverage, score, ranking or the invalidation level
-(inv. 27).
-
-### 3.12 Direction engine — veto cascade
-
-**Principle: direction is decided by a CASCADE OF VETOES, not by a sum of
-weights.** Nothing in it predicts anything. Each layer either asserts «the
-geometry of this trade is bad» or «this prior is not admitted right now»; both are
-measurable without a forecast. It therefore does **not** reopen the predictive
-layer closed in §3.10b: no ranking factor is added and no weight is tuned.
-
-```
-Layer 0  REGIME     one per list      trend | range | stress
-Layer 1  GEOMETRY   veto, no forecast R:R · noise floor · money · entry chase
-Layer 2  CHANNEL    exactly one       mean reversion  XOR  continuation
-Layer 3  CATALYSTS  veto only         manual registry, cannot raise a score
-Layer 4  VERDICT    default = NO      trade | wait | watch
-```
-
-**Layer 0 — `marketRegime(btcStats)`**
-
-```
-z   = btc.r7  / (btc.volatility·√H_NOISE)          BTC's weekly move in its own σ
-eff = btc.r14 / (btc.volatility·√(2·H_NOISE))      clipped to ±3
-stress  if  btc.volatility ≥ VOL_HARD  or  |z| ≥ REG_STRESS_Z
-trend   if  |eff| ≥ EFF_TREND,  dir = sign(eff)
-range   otherwise
-```
-
-`eff` is deliberately the same formula the bot uses for a coin's `eff14`, compared
-against the same `EFF_TREND`: one threshold per system (inv. 20). **Known
-property, measured:** under a driftless random walk `eff ~ N(0,1)`, so
-`|eff| ≥ 0.6` labels ~55 % of pure-noise windows «trend». Accepted, because a
-false trend label cannot produce a wrong direction — it narrows the admissible
-side to one, and on a driftless market both channels are worth exactly zero.
-
-**Stress is symmetric, and that is the whole point of the layer.** The comparison
-is on `|z|`: a four-sigma week UP admits no side either — a one-sided lower branch
-once printed «ТРЕНД ВВЕРХ» in green on days when geometry refused 24 of 25 covered
-coins. `out.dir` stays 0 under stress: `dir` is read only on `trend`, and handing
-a direction to a state that admits neither side would be a contradiction in one
-object. The banner picks its wording by the SIGN of `reg.z` — «РЫНОК ПЕРЕГРЕТ»
-above, «СТРЕСС РЫНКА» below, red in both. The cost is by design: on a stress day
-every `action` is `none` on both sides.
-
-No `btcStats` or no `volatility` → `mode = 'range'`, `known = false`, which is
-exactly the pre-engine production behaviour (inv. 9). The regime label says WHICH
-state the market is in and never HOW FAR into it the session sits; that second
-quantity is measured in §3.16 and printed in §3.17, and no threshold in this
-engine reads it.
-
-**Layer 1 — `tradeGeometry(cd, E, isLong, dec, hi24, lo24)`**
-
-Turns numbers the board already prints from advice into prohibition. Nothing is
-recomputed: the target is the 90-day extremum, the risk is `dec.inv.dist`, the
-money veto is read from `dec.moneyBelowMin` (inv. 20).
-
-| Veto | Condition | What it prevents |
-|---|---|---|
-| target passed | `tgt ≤ E` (long) / `tgt ≥ E` (short) | trading toward a target already behind price |
-| reward/risk | `reward/risk < RR_MIN` | a trade that must be right more often than wrong |
-| noise floor | `reward/(vol·√H_NOISE) < TGT_SIGMA_MIN` | targets the market reaches by chop |
-| money | `dec.moneyBelowMin` | a stop costing more than `MAX_MARGIN_LOSS` even at `L_MIN` |
-| leverage | `!dec.ok` | «БЕЗ БЕЗОПАСНОГО ПЛЕЧА» becoming a tradable card |
-
-**`E` is a PARAMETER and the caller decides which price it is.** Every number the function
-returns — reward, `rr`, `tgtSig`, risk and the `wait` limit — is measured from the `E` it
-was handed, and `dec` must be the decision taken at the SAME price: a risk leg cut at one
-price against a reward measured at another is not a ratio.
-
-**Entry discipline — `wait`, not a veto.** Anchor = the 24-hour low for a long,
-the 24-hour high for a short (already in the Binance ticker — zero new requests).
-Beyond `ENTRY_CHASE_SD` daily sigmas from that anchor the card enters ЖДАТЬ and
-prints the price to wait for. It forbids not «buying high» but «buying AFTER the
-move» — chasing, not strength.
-
-**Layer 2 — `momentumScore`, and the ban on adding channels.** `scoreCandidate`
-is the mean-reversion channel and is not modified. The continuation channel is its
-mirror: trend intactness (`eff14` in the side's direction), own strength (`res7`
-z), weekly vs monthly pace, quality. **The two are NEVER summed** — summing
-opposite priors is exactly what produced one coin ranked both long and short on
-the same data. The regime admits one; the other is not computed. Quality and
-penalties are shared through `qualityScore` / `scoreFinish`, lifted out of
-`scoreCandidate` without a single arithmetic change (proven on 200 000 random
-inputs, 0 mismatches). `trendPenalty = false` removes exactly the two `eff14`
-penalties: continuation wants the trend intact, mean reversion wants it broken.
-
-**Layer 3 — `catalystCheck`** (registry §3.15). Events older than one day
-(`−1` back edge) or further out than `CAT_WINDOW_D` are ignored; first note wins.
-
-```
-conf !== 'confirmed'  →  may ANNOTATE its own side only, never veto      (inv. 39)
-conf === 'confirmed'  →  dir !== my side  →  VETO, early return          (inv. 31)
-                         dir === my side  →  note
-dir = 'both'          →  vetoes both sides: two-sided event risk, zero code change
-```
-
-**Layer 4 — `directionVerdict`.** Default is NO TRADE. A side is emitted only when
-everything lines up: regime admits the prior → channel ranks the coin → geometry
-passes → no catalyst veto → the entry is not a chase. The score is computed
-ALWAYS, at any outcome: a card without a score is invisible to sorting, and the
-prohibition lives in `action`, not in silence.
-
-**One coin can never receive both ЛОНГ and ШОРТ — structurally, not empirically:**
-
-```
-stress → neither side
-trend  → only the side matching reg.dir
-range  → only the side with the HIGHER mean-reversion score (tie → neither)
-```
-
-The range rule is load-bearing: a coin mid-range with a wide 90-day range can
-clear R:R ≥ 2 on both sides simultaneously. Geometry filters bad trades; it does
-not arbitrate direction. The regime does (inv. 30).
-
-**The list and the board carry the same guarantee (owner's decision of 11.12.2026,
-TZ-95).** The three regime refusals set `closed`; `offWhyOf` folds such a row on that
-side ahead of the low-score and range-edge folds, so a coin is ranked on one side at most
-and on neither in stress, and the fold strip counts it under the verdict's own words. A
-board turned to a side the list did not compute prints the engine's verdict for that side
-(`boardVerdict`).
-
-**Two passes, and the trade is decided on the SECOND one (TZ-33).** The first pass runs at
-`cur` for one purpose — to locate the ANCHOR, the price this verdict publishes as its entry:
-`geo.wait` where the chase rule fired, `cur` where it did not. Where it fired,
-`leverageDecision` and `tradeGeometry` run again AT that anchor, every level the card prints
-is computed there, and the veto is read off that pass ALONE — a coin refused at `cur` must
-reach the anchor before it can be refused. The signature therefore takes `btcStats`: the
-second `leverageDecision` needs the BTC ceiling, and a caller passing thirteen arguments
-drops that ceiling silently and nothing else.
-
-```
-geo    = tradeGeometry(cd, cur, …, dec)        pass 1 — anchor only, no veto read
-anchor = geo.wait !== null ? geo.wait : cur    what the card publishes as the entry
-decA   = leverageDecision(cd, anchor, …)       pass 2 — only when wait fired
-geoA   = tradeGeometry(cd, anchor, …, decA)    the geometry the veto is read off
-```
-
-**Termination is a property, not a hope: `geoA.wait === null` whenever `geo.wait` is not.**
-`lim` is built from the 24-hour anchor and `sigmaDay(vol)`, neither of which depends on `E`,
-so it is the same number in both passes and the second tests `E > lim` at `E === lim`.
-
-**The single-pass form was biased in exactly ONE direction and both halves of the bias
-pointed the same way.** `invalidationInfo` clips its distance FROM AN ENTRY, so a stop cut at
-`cur` and published against `geo.wait` sat closer to the published entry than `INV_FLOOR_SD`
-permits — on every waiting row, in the dangerous direction. And at the lower entry the reward
-`(tgt − E)/E` strictly rises while `dist` can only fall or hold at the 2σ floor, so `rr` is
-strictly LARGER at the anchor: the old R:R veto refused setups that cleared `RR_MIN` at the
-very price the card named, and never the reverse. Neither error was reachable on a `СЕЙЧАС`
-row, where the anchor IS `cur` and `decA` is `dec` object-identically — which is why the
-defect survived every board bench that never built a waiting row.
-
-**`row.dec` is not the anchored decision and must not become it (inv. 14).** The board, the
-card and every leverage control keep deriving from the current-price decision; `v.decA`
-reaches one surface — `planLine` — and nothing else. The score is not re-run either: it is
-fixed before the anchor exists, and a score moving with a hypothetical price would reorder
-the board on a price nobody paid.
-
-**Display contract** — inv. 33–36 carry it: number and word mean PLACE IN THE
-RANKING and STRENGTH OF ATTENTION, the glyph (`stateMark`) means ENTRY STATE
-(empty = trade, `~` = wait for the pullback with its price, `✕` = no trade); the
-tier badge reads «Сильный / Средний / Кандидат / Фон» at thresholds 70/50/35;
-`planLine` prints entry and target only where the engine allowed the trade, and every number
-on that line comes from the ANCHOR — `vd.decA.inv.price` for the stop, the anchored `geo.rr`
-for the ratio (inv. 35, 66); a card
-below `TIER_MIN` moves to the expandable strip rather than vanishing; degraded
-rows are never hidden.
-
-**Known structural tension, deliberately not fixed.** `tradeGeometry` does not
-take the regime: the target is always the 90-day extremum, i.e. a MEAN-REVERSION
-target, while in `trend` the ranking comes from the CONTINUATION channel. A coin
-with strong momentum sits near its 90-day extremum, so remaining reward is small
-and R:R breaks against `RR_MIN`. The veto is substantively CORRECT in the observed
-cases, and «a continuation target would have produced a better outcome» is a
-hypothesis without a backtest, which inv. 32 forbids acting on.
-**Opening condition MET and the answer is NO — measured 05.09.2026 (run #16), and again
-09.09.2026 on a different twelve-coin universe and both `--target` arms.** With one shared
-risk leg the production extremum reads `Ω` 0.025 [0.010; 0.043] long and 0.016
-[0.002; 0.036] short, the continuation channel 0.202 at its nearest reachable rung and
-falling (§3.10a): **every CI95 on every rung is entirely below `1/RR_MIN = 0.50`, and `k*`
-does not exist on either side.** The tension is REAL and its obvious repair is REFUTED, so
-**`tradeGeometry` keeps the extremum target** and a TZ proposing the change argues against
-a measurement rather than against a silence (inv. 32).
-
-**The run also says the TARGET was never the binding constraint — the HORIZON is.** At 168 h
-most setups resolve nowhere: `P(никуда)` is 69 % long and 60 % short, so `Ω` is computed on
-the minority that resolve and is truncated far below its untruncated value. D3's ladder shows
-where it stops being truncated — the gap to the closed form `Σq/Σ(1−q) ≈ 0.25` closes at
-`H = 16 · H_NOISE`, sixteen weeks (§3.10a). This system trades 1–14 days. **No target
-geometry repairs a horizon**, so this paragraph is re-opened by a change of holding period
-and by nothing else (§8: the 7d/30d horizon switch is closed).
-
-**One fact about the continuation target is already established, through production's own
-arithmetic rather than through a market: the NEAR target is untradable.** `RR` is largest
-exactly at the invalidation floor `INV_FLOOR_SD · sigmaDay = 2·vol·√24 = 9.80·vol`, and at
-`k = 1.0` the reward `exp(vol·√H_NOISE) − 1` reaches a maximum `RR` of **1.611** across the
-entire range in which leverage is issued at all (`0 < vol < VOL_STOP`), on both sides,
-against `RR_MIN = 2.0`. So `RR_MIN` does not merely prefer the far target — it refuses the
-near one outright, on every coin and in every world, which is this section's own fact that
-reward/risk is monotone in target distance with no ceiling, running the other way. Any
-future continuation design starts at `k ≥ 1.5`, and that is a property of the product, not
-of a bench.
-
-### 3.13 Verdict journal — «вход → вердикт доски → факт»
-
-**Built and running** (`journal.yml`, 13:00 UTC). A daily record of what the board
-said about every coin — inputs, verdict, the catalyst registry in force, the engine
-fingerprint — plus, 7 and 14 days later, what the price did. A measuring
-instrument: nothing is displayed, nothing feeds back into any calculation
-(inv. 27). It exists because the verdict is not reconstructible after the fact:
-`history.json` keeps betas, R² and rank only, while `scoreCandidate`,
-`tradeGeometry` and `leverageDecision` need exactly the fields it does not keep —
-every unjournaled day is lost permanently.
-
-**Since TZ-95 the board prices from the perpetual and the journal, on a runner, from the
-spot mirror** (inv. 24): a journaled verdict is the board's at the spot basis, a median
-6.9 bp (§3.14), and since TZ-97 at the bot's levels, not the board's — a research record,
-never what the owner saw.
-
-**Fingerprints, carried here rather than in `§ 0` because no TZ touching the backtest gate
-opens this subsystem:** `journal/write.js` **849 lines**, `19722fb53d75b6d25a8f957f74f97422`;
-`bench/journal_bench.js` **1177 lines**, `993271f44995c8ae21c54935a3f80adf`. A TZ opening
-either states the pair in its own `§0`, exactly as one opening a backtest bench does. What
-`§ 0` still owns about `journal_bench.js` is its COUNT, which moves with verdict content and
-not only with control volume.
-
-**Layout — one file per unit of work, never reopened.**
-
-| Path | Written | Content |
-|---|---|---|
-| `journal/data/YYYY-MM-DD.jsonl` | once per date | `k:"s"` snapshot line per covered coin, `k:"x"` skip line per uncovered one |
-| `journal/out/YYYY-MM-DD-h7.jsonl`, `…-h14.jsonl` | once per date × horizon | `k:"oh"` BTC header, then `k:"o"` per coin |
-| `journal/runs.jsonl` | appended per run | `k:"r"` run line, `k:"g"` gap line per unrecorded date |
-
-**Snapshot fields.** `d · ts · sym · pair · gen · age · px{src,cur,p24,qv,hi,lo,cnt}
-· reg · cd (analysis_data row verbatim) · btc (coeffs.btc verbatim) · rp ·
-long{…} · short{…} · cat{acting,hash} · fp{script,commit}`. Side block, since TZ-36:
-`rel · score · tier · ch · action · why · note · verdict · wait · tgt · geo · dec · inv ·
-anchor · decA · invA`.
-**A production return is stored as a NAMED PROJECTION, unrounded — and this map said WHOLE
-for four revisions.** «Whole» was the intent and is not the code: the writer lists the members
-it keeps, and `inv` is not a member of `dec` in the record at all, it is hoisted to a sibling.
-That is why the anchored stop lives in `invA` and never in `decA.inv`, and the distinction is
-load-bearing rather than pedantic — a reader written against the old sentence looks for
-`decA.inv`, finds nothing, and silently resolves against the other price; TZ-36 caught exactly
-that in its own Stage B before commit, and only because its fixture mirrored the record's real
-shape instead of a convenient one. Unrounded still holds and is the part the corpus depends
-on: a field not written today cannot be recovered from a year-old record, and it costs bytes.
-**The members are deliberately NOT enumerated here** — an enumeration of a production return
-is a second copy of a shape this map does not own, and every such copy in this document has
-gone stale (inv. 20, 60). The authority is the WRITER rather than the function, and the
-projection is precisely why. Outcome line: `p0 · p1 · hi ·
-lo` plus, per side, the ISO hour of first touch of `tgt` / `stop` / `wait`,
-`first ∈ tgt|stop|tie|null`, and since TZ-36 `sstop` — the level the resolution actually used
-— beside `ssrc ∈ decA|dec`, which names the recorded object that level was read from. `tie` means both levels fell inside one hourly candle
-and the order is genuinely unresolvable — recorded, not guessed.
-
-**Since TZ-33 `geo` is the ANCHORED geometry** — `rr`, `reward` and `tgtSig` measured at the
-price the card published, `geo.wait` null on every waiting row by the termination property
-(§3.12), the wait price itself unaffected because it lives in the side block's own `wait`.
-For one revision `dec` and `inv` stood beside it still describing `cur`, so a waiting row
-recorded a stop the board did not print while `planLine` printed the anchored one, and the
-outcome layer timed its touch against a stop no card ever named: the same SHAPE, a different
-MEANING, invisible to every schema check (inv. 66).
-
-**Since TZ-36 the record carries a complete set at EACH price, and the epoch boundary is
-readable from the record itself.** `geo` + `anchor` + `decA` + `invA` describe the published
-entry; `dec` + `inv` describe `cur` and did NOT move, because the board, the card and every
-leverage control derive from the current-price decision (inv. 14) and the record must keep it.
-`decA` is written UNCONDITIONALLY, including on a `СЕЙЧАС` row where it is `dec`
-object-identically: storing it only where it differs would put production's pass-2 rule inside
-every future reader of the corpus, and a field whose absence means «look up the rule» is not a
-record. The outcome layer resolves against `invA.price` where the snapshot carries `decA` and
-against `inv.price` where it does not, and `ssrc` records which on EVERY line — a default in
-silence is the defect, a default that names itself is the disclosure (inv. 67). **Records are
-immutable (inv. 38), so the fourteen days written between TZ-33 and this merge are disclosed
-and never repaired**: they carry no `decA`, resolve through `ssrc:'dec'`, and any analysis
-pooling outcome lines across the boundary splits on that field, which is what it is for. The
-writer's call to `directionVerdict` already passed `btcStats` as the fourteenth argument —
-TZ-33 added it in the same commit that created the second pass — so the failure that would
-have dropped the BTC ceiling out of the anchored decision on waiting rows alone never existed
-in this tree.
-
-**Three standing decisions.**
-
-1. **Daily, not hourly.** Daily resampling is worth exactly 1.00× against weekly
-   at a 7–14 day horizon (consecutive dates share 6/7 of the forward window);
-   hourly buys 24× the storage and zero independent observations. Reversed if the
-   Boss starts trading intraday.
-2. **Coverage is 25 of 30 by construction** — the five `fut:true` assets have no
-   spot leg in this system (§3.14) and Binance production hosts answer HTTP 451 from
-   Actions (inv. 24). They are attempted every run and recorded as explicit skip lines, so
-   the gap is measured rather than assumed. The venue test short-circuits ahead of
-   all five classifier branches, so a `fut:true` asset can never increment
-   `hardSkip`; the reason string still records what was observed:
-
-   | Observed | Reason string | `hardSkip` |
-   |---|---|---|
-   | no row at all | `futures-only: no spot mirror pair` | no |
-   | row present, dead | `futures-only: delisted spot mirror row` | no |
-   | row present, **alive** | `futures-only: spot mirror row unexpectedly alive` | no |
-
-   The third case pushes `fut:true asset trading on spot: <SYM>` into `run.note`. A dead
-   **spot** pair still hard-skips and still degrades `status`. **Since 03.09.2026 that
-   third string is no longer necessarily a contradiction, and the map says so before the
-   note starts firing:** MORPHO and ARB were declared futures-only by the owner for this
-   system, not because Binance lacks a spot market for them, so if the mirror answers
-   alive the note names them every single run and stops distinguishing anything. The
-   note's information content is the §10 item, not this row; the classification is
-   correct either way, because the declaration decides the venue and the host never does
-   (inv. 41).
-3. **`#N` is NOT recorded.** The board's number is produced inside `update()` by
-   `byScore` → strip filter → `assignRanks`, which is not callable in isolation;
-   recording it would mean reimplementing it (inv. 21 forbids that). It is fully
-   derivable at analysis time from `score`, `rp`, `rel`, `tier`. The same standing
-   applies to the day-range reading (§8).
-
-**What it is for, in order:** an audit trail of what the Boss actually saw · the
-compensating control that makes `catalysts.json` safe (the acting set and its hash
-sit next to every verdict) · eventually a live sample. It is NOT a backtest and
-carries no predictive claim: §3.10b's resolution ceiling applies unchanged, and a
-year of daily records is ~52 independent 7-day windows.
-
-**Growth:** ~73 KB per day of snapshot data, plus outcome files. This is the only
-unbounded artifact in the repository and the one thing the monthly audit watches.
-
-### 3.14 Asset venue contract — the board on perpetuals, five declared
-
-**The owner's decision of 11.12.2026: the board prints the Binance USD-M perpetual** — BTC
-and all thirty coins, one `fapi/v1/ticker/24hr` snapshot every 30 s (TZ-95), and since TZ-97
-their 30- and 90-day levels (consequence 5). The declaration below selects no price on the board. It keeps its standing for
-the instruments that run on GitHub's runners — the journal (§3.13), the day-range
-calibration (§3.16) and the backtest (§3.10) — which Binance's production hosts refuse
-(inv. 24) and which therefore read the spot mirror.
-
-**Boss's architectural decision.** Five of the 30 assets — **XMR, LIT, HYPE, MORPHO and
-ARB** — exist for this system on **Binance Futures only**. This is a declared property of
-the asset inside this list, not an observation about what some host answered on a given
-morning.
-
-```
-fut:true   XMR · LIT · HYPE · MORPHO · ARB     perpetual only, on the board and on a runner
-default    the remaining 25                    perpetual on the board, spot mirror on a runner
-```
-
-**The two sets have different reasons and the same standing.** XMR, LIT and HYPE have no
-usable spot leg. MORPHO and ARB were declared futures-only on 03.09.2026 because that is
-where the Boss trades them, and whether a spot market exists for either is not a question
-this system asks. That is the whole force of «declared, not observed»: a rule that reads
-the host would have classified the two sets differently and would have been wrong about
-both.
-
-**Consequence 1 — price source (inv. 5, 12).** `update()` takes every row and BTC from one
-snapshot, and the dead-market detector works on `count` alone, the perpetual ticker
-carrying no book. **Measured 10.12.2026 on 30 days of `data.binance.vision` hourly bars:**
-the perpetual closed a median 6.9 bp from spot, p99 29.6 bp, at most 65 bp (YFI), almost
-always below it; its quote volume runs 1.6–12× spot's, which lifts `qualityScore`'s volume
-term. Replayed through production on 2 645 journaled coin-days, scores rose a median 1.9
-points, the side a coin belongs to moved on 5 coin-days and an action on 14 of 5 290 side
-verdicts — the five declared rows were always scored this way.
-
-**Consequence 2 — a ghost spot pair does not revoke the declaration (inv. 41).**
-`data-api.binance.vision` still answers for `XMRUSDT` and `LITUSDT` with a
-delisted, zero-volume row. The row exists; the market does not. Classifying by
-what the host returned disagreed with the declaration and showed up as a
-permanently degraded `status`.
-
-**Consequence 3 — the bench's divergence follows the SERIES, not the declaration.** Since
-TZ-34 the reconciliation's basis licence is earned by a series cached on the perpetual,
-never by the flag, and three assertions hold it through `--verify`'s own exit code (§3.10,
-inv. 67). A divergence CLASS is predictable from the venue; its SIZE is a property of the
-asset's basis and is never carried over from another coin — MORPHO read 2.4–3.8 pp and ARB
-14.3–24.8 pp where 7–9 pp had been forecast. The `unexplained` cells of 08–09.09 sat on
-spot assets and are a specification of their own (§7, §10).
-
-**Consequence 4 — the runner-side instruments cover 25 of 30.** Every statistical
-statement built on the journal or on the day-range measure is a statement about the 25
-undeclared assets, and it stays 25 whatever the list gains as `fut:true`.
-
-**Consequence 5 — what the calculator's audit of 22.12.2026 found that was not the
-perpetual's, not live or not legible, and TZ-97 repairs.** Every price, day range and
-change of the thirty coins and BTC equalled the perpetual's; four things did not hold.
-
-- **The levels.** `min_price`, `max_price`, `min30`, `max30` — the anchors of every stop and
-  target (§3.2, §3.12) — came from the bot, the extremes of CoinGecko's hourly snapshots: on
-  that day its 90-day low stood a median 2.4 % above the perpetual's traded low, at most
-  10.1 %, its high 1.5 % below. Over 118 journaled days 24.6 % of the structural long stops
-  and 14.9 % of the short ones stood inside a range the perpetual had traded in the last 30
-  days. `withLevels()` lays the perpetual's daily extremes, joined with the ticker's 24
-  hours, over a copy of the bot's row; a pair unread keeps the bot's and the list names it
-  (inv. 9, 40). Replayed on the same days, 285 paired setups: six stop-outs avoided, none
-  added, ΔR +0.008 [−0.020; +0.044] — repaired because a stop must stand where the
-  instrument traded, not because it pays more.
-- **The funding interval.** Nine coins — ONDO, RENDER, ENA, TAO, GRAM, HYPE, SKY, LIT,
-  MORPHO — settle every 4 hours, so their «/8h» rate priced a week at half its cost.
-  `fundPer8h()` restates the rate for `FUND_PAY_7D`, card and board print the pair's own
-  interval; `scoreFinish` reads the raw rate as before, its weights being closed (§3.10b).
-- **The age of the prices.** With `fapi` silent the price froze under a green dot; a ticker
-  older than `TICK_STALE_MS` is said in the header, over the list and on the open board.
-- **The stop on the card.** At 390 CSS pixels the forecast's price or «Vol» was printed over
-  the plan line's stop on 15 of 15 cards; the line now keeps the right column free.
-
-**What stays the bot's:** betas, volatility, returns and the regime — read off the
-perpetual's bars beside the levels, the same replay gives ΔR +0.004 [−0.022; +0.033], no
-better than the levels alone — and rank and FDV, which Binance does not publish.
-
-A `fut:true` row is reversed by an owner decision — for XMR or LIT, a Binance relisting
-with real volume would be the occasion — and since TZ-15 that is four moves in one change,
-not two: `tokens[]`, this paragraph, the §3.17 caption, and the exact-string expectation
-section M pins it with. The gate stays red until all four move together, which is the safe
-direction — a declaration and the sentence describing it cannot drift apart quietly
-(inv. 20, 50). Both counts in that caption are code sites of this contract in everything but
-syntax, and the five is also hand-written in `bench/journal_bench.js` and in the
-calibration record's header (§10).
-
-### 3.15 Catalyst registry — `catalysts.json`
-
-The only external input of the direction engine, served next to `index.html` and
-read by the frontend over ES5 XHR. **The data lives in the file; the rule lives in
-`catalystCheck` and did not move.**
-
-**Schema v1.**
-
-```
-{ "v":1, "updated":"YYYY-MM-DD",
-  "items": { "SYM": [ { d, dir, kind, t, conf, src[], added } ] } }
-
-d      ISO date of the event       dir    long | short | both
-kind   unlock | protocol | listing | macro     CLOSED set, gate-asserted
-t      the string the card prints  conf   confirmed | disputed
-src    array of source URLs        added  ISO date the entry was written
-basis  why the date is believed    OPTIONAL; MANDATORY at conf 'disputed'
-```
-
-The file is ASCII-only and the printed string `t` is `\uXXXX`-escaped.
-
-**The `kind` enum is CLOSED.** It was once written with an ellipsis and read as open, so a
-TZ proposed a fifth value and the gate refused it — one rule living in two places and
-disagreeing (inv. 20). A new member is additive, needs its own TZ, and arrives with the
-entry that consumes it, never speculatively.
-
-**`basis` is invisible to production.** `catalystsApply` copies `items` wholesale and
-`catalystCheck` reads `d`, `dir`, `conf` and `t` only, so an unknown key is inert by
-construction (inv. 1, inv. 9) — measured, not assumed: the identifier appears in no
-production file. It is inside `cat.hash`, so it sits beside every journalled verdict.
-
-**Authority — `conf`, and the quorum behind it (inv. 39).** A registry edit
-bypasses the TZ → Executor → pull request → audit chain, so the compensating
-control is that only `conf === 'confirmed'` may close a side, compared exactly and
-case-sensitively, and **`confirmed` requires at least one PRIMARY source** — the
-protocol, the exchange or the foundation, matched by host on a dot boundary
-against the allow-list in `bench/catalyst_bench.js`. Two aggregators repeating each
-other are **not** a quorum: authority, not repetition, is the bar. The PRIMARY list
-is the registry's trust root and changes only through a TZ (contract §7 item 13).
-
-An unverified entry annotates **only its own side**: the note prints under an
-*allowed* trade and therefore reads as an argument *for* it, so a
-contrary-direction event there would lie in the loudest place on the board.
-
-**Unavailability is not emptiness (inv. 40).** Every failure path — HTTP ≠ 200,
-unparseable JSON, `v ≠ 1`, missing `items`, network error, `status 0` — lands in
-the same state: registry `{}`, `CAT_LOADED = false`, `CAT_ERR` set, banner on
-screen with the reason. The board keeps working and says it is running without the
-layer. Known inert edge: opening the board over `file://` gives `xhr.status 0`.
-
-**The journal reads the same file** and refuses to record a day whose registry it
-could not read, in every mode, with a non-zero exit. `cat.hash` is sha256 over
-canonicalised `items` — object keys sorted, array order preserved, because within
-a coin the order decides which note wins.
-
-**Registry content is analyst work under a TZ.** Current content: one `confirmed` ZEC
-entry, `dir:'both'`, primary source, for the NU7 vote resolution on 14.09; one `disputed`
-ENA entry, `dir:'short'`, for a derived unlock date on 05.09.
-
-**Three classes of standing, and the third is why `basis` exists.**
-
-| The primary publishes | Treatment |
+**Every line of the record whose title or body names a symbol of `c`, or of a row of `x` past §3B's
+four filters — the coin or its perpetual, as a whole word — is read for the minute it takes effect**,
+in its own `body`: it is `primary` and class A, and it is placed against the freeze like every item —
+`ВПЕРЕДИ СЕГОДНЯ`, `ДАЛЬШЕ` or `УЖЕ БЫЛО СЕГОДНЯ` (§2); a body that dates nothing leaves the line at its
+`publishDate`. **The listing state dates what the record may have missed:** a contract on a coin of `c`
+or of a filtered `x` row whose `onboardDate` falls in the last 24 hours or ahead inside the holding window
+is a listing at that minute; such a perpetual whose `deliveryDate` falls inside the holding window — any UTC date but
+2100-12-25, which TZ-53 read as the perpetual's «none» — is delisting at that minute; a `status` other
+than `TRADING` on a symbol of `c` is named in the appendix. Both are the exchange's own publication,
+`primary`. **Measured on this machine:** TZ-61 joined all seven of Binance's channel posts of 05–07.10
+to a record line, each received inside a subscribed interval, with 24 s unsubscribed in four days; TZ-53
+read `exchangeInfo` at 200, 920 symbols, three perpetuals carrying a delivery date of 05.10.2026 before
+that day came. **The record cannot show its own gaps** — a publication missed between subscriptions is
+absent from it — and a zero count means none received since `from`, never that none exists.
+
+**A web search never stands in for these reads.** Only where one refuses — the record absent or
+unreadable, or this run not on the machine that holds it — does step 1 of §5's hunt complete as a
+refusal for that read, named, and one search on the exchange's announcements of the last seven days
+takes its place, every hit followed like a discovery hit (§6). **The announcement list at
+`www.binance.com`'s `/bapi/` path is never read:** that host's `robots.txt` disallows `*/bapi/` to this
+client — a refusal written down (§6), read by the Architect's session and by TZ-53 — and every run
+until this revision read it there. **Measured 24.09, 14:21 Tbilisi:** Binance had announced HYPE's spot
+listing that morning and opened the market 38 minutes after the freeze, on a lane left unread for three
+days — which is why this read has no cache.
+
+**HYPE, LIT and SKY have no admitted protocol channel, and the exchange's stream record is the only channel
+that names them.** Each is named unserved in the appendix on every run (item 63), and its unlocks,
+votes and upgrades reach state through §6's type lanes and through its own discovery search,
+which §5's hunt runs before any served coin's (§5 step 5), on §6's source rule. Their cliffs are
+read on the unlock lane (below), whose dataset carries all three.
+
+| Coin | What each protocol class returned |
 |---|---|
-| the date | `conf:'confirmed'` per inv. 39 |
-| the mechanism but not the date | `conf:'disputed'`, **`basis` mandatory** |
-| nothing about the event at all | the entry is deleted, never demoted |
+| HYPE | releases `hyperliquid-dex/node` on `api.github.com` — an empty list · no forum is known, and the native asset of its own L1 has no token contract · site: the registered homepage is the trading application, and its `/sitemap.xml` is that application's HTML |
+| LIT | Lighter: no forum and no release list is known · `docs.lighter.xyz/llms-full.txt` holds no vesting schedule (24.12.2026) · site `lighter.xyz/sitemap.xml` carries no date |
+| SKY | forum `forum.sky.money` → `forum.skyeco.com`, whose `robots.txt` disallows every path to every client but Google's crawler · site `sky.money/sitemap.xml` dated, its newest record 11.09 and nothing in the window of its move of 18.09 |
 
-The third row is the original rule, unchanged: a `disputed` entry annotates its own side,
-so keeping one built on nothing keeps printing an argument nobody can check. The second
-row is a case that rule did not name. Ethena publishes a 25 % cliff one year after TGE on
-2024-03-05 and three years of linear monthly vesting thereafter, so monthly steps fall on
-the 5th and 2026-09-05 is DERIVED from a primary-published rule rather than asserted
-against silence. `basis` records the derivation in the file, which answers the objection
-the third row raises — the argument is no longer unrecorded, and it can be argued with.
+**A forum argues and does not DATE the event that moves its coin.** `ethereum-magicians.org` is
+where Ethereum's improvement proposals are argued and `forum.cardano.org` is Cardano's community
+forum; both are admitted and read, and a network upgrade is scheduled and announced elsewhere —
+TZ-46 measured that channel for each: the Ethereum Foundation's own blog feed, and the
+`cardano-node` release list published by Intersect, the member organisation that maintains the
+node. **No stream carries only what moves price** — a blog is the whole blog and a release list
+mixes versions, and each record's own content is what says which one changes the protocol,
+exactly as it is for every other row here. RENDER's feed is the protocol's own publication on a
+third-party host and ENA's forum is its foundation's: the publisher decides admissibility, not
+the host.
 
-**An owner's assertion is not a source.** The date may be set by the Boss; `conf` may not.
-`confirmed` is the compensating control over an externally editable file, and a flag that
-can be set by assertion has stopped being one (inv. 39).
+**The site row is where a protocol announces what it ships, and it is admitted on four
+conditions, each measured by TZ-52 from this machine on 25.09.2026:** the host is the protocol's
+own; its `robots.txt` permits the path to this client (§6); its records carry dates on at least
+two UTC days; and one of them falls on the day of the coin's recorded move or on one of the two
+days before it — the screen that shows a channel publishes when the price moves, and never that a
+given record moved it. Seven sites passed, beside ETH's and RENDER's
+feeds admitted earlier, which are site rows too. ONDO's is the protocol's first channel here: its
+registered homepage `ondo.foundation` serves nothing this client can read, and Ondo publishes on
+`ondo.finance`. **A sitemap's `lastmod` dates a page's last change, not its publication** — a page
+edited after the event reads as new — and a sitemap record's title is its path, the page itself
+read for its content. **NEAR's site offers this client no dated channel** — every `lastmod` a
+placeholder under a comment saying so, no feed, its Medium publication behind a challenge — so its
+announcements reach state only through its discovery search; what TZ-52 read on the other sites
+and did not admit is recorded in the map (§10).
 
-**Two scope rules, both closed permanently.**
-
-1. **Coin-scoped events only.** A macro release, a central-bank decision, an index
-   rebalance never enters this file. Market-wide risk is measured by §3.12 Layer 0, and a
-   `dir:'both'` macro entry would close both sides on all 30 coins for fifteen days out of
-   roughly forty-five. A `"*"` key is therefore not a missing feature, and the
-   `items key "<sym>" is in tokens[]` assertion that refuses it is correct.
-2. **Resolving events only.** An event qualifies when something the market prices becomes
-   known or irreversible on `d` — an unlock releases supply, a vote concludes, a listing
-   goes live, an agency decides. An administrative milestone on the path to one does not:
-   a comment-period deadline, a filing date, a hearing being scheduled. Nothing resolves,
-   and the veto would spend fifteen days of both sides on a non-event. TZ-20's ONDO row
-   was closed by this rule with its date fully verified — the date was never in doubt, the
-   event was.
-
-Both rules also live in `bench/catalyst_bench.js`'s editing-rules comment, which is where
-an editor meets them.
-
-### 3.16 List exhaustion — the day-range measure
-
-**Live, thresholded, printed; compared against one constant and forbidding
-nothing.** It closes the gap that `regimeBanner` names the regime and says nothing
-about how far into it the session already sits.
-
-```
-dayRangeRatio(hi, lo, cur, vol) = (hi − lo) / ( cur · sigmaDay(vol) · √(8/π) )
-
-E[range] = σ·√(8/π) for Brownian motion — the denominator is DERIVED, not chosen
-sigmaDay is the single site of the daily-σ conversion (inv. 20); this function
-never recomputes vol·√24 of its own
-null on any missing or non-finite input, on cur ≤ 0, vol ≤ 0, hi ≤ lo, on an
-underflowed denominator and on an overflowed ratio — a missing measurement never
-arrives downstream as a zero
-
-listExhaustion(rows) -> { median, n, abnormal }
-n counts only rows that produced a ratio; n < 8 → median null, abnormal false
-```
-
-**The reference value is 1, not «somewhere above 1» — and the archive confirms
-the scale.** `E[range] = σ·√(8/π)` makes the ratio unbiased when σ is right, so a
-diffusive day reads 1 on average. The archive measures a pooled coin-day mean of
-**0.9509** against a null simulated in the same run at **1.0012** — a 5.03 % gap,
-inside the 15 % the rule allowed: the denominator is correctly scaled, and a
-mismatch between the bot's `volatility` and a reconstructed one would have moved
-the mean and did not.
-
-**What the archive does show is over-dispersion against the null**, on both
-objects — list medians p90 1.3911 against 1.2393, p100 10.6653 against 2.6604. That is
-volatility clustering (§7) thinning the middle and fattening both tails — the
-property the banner exists to surface, not an artefact to calibrate away.
-
-**The null is a floor on what a quiet market reaches, never a model of this one.**
-It is a constant-σ common-factor construction with no vocabulary for a market that
-alternates between very quiet and very violent regimes: the empirical distribution
-is wider than it on BOTH tails, and the worst journaled date sits five times the
-null's p99.9. Its whole job is to say where a quiet market stops, so that an
-admissibility band can be drawn without writing one down (inv. 49). Reading a
-percentile of it as the probability of a real day is a category error; the figure
-printed on screen is a measurement of the day, not a likelihood.
-
-**Nothing predictive is added.** This measures what the session already did, in
-the same standing as §3.12 Layer 1: it asserts «the geometry of entering right
-now is bad», which is measurable without a forecast. No ranking factor, no weight,
-and §3.10b's resolution ceiling is untouched.
-
-**Quorum `n ≥ 8` is load-bearing.** A statement about the list computed from three
-coins is not a statement about the list, and the banner is the one list-wide
-element on screen.
-
-**The estimator and its calibration share a universe: the 25 undeclared assets
-(inv. 41).** The five `fut:true` assets were never in the calibration, so
-`listExhaustion` skips rows whose `tokens[]` entry carries `fut:true`; the venue test
-short-circuits AHEAD of the `cd` test, so such a row can never reach `dayRangeRatio`
-whatever fields it carries, and the quorum is applied AFTER the exclusion — a list
-reaching eight only by counting `fut:true` rows has no median. **Since TZ-95 the 25
-read their day range off the perpetual, the volatility staying the bot's.** Replayed on
-2 645 journaled coin-days of 106 days from `data.binance.vision`'s hourly bars at each
-record's minute, the coin ratio rose a median 0.9 % (p05 −1.7 %, p95 +6.4 %), the list
-median 1.0 %, and both venues classed all 106 days alike — 17 abnormal on each: the
-constant stands.
-
-**The threshold and its consumer are the same random variable (inv. 47).**
-`listExhaustion` compares the **median of the list**, so the constant is a
-percentile of the distribution of per-date list medians, never of individual
-coin-days: averaging 25 correlated coins removes idiosyncratic dispersion and moves
-the upper tail. Measured on the same archive and the same 24 384 coin-days:
-coin-day p90 **1.59**, list-median p90 **1.39** — the object was the error, the
-data never moved.
-
-**The adoption rule (inv. 23, 49).** The object is the per-date LIST MEDIAN produced
-by production's own `listExhaustion`; the statistic is the 90th percentile; the
-admissibility band is not written down but derived in the same run from a simulated
-driftless null of that same statistic; once adopted, the constant is pinned to the
-run that produced it (inv. 46). A hand-written band once refused a correct number —
-TZ-11's `1.60 … 4.00` sat above the p99 of this run's null — and a band is never
-widened to admit an observed number.
-
-**The rule ran and returned `DAY_RANGE_ABNORMAL = 1.39`.** Run `Calibration
-(archive)` #2, id 32667872706, seed 20260823, reproduced byte-for-byte on every
-statistic by #3 on a second runner with a warm cache. The record is
-`bench/exhaustion-calibration.txt`, fingerprinted in §0.
-
-| Quantity | Value |
-|---|---|
-| object | per-date list median, produced by production's own `listExhaustion` through a node hop |
-| sample | 1 110 dates, 2023-08-09 … 2026-08-22, none dropped below quorum |
-| universe | 24 of the 25 declared spot assets; `GRAM` has no three-year archive |
-| per-date contributing count | median 22, range 19 … 24 |
-| ρ, MEASURED per date | mean 0.6196, range 0.4557 … 0.8265, negative on zero dates |
-| null | 248 640 simulated date medians, p90 **1.2393**, MC s.e. 0.00117 |
-| empirical p90 | **1.3911** → **1.39** at two decimals |
-
-All four registered conditions passed, none marginally, and the known-answer control
-read **0.99980** against a registered 1.000 ± 0.005; the record holds the rest.
-
-**The row is the contract, with exactly one parse site per quantity (inv. 48).**
-`update()` assigns `row.cur`, `row.hi24` and `row.lo24` from the ticker once,
-immediately after the `nopair` early return and before the dead-market test, for
-EVERY row that has a ticker — `fut:true` included, because the venue rule lives in
-`listExhaustion` and a row filtered at the producer would put that declaration in
-two places (inv. 41). Every consumer then reads the row: the `sideOn` branch, the
-board header, §3.17 row 2, the off-list relevance filter, the dead-market card and
-the card header. Only two `parseFloat(…lastPrice)` sites survive anywhere in
-`index.html` and both read `btcObj` — BTC is the regime measurer, is not a member of
-`rows[]` and never reaches the measure. The gate's wiring section derives both
-sides of the contract from the source — `update()` writes `cd, coin, cur, dec,
-hi24, idx, lo24, sc, state, t, vd`; `listExhaustion` reads `cd, cd.volatility,
-cur, hi24, lo24, t, t.fut` — and, run against a file whose rows lack the three
-fields, names them as missing and exits non-zero.
-
-**State at this revision.** The measure runs live, reads 25 on a full board, and has
-one threshold and two readers. `DAY_RANGE_ABNORMAL = 1.39` is declared once in
-`index.html`, compared once — inside `listExhaustion`, with `>=` — and worded once,
-by `dayStateNote`; those three are the identifier's only code sites and the gate
-enumerates them (inv. 20). `reg.day = listExhaustion(rows)` is written in
-`update()` unconditionally and above the `sideOn` branch, because whether the day
-is abnormal is a fact about the session and not about the pressed side. The board
-keeps its own `listExhaustion(lastRows)` call: one pure function over one array
-cannot disagree with itself, while routing the board through `lastCtx` would force
-every board fixture to invent the field — the shape inv. 48 exists to catch.
-
-**`abnormal` is a printed word and nothing else (inv. 27).** No output enters
-`scoreCandidate`, `tradeGeometry`, `leverageDecision`, `directionVerdict`,
-`liqPrice`, the tier badge, `byScore`, `assignRanks`, `planLine` or the journal
-writer — proven by perturbation rather than inspection: scaling `hi24`/`lo24` until
-`abnormal` flips moves no compared field on either side and leaves the record
-`journal/write.js` would write byte-identical. The one field that moves under that
-perturbation, `geo.wait` on SHORT, moves identically on the pre-TZ-14 revision — the
-entry-chase anchor's long-standing dependency on the 24-hour range. That two-sided
-form of the test is the general one: a perturbation that moves a field on both
-revisions has proven nothing about the change. TZ-15 replicated it on a harness written
-fresh, 0 of **1 240** fields.
-**TZ-33 widened that confound and did not weaken the proof.** `hi24`/`lo24` now feed the
-anchor, so the same perturbation moves `anchor`, `decA`, `geo` and every level derived from
-them rather than one field — the entry-chase dependency this paragraph already names,
-reaching further. The two-sided form is what carries it, and it now has a precondition: the
-comparison revision must also have the second pass, or the control proves nothing.
-
-`[решение принято мной]` Discarded: making exhaustion a Layer 1 veto. At the
-adopted line it would close roughly a tenth of all sessions on both sides on the
-strength of zero measured evidence that entering on such a day ends worse, and
-inv. 32 forbids acting on that. Reopened only by a journal-based measurement of
-outcomes conditioned on the day state, which needs no new recorded field (§8:
-recording the reading is closed). **The decision now carries a text dependency, and
-it is mechanical rather than remembered:** since TZ-15 the caption tells the Boss
-that this is «мера дня, а не запрет», so a TZ reopening the veto repairs that
-sentence in the same change (inv. 50) — and cannot forget, because gate section M
-pins the caption as one exact string and turns red on any rewrite.
-
-Two decile tables are on file: the coin-day one in
-`CryptoReports/TZ-11-exhaustion-threshold-report.md`, the list-median one in the record
-itself.
-
-### 3.17 «РИСК ВЫНОСА» — the day's own risk
-
-Sixth board block (§3.7). It answers a question none of the other thirteen asks:
-**not «is this trade sound» but «does the position survive TODAY»** — the horizon
-is 24 hours, everywhere else it is seven days. Three rows, all read from existing
-production functions; nothing is recomputed and no formula is duplicated
-(inv. 20, 21).
+**The unlock lane reads the next cliff of every coin, on every run, from the vesting dataset's own
+index — one read for the list and the book together.** DefiLlama publishes its per-allocation vesting
+dataset keyless at `defillama-datasets.llama.fi`, the publisher's own dataset host beside the API the
+capital lane reads: `emissionsIndex` is one JSON document of every protocol it carries, each row with
+its token's CoinGecko id (`gecko_id`), the supply it counts as circulating (`circSupply`) and the whole
+schedule (`unlockEvents[]`, each event dated in Unix seconds with its cliff allocations and their
+total). **Measured 08.10.2026, 05:27–05:29Z, by the Architect's session, `curl -sS -L`:** 200,
+22 325 402 bytes, 370 rows; `robots.txt` 404, which under RFC 9309 restricts nothing (§6); 20 of the 30
+ids of `main.py` `TOKENS` carried — six with a cliff after that minute, ARB 15.10 14:00Z 1.32 %, GRAM
+23.10 1.19 %, AVAX 24.10 0.38 %, SUI 31.10 0.05 %, MORPHO 20.11 0.15 % and ONDO 17.01.2027 35.1 %,
+fourteen with none, and ETH, XRP, ADA, FET, RENDER, BCH, XLM, ALGO, ZEC and XMR not carried. **The
+first read under this revision is the lane's measurement on this machine**: its landing host, status
+and bytes go to the log (§12), and a host is not assumed to answer until a read of it has.
 
 ```
-1  запас до ликвидации   liq = liqPrice(E, currentLev, isLong)   PRESSED lever, inv. 14
-                         b   = |ln(liq/E)|
-                         dist = b / sigmaDay(vol)      touch = touchProb(vol, b, 24)
-2  день уже вынесен      own  = dayRangeRatio(hi24, lo24, cur, vol)      §3.16
-                         list = listExhaustion(rows) -> median, n
-3  стоп против шума      read from dec.inv: capped | floored | dist/sd
+request   https://defillama-datasets.llama.fi/emissionsIndex
+command   curl -sS -L -m 60 -o <file> -w '%{http_code} %{url_effective} %{size_download}' <request>
+parse     one row at a time — json.JSONDecoder.raw_decode along the document's "data" array — and
+          never the whole document at once: measured on it, 108 MB of memory loaded whole against
+          52 MB row by row, inside a run unit whose memory ceiling is set by the host (vps/run.py)
+row       the row whose gecko_id is the coin's CoinGecko id — main.py TOKENS for a list coin, cut at
+          run time and never typed here; for a book coin, the id of its filter-3 lookup's page
+next      the earliest unlockEvents[] entry with timestamp after the freeze and cliffAllocations not
+          empty → date timestamp (UTC), tokens summary.totalTokensCliff, recipient the allocations'
+          recipient names joined
+status    next · no cliff — the row carries no cliff after the freeze · not covered — no row carries
+          the id · refused — any code but 200, a challenge, a landing off the host, or a document
+          that does not parse
+share     tokens / circSupply × 100, one decimal — the cliff over the supply the dataset counts as
+          circulating
+stale     any coin's record whose d precedes this run's freeze — the lane has no cache (§11)
 ```
 
-**The 24-hour horizon is the block's reason to exist and is not a duplicate of the
-7/14/30d ladder in «ЦЕНА ВРЕМЕНИ».** The ladder answers «will this position live
-out the week»; a four-sigma session asks whether it lives out the afternoon. Both
-come from the single `touchProb` (inv. 20), so the two horizons can never
-disagree, and the ladder is not repeated here.
+**The dataset is discovery with a class, never a primary.** It transcribes a protocol's vesting
+terms per allocation, so a cliff it names is `reported` on its own (§6): it may close a side and
+prints with `НЕ ПОДТВЕРЖДЕНО`, and it may never back a level, a zone, a `СОЗРЕВАЕТ` item or
+`XXX до ДД.ММ` — those need the protocol's own schedule, read once per material cliff as §6's
+per-item lookup. **`no cliff` and `not covered` are statements ABOUT THE DATASET:** neither
+means no unlock exists — measured, its HYPE row carries the monthly cliffs up to 07.10 and none after
+— the coin's discovery search still runs (§6), and a coin the dataset does
+not carry is named unserved on this lane in the appendix. **A document in which no row carries
+`gecko_id` or `unlockEvents` has changed shape — it is not thirty coins without a cliff** — and the lane
+is refused for the run and named, never recorded as thirty `not covered` (map inv. 22).
 
-**Row 2 compares, and forbids nothing.** Whenever the list median reaches
-`DAY_RANGE_ABNORMAL` the row gains a third line: the one sentence `dayStateNote`
-builds, in amber, byte-identical to the sentence the regime banner prints above the
-card list (inv. 33). Amber is the «ВНИМАНИЕ» alarm's standing — attention without
-prohibition — and it is deliberately not applied to the regime line itself, which
-would make one line carry two independent facts and would overwrite the stress red
-exactly when it matters most. On a quiet day and on a below-quorum list both
-surfaces are silent, so the sentence's presence is itself the measurement, and its
-absence is not an omission. The two raw numbers above it stay interpretable without
-a threshold because the unit is derived, not chosen: `E[range] = σ·√(8/π)`, so 1,0
-is an ordinary day. This is the standing of §3.12 Layer 1 — an assertion about
-geometry that needs no forecast — and it adds no ranking factor, so §3.10b's
-resolution ceiling is untouched.
+**The lane reaches the book wherever the book reaches the answer:** every outside-list candidate
+the screen produced is looked up before it can be published (§5 step 2), and every book coin a
+discovery hit dates a cliff for inside the holding window is looked up before the hit is classed (§5
+step 5) — in the index this run already read, at no further request. A book coin's CoinGecko id is that
+of the page its filter-3 lookup returned, or of the page one search on the symbol and «coingecko»
+returns where that lookup returned none. **A refused read is not a read.** Where the lane is refused
+for the run, or the dataset does not carry a book coin, the candidate's LONG is published only after one
+search naming its project and «token unlock» finds no dated cliff inside the holding window, recorded in
+the appendix; a cliff that search dates there refuses the long by name, whatever host dated it — supply
+the run has seen and cannot size is not supply it may buy through, and the trade the engine knows least
+about does not get the loosest standard (§0). **Measured 07.10, 23:08 Tbilisi:** the lane answered 403
+to all forty ids, and three outside-list longs were published sized and levered with no cliff read and
+no search on any of them. **Nothing else changes with the reach:** a cliff at or above `UNLOCK_MATERIAL` closes
+a book row's long exactly as a list row's, a smaller one prints at the end of its line (§2), and a
+book cliff's date and size are the dataset's and never an aggregator's — a material one gets the
+per-item lookup above, which is the only route to a `СОЗРЕВАЕТ` item or a printed short on its
+date.
 
-**The caption states what the day line means and denies nothing the block has
-(inv. 50).** It names the threshold as the 90th percentile of the list median over
-the three-year archive, a measure of the day and not a veto, and keeps the half that
-is true and proven (§3.16): the number reaches no score, no leverage and no verdict.
-It never prints the number — `DAY_RANGE_ABNORMAL` keeps exactly three code sites
-(inv. 20), and the value is already printed one line above on the days it matters.
-Gate section M scans this one block for six denial phrasings on both the quiet and
-the loud render, pins the caption as one exact string, reads the constant through
-the live context, and carries its own control: a copy with the old caption fires the
-scan by name, the clean source is silent. Any future TZ that legitimately changes
-this caption updates section M in the same change.
+**`UNLOCK_MATERIAL` = 1.0 % of the supply the dataset counts as circulating, and it is a decision about
+value, not a measurement** (map inv. 49). On the six cliffs the index returned for the list on
+08.10.2026 it separates SUI 0.05 %, MORPHO 0.15 % and AVAX 0.38 % from GRAM 1.19 %, ARB 1.32 % and ONDO
+35.1 %, and any value in that gap draws the same line; the coin pages it replaces split their seven of
+25.09 the same way. Whether a cliff of either size moves a coin of this list inside a week is an
+archive question nobody has measured (map §10), and no edge is claimed from it (map inv. 32).
 
-**Degradation is stated, never hidden** (inv. 9): no `volatility` → the sigma
-distance and the 24h probability go, the block lives; `E ≤ 0` or non-finite `liq`
-→ row 1 is dropped; `median === null` → the list line says how many coins had a
-measure and that eight are needed; no `dec.inv` → row 3 is dropped.
+**A treasury escrow that returns most of each scheduled release to escrow is not a cliff** —
+Ripple's monthly XRP release is the case, raised by the run of 26.09.2026: counted gross it would
+read above `UNLOCK_MATERIAL`, and gross is not what reaches the market, because most of it is
+locked again within the month. It closes no side, prints nowhere and is no horizon entry — a
+decision about value, on the same standing as the threshold.
 
-Pure display in the standing of inv. 27, and the probability is a LOWER bound
-(§7) — the caption says so, because a 24-hour number is the one most likely to be
-read as a promise.
+**What a cliff inside the holding window does — seven days from the freeze, on the date the
+dataset gives THIS run:**
 
----
+- **at or above `UNLOCK_MATERIAL` it closes the coin's LONG side at every anchor** — no long row,
+  no long `СОЗРЕВАЕТ` item, no price in the trend line — refused by name in the appendix. The coin
+  prints in `ИЗБЕГАТЬ` wherever its other side is closed too, bare at `reported` and `XXX до ДД.ММ`
+  once the protocol's own schedule dates it (§2), and the cliff prints in `# КАТАЛИЗАТОРЫ` as a
+  class-A item — «разлок X.X% предложения (<recipient>)», its effect `ШОРТ · ВЫСОКОЕ`, logged, and its verdict МЕДВЕЖИЙ by this rule,
+  `НЕ ПОДТВЕРЖДЕНО` until that schedule is read. **It opens no short:** the fade ban and the coin's
+  own regime decide the short side exactly as before (§2), and a short resting on the cliff's date
+  needs its primary (item 46). This is production's own standing for an unlock — a registry entry
+  vetoes the long and creates no short (`index.html`, the catalyst block) — reached here without
+  the registry, which the analyst never writes (§13);
+- **below it, it changes nothing but the row:** a row or item on the coin carries it at the end of
+  its first line (§2), and nothing else prints for it.
 
-## 4. Invariants — DO NOT BREAK
+**Every cliff the lane returns inside ninety days is also a horizon entry** (§11) — `e` the cliff
+in one line with its share and recipient, `dclass` `reported` until the protocol's schedule is
+read, `src` the index and the coin's id — so the store holds every coming cliff of the list with its size, and a
+cliff three weeks out is known before its week arrives.
 
-Numbers are stable identifiers: production comments, benches, TZs and the contract
-cite them, so an invariant is rewritten in place and never renumbered.
+**TVL is an EVENT input, never a ranking input.** A protocol losing a large share of its
+deposits inside a week is a dated fact that can end a thesis, and it is admitted on that
+basis alone. It may not enter any score, any ordering, or any comparison between coins:
+that use is closed on measurement, not on taste, and this clause does not reopen it. TVL
+also applies to roughly a quarter of the list — for the rest the sweep returns nothing and
+that is a result, not a gap.
 
-1. **`coeffs.json` schema is additive-only**; the bot's `err_result` is key-synchronous with its success result.
-2. **New coins enter only through `TOKENS` (bot) + `tokens[]` (frontend)**; check CoinGecko id, spot pair, futures pair, quota. No spot pair but a perp → `fut:true` is mandatory, and a perp the owner intends to trade as a perp gets it too — the flag is a declaration, not a report on Binance (§3.14). **The universe is frozen between owner decisions, never against them:** it stood at 28 from June 2026 to 03.09.2026 and stands at 30 now, and a coin arrives only the way MORPHO and ARB did — an owner decision that moves the contract's hard floor first, then `TOKENS`, then `tokens[]` (inv. 59). Three further couplings are not optional: the CoinGecko id is unverified until `debug.json` shows `error: null` and `matched_90d > 120` on a runner, the payload's own symbol list must gain the coin or the analytical gate refuses every price (§11), and the per-run CoinGecko call count moves with the list (§5).
-3. **`history.json` ≤ 720 points**; reads must handle `truncated` via `raw_url`.
-4. **`STALE_WARN 75` / `STALE_CRIT 130` min ↔ the hourly Shortcut tempo** (no cron, §1); change only as a pair. **Inside the 02:00–09:00 night pause a red threshold does not by itself mean failure:** age is compared against the last SCHEDULED run at 01:50, tolerance one missed hour; two missed hours is a failure.
-5. **The board's ticker is the perpetuals' whole 24-hour list in one request** with no symbol parameter (TZ-95): no pair can fail it, a delisted perpetual is absent and its card reads «НЕТ ПАРЫ», and a failed read keeps the last snapshot until the next 30-second tick — said on every surface once it is 90 s old, for a frozen price never reads as a live one (TZ-97). The journal's spot-mirror `?symbols=` keeps the old hazard: one delisted pair fails the whole request.
-6. **`applySavedOrder`: new coins go to the END of the saved order.**
-7. **The client-side password is decoration.** Secrets live only in GitHub Actions env — **with exactly six exceptions, all on the VPS (contract §7 item 6):** two Telegram bot tokens, the analysis bot's and the copy bot's, and the Binance API key with reading permission only, bound to the VPS's address, since contract v24; the repository's deploy key the VPS's clones push with, which v24 left uncounted; since v25, the analysis run's own Claude login, minted and asked after by `vps/login.py` alone since v36; and, since contract v31, the SoSoValue API key, read only by the ETF lane's unit, which runs no model. Each lives in a root-only file outside the repository, reaches only the unit that uses it as a systemd credential — the deploy key two units since contract v30, the run unit and the paper-test recorder, which runs no model under its own user; the login two since v36, the run unit and that program's check — and is never printed, logged or committed. **A unit that runs a model session runs as its own unprivileged user, never as root, and holds its own Claude login and the deploy key and nothing else** — `InaccessiblePaths=` is not a boundary against root, and TZ-54 measured the root run unit reading what it hid (§10, row «The assistant's build sequence»). A key with trading rights exists nowhere (§10, row «The engine places no order on the exchange»).
-8. **Every bot `requests` call carries `timeout=30`.**
-9. **The frontend must survive the absence of any new coeffs field** — both bot↔frontend combinations must work.
-10. **Rebranding a coin: change the display name and the Binance pair, KEEP the CoinGecko id** — ids are permanent, a new id loses 90 days of history.
-11. **Three protective card states:** «НЕТ ПАРЫ» · «ТОРГИ ОСТАНОВЛЕНЫ» (`count = 0` → calculations off; the empty-book test reads fields the perpetual ticker does not carry) · amber «Расхождение источников» (price outside 0.5×min…1.5×max of the BOT's own levels: it catches a wrong CoinGecko id, so it never reads the perpetual's).
-12. **The board's prices are the perpetual's, for every row and for BTC** (owner's decision of 11.12.2026): one snapshot fills `cachedMarketData` and its symbol index `cachedFutTickers`, so no row mixes two moments or two venues, and the dead-market detector works on `count` alone; the 30- and 90-day levels are the perpetual's daily extremes (TZ-97). `fut:true` selects no price on the board (§3.14).
-13. **Leverage math is validated — change only with a full bench re-run.** Three ceilings (§3.2), 7-day horizon for all three, minimum, round DOWN. Margin risk is the fourth (§3.4).
-14. **Everything the Boss controls must derive from `currentLev`.** A block computing from the RESULT while the pressed button says otherwise produces a screen where liquidation moves and probabilities do not.
-15. **Board block order lives ONLY in the concatenation at the end of `boardHtml`;** the block code must not be reordered (variables `notional`, `qty`, `mrg`, `qtyTxt` are declared in the size block and used below).
-16. **Size unit identity `qty·E = mrg·L`.** One number is entered, the other derived; switching `sizeMode` never changes position volume. The entry price for the recomputation comes from `entryState`, not from a rounded HTML attribute.
-17. **Exactly one button lights per group** (side, leverage, size unit, entry point). The 0.25 % entry-highlight tolerance is tied to the 0.5 % −/+ step: change only as a pair.
-18. **Board scroll is restored by SECTION ANCHOR, never by absolute `scrollTop`.** The anchor key is the `.bd-h` text, which must stay unique within the board.
-19. **Min/Max blinking and the running edge borders are Boss-approved: never remove;** improvements may be proposed, never silently applied.
-20. **One number per threshold, system-wide.** `EFF_TREND` and `PACE_Z` are read by both `scoreCandidate` and «ШОРТ СОЗРЕЕТ, КОГДА»; `RES_Z` and `RES_R2_CAP` only inside `residual7()`; `FUND_PAY_7D`, `FEE_TAKER`, `ARM_R` likewise; `touchProb()` is the single touch formula and `probTxt()` the single probability-to-text rounding; `lMoney()` the single `MAX_MARGIN_LOSS / dist`. A threshold hardcoded in a second place will eventually diverge, and the screen will start explaining the score with the wrong number.
-21. **A bench contains no copy of production math.** Formulas are cut out of `index.html` and `main.py` at every run. A hand-pasted copy diverges silently and the bench starts verifying code that is not in production.
-22. **A check that passes with no data is forbidden.** Any validator must count the objects it compared and fail on zero.
-23. **Experiment rules are fixed BEFORE the data, and the implementation of the rule is proved by a known-answer control BEFORE real data.** A naive price-on-time regression called 70 % of pure random walks a trend — the rule was right, the implementation was broken; replacing it after seeing results would have been fitting.
-24. **Binance production hosts are unreachable from GitHub Actions — HTTP 451.** Only `data.binance.vision` and `data-api.binance.vision` work from a runner.
-25. **`| tee` in a workflow step returns `tee`'s exit code, not Python's.** Without `set -o pipefail` a failed step looks green. All bench steps run `shell: bash -euo pipefail`.
-26. **The money ceiling never kills a trade.** Margin risk participates in the `min` but with an `L_MIN` floor: `loss/margin = dist·L` is size-independent, so it is a rule about the SHARE OF THE ACCOUNT. Only the first three ceilings may produce «БЕЗ БЕЗОПАСНОГО ПЛЕЧА».
-27. **«ЗАЩИТА ПОЗИЦИИ» and `res7` are pure display.** No output of either enters leverage, score, ranking or the invalidation level. Making a display block influence a decision is a separate change with its own justification.
-28. **A class assembled by concatenation is invisible to text search.** `renderButtons` builds exactly two: `'side-btn' + ' a-' + mode` and `'stress-btn' + ' s-' + mode`. Any future CSS cleanup must resolve such sites by enumerating THEIR OWN loop; merging the two enumerations invents `s-long`/`s-short` and hides real orphans. Automated in `bench/clean_bench.py`.
-29. **A verifying mode must RETURN an exit code.** A function without `return` yields `None`, `sys.exit(main() or 0)` turns it into zero, and a failed comparison looks successful while the screen honestly prints the failure. Printing is not returning.
-30. **One coin — ONE side.** The guarantee comes from the regime layer, not from geometry: stress → neither, trend → only the market's direction, range → only the higher mean-reversion score. A mid-range coin passes R:R ≥ 2 on BOTH sides; removing the regime rule restores the contradiction. **The analytical engine keeps the guarantee and changes its source again** (methodology `2026-10-21-a`): its side is the book's — `vps/book.py` holds at most one position per coin by its own rule — and the market word gates nothing, because no gate on the book carries a measured value (inv. 32; §10 row «The book is cut by a model and cannot be replayed»). The board's mapping above is unchanged. **The list keeps the guarantee too** (TZ-95): a coin is ranked on one side at most and on neither in stress, and a board turned to the other side states the engine's refusal (§3.12).
-31. **A catalyst can ONLY veto.** It can never raise a score and never override a geometry veto. A catalyst placed above geometry is what produced a short on the floor of a range.
-32. **Geometry does not predict and is not required to.** On a random walk `E[R] = 0` under ANY selection — a theorem, confirmed by the `--control` run (−0.001 at 2SE 0.080). Any future claim that «a veto raised accuracy» must first explain where drift or costs came from.
-33. **One channel, one meaning, and no channel argues with the glyph.** NUMBER + WORD speak about PLACE IN THE RANKING and STRENGTH OF ATTENTION; the GLYPH (`stateMark`) speaks about ENTRY STATE: empty = trade, `~ $price` = wait for the pullback, `✕` = no trade. The distinction may never be carried by colour alone and may never erase the number. Both surfaces take glyph and verdict text from the SAME functions (`stateMark`, `verdictNote`) — a board silent about the card's prohibition is the same defect. Colour carries STATE, not score quality: at `action === 'none'` the badge fades to `#888` while the tier colour remains on `trade` and `wait`. Tier vocabulary is «Сильный / Средний / Кандидат / Фон», badge format «Сильный #1 — 91», thresholds `TIER_STRONG/TIER_MID/TIER_MIN` = 70/50/35. The market-cap rank carries no «#»: that symbol belongs to the score ranking alone.
-34. **The number is a PLACE IN THE RANKING and every scored card has one.** Order is strictly by score (`byScore`, a 0.05 tie window resolved by market-cap rank), numbering continuous 1..N over the displayed list. Entry state may neither reorder the list nor take a number away. Only rows without a score and rows folded off the side (`row.off`, by `offWhyOf`: the regime gave the coin the other side or none, a score under `TIER_MIN`, the wrong range edge) go unnumbered. `byScore`, `assignRanks`, `offWhyOf`, `tierBadge`, `stateMark`, `verdictNote` are separate functions precisely so a bench can check them.
-35. **Only an allowed trade prints an entry price and a target, and every number on the line is computed at ONE price — the one the line names as the entry.** `planLine` is empty at `action === 'none'`: printing «entry / target» where geometry or regime refused invents a recommendation the model does not have. Nothing on the line is recomputed and nothing is mixed: the entry is `vd.wait` on a waiting row and `cur` otherwise, the stop is `vd.decA.inv.price` — the decision taken AT that entry — the ratio is the anchored `geo.rr`, and the target is the same 90-day extremum `tradeGeometry` used (inv. 20, 66). **The earlier form of this invariant named `dec.inv.price` and was DISPROVEN by TZ-33:** that is the decision taken at `cur`, true only on a `СЕЙЧАС` row, and on a `ЖДАТЬ` row it prescribed a line whose stop sat closer to its own published entry than `INV_FLOOR_SD` permits (§3.12). An invariant naming a source field rather than a source PRICE cannot distinguish the two. The line exists only for tiers Сильный and Средний.
-36. **A score below `TIER_MIN` leaves the main board but never disappears silently.** Such coins go into the same expandable strip as coins at the irrelevant edge of the range, with separate reason counters. Check order is fixed in `offWhyOf`: the regime's side first (inv. 30), then weak score, then position — otherwise one coin lands in two groups and the counters stop matching the strip length. Degraded rows (no pair / dead market / no metrics) are NEVER hidden: they are operational warnings, not candidates.
-37. **Silence must be explained, and the explanation must be machine-readable.** A run that recorded nothing must return a NON-ZERO code; every run must leave one grep-able line with `generated_at`; the night pause must differ from a failure by rule (`freshnessState`), not by eye. A gap in the sample with no recorded reason is indistinguishable from «no events», and a sample with unexplained gaps supports no statistical statement. Hence the journal writes a missing date as a gap LINE, not as an absent line. **A bench not wired into `bench.yml` never executes and is not a control.**
-38. **The journal is an instrument, and a record in it is immutable.** (1) The verdict is produced by EXECUTING the production script — functions are cut out of `index.html` and called by name (inv. 21). **A second implementation of any rule, threshold or formula is banned in any language and any file.** (2) A file once written is never reopened — not to append an outcome, not to fix a typo; the outcome lives in a separate file joined by key, and a re-run that finds an existing file writes `dup` and exits zero. Immutability is physical, not promised, because a record that can be rewritten stops being evidence exactly when the result is unwelcome. (3) Next to the verdict lies what can explain it: the acting catalyst set and its hash, the script fingerprint and the commit.
-39. **Only a CONFIRMED catalyst may veto.** The registry is a freely editable file and a veto changes the verdict, so the right to close a side is granted by exactly `conf === 'confirmed'` — exact, case-sensitive; a missing field, `'CONFIRMED'` or any typo is NOT a confirmation, and every refusal errs safe. Confirmation requires a **primary source** (protocol, exchange, foundation) matched by host on a dot boundary against the PRIMARY allow-list; aggregators repeating each other are not a quorum, and the allow-list changes only through a TZ. An unconfirmed entry may annotate, and only its OWN side. Inv. 31 is neither weakened nor strengthened by this.
-40. **An empty registry and an UNAVAILABLE registry are different states and must render differently.** A loader that did not get the file for any reason must leave the registry `{}`, raise `CAT_ERR` and put a banner on screen carrying the reason, while the board keeps working (inv. 9). The journal is stricter: a day whose registry could not be read is not recorded AT ALL, with a non-zero exit, in every mode — a verdict without a known catalyst set is not explainable after the fact (inv. 38(3)).
-41. **The declared venue is read BEFORE the degradation ladder.** `fut:true` is a DECLARATION (§3.14), not an observation, so a skip on such an asset is DECLARED coverage in any form it takes and never raises `hardSkip`. The reverse order already cost the `status` field: a mirror served a delisted row and a healthy system reported `partial` every day. The reason is still MEASURED in three distinct strings, and a live spot pair on a `fut:true` asset must reach `run.note` — a contradiction of the declaration may not pass quietly. The rule is wider than the journal: any future consumer of `tokens[]` asks the declaration, not the host. **What it does NOT cover is the mirror question, and reading it as though it did cost three coins of every measurement: inv. 67.** This invariant is about an ASSET, where a host's answer may not revoke a declaration; a record of what a FETCH DID is about an artifact, where the declaration is the one thing that must not be trusted, because the fetcher is free to disagree with it and does. **What the note cannot do is stay informative once the declaration stops implying an absent market:** two of the five declared assets were declared for the owner's own reason, so `run.note` may name them every run, and a line that fires daily is a label rather than an alarm. The invariant is unchanged — the note must still fire, and silence would be worse — but reading it as «something is wrong» is now the reader's error and is recorded as such in §10.
-42. **A bench must execute production with the SAME external input as production.** Three board benches ran the board with an empty `CATALYSTS` for eight days because the sandbox has no `XMLHttpRequest`: the loader failed silently and the benches reproduced a configuration that exists neither for the Boss nor on Pages. Therefore: the registry is read from the checkout by the SAME loader as production (inv. 21), injection happens AFTER `vm.runInContext` (otherwise the production line `var CATALYSTS = {}` overwrites it), and a missing or corrupt file fails the bench NON-ZERO — there is no fallback to an empty registry.
-43. **A check count must be a count.** The number a bench prints as «checks» is used as proof of control volume and as the input to inv. 22, so it must count comparisons, not be estimated as a product of unrelated quantities. The counter is incremented at the comparison site, the gate total is the sum of those counters, and any discrepancy is explained term by term. A quantity that is merely measured and printed — scenarios, rows, lists — is not a check.
-44. **A fetch may stand behind a product fact only if anyone can reproduce it; a session fetch cannot.** The earlier form of this invariant said external data is fetched on a runner and never in an implementation session, and gave reachability as the reason: an Executor session refused every market host at CONNECT. **That measurement no longer reproduces** — TZ-20 reached four hosts from the VPS and read 200 on all four — and a rule resting on a measurement falls with it (inv. 52). What survives is a rule about STANDING, not about reach. A runner fetch is recorded, repeatable by anyone holding the repository, and its inputs are named in a workflow file; a session fetch is none of those, because the session ends, the market moves, and the only trace is a sentence in a report. Therefore: **forbidden in a session** — fetching an external FACT that enters the product (a price, a date, a figure, an event) as the standing behind it; such a stage is specified as a workflow step and nothing else, and a TZ asking for it in-session is blocked before it starts. **A program in this repository that a VPS unit runs, and whose output that unit commits, has the same standing** (contract v24, §7 item 9): its code is named in the repository, its output is committed beside that code, and anyone holding the repository can run it again — which is more than the Shortcut's payload has ever offered, its producer being code nobody here can read. A session running the same code by hand does not acquire it. **Role 2 stands outside this ban** (contract §7 item 9), and the one read behind its levels, `vps/book.py --live`, is reproducible by construction: a state of closed daily bars that `--archive` replays through the same function, its command and every line it printed committed in the day log (§11). **Permitted in a session** — measuring the session's OWN ENVIRONMENT (egress, tool availability, host reachability), because the artifact IS the measurement, the command is recorded beside its result, and re-running the command is the reproduction; this class produces no product fact. **A CI figure is two artifacts and a validation item must say which one it wants.** Per-step CONCLUSIONS come from the jobs API and answer unauthenticated on a public repository; per-step CHECK COUNTS exist only in the log body, which answers `403 Must have admin rights to Repository` to a session holding no token. An item asking for a count off a run page is therefore unrunnable as written, and its answer is the owner's to read — TZ-35 §5.6 asked for exactly that and correctly returned a stated gap instead of substituting the local number. **That half no longer reproduces either, measured 17.09.2026**: TZ-50's session read the log body of three runs — 87 802, 89 096 and 86 511 bytes — and took step 4's and step 14's own counts out of it, including the negative control's `FAIL 1`. The 403 was a fact about a session holding no token, not about the endpoint, so this narrows rather than falls, in exactly the standing of the reachability clause above: **a validation item MAY ask for a runner count, and must say what to report if the read is refused** — and a figure the session could not read is still not one it may quietly replace with a local run's. TZ-10 Stage B remains the cautionary case for the first class: the instrument was correct, complete, self-tested — and returned no number. TZ-20 is the case for the second: reachability was asserted from an old measurement and was wrong.
-45. **A differ returns zero on identical input.** Any comparison offered as no-regression evidence is first run with the SAME revision on both sides and must report zero differences, and a transformation applied to one side is applied to the other. `prot_bench.js`'s optional baseline suite strips one section from the candidate only, so it reports six failures against a byte-identical baseline — a stale expectation a self-comparison would have caught the day it was written. Identity is the known-answer control of a comparator (inv. 23); a comparator never proven on identity supports no claim about a real diff.
-46. **A calibrated constant is checked against its calibration record.** A production number derived from a measurement lives in two places — the constant in the source and the committed output of the run that produced it — and a bench inside the gate compares them on every push. Inv. 23 fixes the rule before the data; this fixes the number to its run afterwards. A constant that agrees with nothing can be moved silently in either direction, and the move is invisible precisely because the number looks measured.
-47. **A threshold is calibrated on the distribution of the quantity its consumer compares.** A constant thresholding a LIST MEDIAN is measured on the distribution of list medians, never on the distribution of the individual readings the median is taken over: averaging across correlated members strips idiosyncratic dispersion and moves the upper tail (driftless null at ρ = 0.75: coin-day p90 1.38, list-median p90 1.27). Inv. 46 pins a constant to its run; this pins it to the right random variable. A percentile measured on the wrong object looks fully calibrated and is wrong by exactly the amount nobody can see, and an admissibility window drawn around that object inherits the error.
-48. **A bench that builds its own input proves the function, not the wiring.**
-    Where a production function reads an object assembled somewhere else in
-    production, at least one check must prove the assembling site supplies every
-    field the reader takes: the fields read off the object are derived FROM THE
-    SOURCE and compared against the fields the producer writes. `listExhaustion`
-    was green in two gate steps on fixtures carrying `hi24`, `lo24` and `cur`
-    while the live row object carried none of them, so the measure returned
-    `n = 0` on every render and the board printed a caption claiming a coverage it
-    never had. Inv. 42 makes a bench take production's EXTERNAL input; this makes
-    it take production's INTERNAL shape. A green bench on invented input is
-    evidence about arithmetic and never about reach.
-49. **An admissibility band is derived from a null computed in the same run.**
-    A band that decides whether a MEASUREMENT is plausible — «is this reading
-    consistent with a quiet market, or is the pipeline broken» — is computed from a
-    simulated null of the SAME statistic inside the run that produces the number,
-    never written into the rule as a numeral. A hand-written band is a prior about
-    the answer disguised as a control: TZ-11's `1.60 … 4.00` sat above the p95 of
-    both relevant nulls and was ~15 % too high before any data existed, so a
-    correct rule refused a correct number. Inv. 23 fixes the rule before the data;
-    this says a rule carrying a numeral about the outcome is not yet a rule. A band
-    stating what is WORTH acting on is a different object and may be written down
-    (§3.10c's `IC ≥ 0.030` is one): the first is a fact about the measurement, the
-    second is a decision about its value.
-50. **A stated absence is a dependency of the thing it denies.** A caption, an
-    on-screen sentence or a checklist clause asserting that some mechanism does
-    NOT exist — «порога нет, сравнения нет», «no threshold word appears anywhere
-    in the block» — is load-bearing text that turns false the moment the mechanism
-    is built, and no bench comparing BEHAVIOUR catches it: such a bench measures
-    the specification, while this is a claim ABOUT the specification. Therefore a TZ
-    that builds a mechanism enumerates every place that currently denies it and
-    either repairs them in the same TZ or records the contradiction together with
-    the TZ that closes it. A denial that outlives its subject is the board
-    contradicting itself in the reader's own language, two lines apart, and the
-    reader has no way to tell which half is stale. TZ-14 adopted
-    `DAY_RANGE_ABNORMAL`, printed «порог 1,39» in §3.17 and left the caption
-    beneath it denying any threshold; the Executor was right to obey its file list
-    and the specification was wrong to omit the sentence. **TZ-15 repaired it and
-    supplied the general remedy:** a denial escapes the gate only while it is prose,
-    so the sentence is asserted as one exact string beside a control that plants the
-    old wording back and must fail. A stated absence nobody can plant and catch is
-    not yet checked.
+**Backing is context for an unlock and nothing else.** Knowing that the cohort a cliff
+releases sits far above its entry makes the unlock more likely to be sold than held, which
+modifies an event already being published. It is never a standalone reason to be long or
+short, and «they are up a great deal, therefore they will sell» is not published as a
+thesis: almost every alt in this list is far above an early round, so a signal built on it
+fires on nearly everything and separates nothing. Round terms from aggregators are
+frequently partial — tranches, discounts and side letters are not disclosed — so a figure
+is used only where the protocol or the fund stated it.
 
-51. **A freshness check is two-sided, or it is not a freshness check.**
-    `now − ts ≤ limit` is satisfied by every payload timestamped in the future, so a
-    producer whose clock runs ahead delivers a stale snapshot that presents as fresh —
-    the exact failure the check exists to prevent, arriving through the check itself
-    and reported as a pass. An age window therefore has a floor as well as a ceiling,
-    and the floor is the producer's plausible clock skew rather than zero: the phone
-    that writes the payload and the machine that reads it are different clocks, and
-    a hard zero would refuse healthy data every time they disagree by a second. The
-    one-sided form is invisible in testing because every fixture a author writes is
-    in the past.
-52. **A filter is measured on the runner, never derived from the pattern.**
-    Glob semantics differ between matchers on exactly the cases that matter, so a
-    reading of a pattern is a hypothesis about a third party's code and never a fact
-    about it. This entry exists because the Architect derived one and was wrong:
-    `'**/*.md'` was declared unable to match a root-level file, an invariant was
-    written on that reading, and a corrective TZ was issued — while the repository's
-    own run history already showed three pushes of root-level Markdown, none of which
-    started the bot. The pattern had always matched. **The evidence was older than the
-    error and nobody had looked.** Therefore: any claim about a `paths` or
-    `paths-ignore` entry is settled first against runner history for paths that have
-    actually been pushed, and only where history is silent by evaluation against a
-    changed-file list taken from `git diff --name-only` rather than typed — in **both**
-    directions, with the pattern and without it, and against a control path that must
-    still fire, since a filter matching everything also passes every «must not run»
-    row. This is inv. 45 applied to a matcher, and inv. 23's known-answer discipline
-    applied to a belief about someone else's implementation. Where two readings of a
-    pattern disagree, the pattern is replaced by one that reads the same under both —
-    `'**.md'` over `'**/*.md'` — because closing an ambiguity is a real gain even when
-    the behaviour does not move. A `paths-ignore` list with no `paths` allow-list
-    beside it still fires on every path nobody thought to name; that was `main.yml`'s
-    shape until TZ-23 replaced it with an allow-list of two literal paths, and the
-    literals are deliberate — a glob is a hypothesis about a third party's matcher,
-    two exact strings compare equal or they do not.
-53. **A control is not wired until the trigger that reaches it has been measured.**
-    Inv. 37 says a bench outside the gate is not a control; this says a bench inside the
-    gate is not one either while the trigger excludes the commits that would exercise it.
-    `analyst/live-gate.sh` was step 13 of a green gate and sat under an ignore written for
-    the analyst's DATA, so a commit changing only the gate script started nothing — the
-    control existed, was wired, was green, and could not be reached by the one change it
-    exists to judge. The failure is invisible by construction, because the thing that would
-    have complained is the workflow that does not run. **An exclusion is written for a class
-    of file, but it is applied to a path**, so whenever one is added or widened the question
-    is not «is this data» but «does this path also hold a control». Proof is a real push
-    carrying only that file (inv. 52), never a reading of the pattern. The converse is the
-    price and is the right direction to fail in: a narrowed list must be extended whenever
-    the writing set grows, and a forgotten entry costs runner minutes loudly instead of
-    costing a control silently.
-54. **An immutable record cannot contain the outcome of the action that stores it.**
-    This binds every record the repository never reopens — the analyst's day log, a TZ
-    implementation report under `CryptoReports/**`, any future artifact in that standing.
-    Such a record is written, then committed, then pushed, so every sentence it
-    carries about its own commit or push is a forecast of a step that has not run — and
-    the first one written was wrong in the dangerous direction, declaring a push that had
-    in fact succeeded to have failed. A reader of an immutable record cannot tell a
-    forecast from a measurement inside it, and the record's whole value is that the
-    distinction never has to be made. The remedy is not more care in wording: it is that
-    the outcome belongs to the NEXT record, where it is history. This is inv. 38's
-    immutability read forwards — a file that may not be corrected must not contain the
-    class of statement most likely to need correcting.
-    **It is enforced by the report template, not by care.** TZ-21 named this prohibition
-    in its own §8 and the report violated it anyway, in the section that always carries
-    that sentence — the second occurrence in two consecutive TZs. A clause an author must
-    remember is not a control; a template with no such line is.
+**Neither aggregator TZ-24 measured is read, and a run never re-probes either.** `cryptorank.io`
+serves its figures only through a credentialed API this repository has no key for (TZ-24);
+`tokenomist.ai`, whose coin pages served this lane from `2026-09-30-c`, refused every page and its `robots.txt` to this machine on 07.10.2026, refusing automated access and naming its paid API —
+a refusal by policy, respected as one (§6), and rediscovering a closed lane every day is the failure
+this repository exists to prevent. **The primaries lose nothing:** a published date was always the
+protocol's own schedule and the protocol's or the fund's own disclosure; what the index adds is that
+every coming cliff it carries is KNOWN, with its size, before the run has to ask for it — and where two
+datasets disagree, as the index and the coin pages did on AVAX's date on 25.09, the protocol's own
+schedule decides.
 
-55. **A specification is checked against the text it must obey, never against memory of it.**
-    Six defects across two consecutive TZs came from one mechanism: the Architect
-    wrote a requirement from a correct recollection of a rule and a wrong recollection of
-    its detail — an enum's members, an allow-list's host, a hard-floor clause, a count of
-    entries. Each was caught downstream, which is the design working, and each cost a
-    full Executor session. Therefore every TZ, before it ships, reads FROM THE REPOSITORY
-    every constant, enum and allow-list it names and every hard-floor clause its stages
-    touch, and quotes them into the TZ where the Executor can compare. Inv. 21 bans a
-    second implementation of a rule; this bans a second recollection of one. The failure
-    is invisible at authoring time by construction — a specification never runs, so
-    nothing contradicts it until a session has been spent on it.
-56. **A recorded state is not a current state unless it carries the date it was measured.**
-    §10 is this system's own register of what is true, and a row in it is read as a fact
-    about today. A row whose State rests on a MEASUREMENT — a host's answer, a machine's
-    ceiling, a producer's output, a third party's behaviour — therefore carries the date
-    and, where it exists, the time of that reading, inside the State cell. **A State with
-    no date is a DECISION and may be read as standing; a State with a date is a READING
-    and expires.** Before a dated row is repeated as current state it is re-measured, and
-    the cost of re-measuring is exactly one command in every case that has arisen.
-    Inv. 52 says a rule resting on a measurement falls with it; that was written about
-    somebody else's matcher, and this says the same thing about this map's own rows. The
-    failure it names has happened: the row recording a malformed `analyst/live.json` was
-    written when it was true, was never re-measured, and was reported to the Boss as an
-    active blocker while a valid payload sat one command away. **Nothing in a flat table
-    distinguishes a fact from a fossil**, and the reader who is most likely to be misled
-    is the author, because a row he wrote reads like a thing he knows.
-57. **A verdict computed from a frozen measurement is dated, not timed, and no clock revokes it.**
-    Where a process cannot take a SECOND measurement, re-deciding a question after time
-    has passed uses the same evidence and can only lose: the second answer is not a
-    check, it is the first answer with the confidence removed. A measurement expires; a
-    verdict about a named minute does not — it is true of that minute or false of it,
-    and the clock says nothing either way. **The remedy for an ageing verdict is
-    disclosure, never deletion:** the moment is printed, the anchoring number is printed
-    beside the claim, and the reader who can see the current number resolves it in a
-    second. Where no reader can, the claim is not published at all — but that is a fact
-    about who is reading, never about the clock. The analytical engine produced this
-    twice in two days. `ANALYST-INSTRUCTIONS.md` revision `2026-09-01-a` moved a
-    fifteen-minute ceiling off the LEVELS after it deleted seven computed setups, and
-    left the same ceiling on the STATUS; on 01.09 that demoted the one live trade the run
-    had correctly found, printed «сделок нет» above a table it had computed correctly,
-    and asked the Boss for a fresh snapshot it did not need. **A ceiling moved to a
-    smaller object is not a repair — it is the same rule costing less per occurrence**,
-    and this one occurred on every thorough run, so it cost more. Inv. 56 says a recorded
-    state expires; this says a recorded VERDICT does not, and confusing the two throws
-    away work that was right.
-58. **A rule that names an object without naming how to compute it has named nothing.**
-    Such a clause is not ambiguous and does not read as ambiguous: it is correct, it is
-    read correctly, and it is obeyed in good faith by a reader who must supply the missing
-    computation and cannot know he supplied one. The four defects the 02.09 analysis run
-    produced are one defect four times. «A settled DATE cannot expire for want of a
-    re-read» named no test, so the run tested settledness by judgement and protected two
-    unlock dates no primary had ever published. «The MD5 of the §6 + §6a text» named no
-    span, so the run hashed the whole file, marked all eight discovery lanes stale on one
-    unrelated revision and left four unopened — the exact outcome the clause beneath it
-    forbids, arriving through the clause itself. «Reported in the same answer» named no
-    artifact to compare against, so four closures were archived in silence. And «an
-    analysis run never starts from a branch» named a checkout where it meant a tree, so a
-    run that had brought its tree to `origin/main` correctly had to argue past the rule in
-    its own log. **The remedy is dull by construction and that is the point:** name the
-    field, name the command, name the artifact the check reads — `dclass`, `sed -n
-    '/^## 6\./,/^## 7\./p'`, the diff of `items`, `git push origin HEAD:main`. Inv. 55
-    bans a second recollection of a rule and inv. 52 bans a derivation of somebody else's
-    behaviour; this bans a rule that requires either. **The failure is invisible to the
-    author and to the reader alike** — the author knows the object he meant, and the
-    reader has an object that fits, so nothing anywhere reports a disagreement until the
-    two objects produce different answers on a live run.
-59. **A standing decision is amended in the floor before it is amended in the code.**
-    «No new coins» lived in four places — contract §7 item 3 as a HARD FLOOR, this map's
-    inv. 2 and §1, and the Architect's canon — and TZ-25 amended it in its own text, which
-    is the one move a hard floor exists to refuse. The Executor blocked, correctly, and the
-    block cost a full session; the work then proceeded on a lift spoken in chat, so for two
-    commits the repository carried a 30-coin universe against a contract and a map that
-    both said 28. **The order is not ceremony, because the floor is what the NEXT TZ
-    reads:** a specification arriving in that window is checked against a clause its own
-    subject has already outlived, and nothing anywhere reports the disagreement — the
-    fingerprint gate compares a revision string and cannot see that the sentence under it
-    is retired. An owner decision that contradicts a hard floor therefore lands as a
-    contract version and a map revision FIRST, and the TZ that consumes it cites those
-    versions in its own gate. Inv. 55 bans writing a specification from a recollection of
-    a rule; this bans writing one against a rule that is already gone. The cost of doing
-    it in the wrong order is measured and it is two sessions and three disagreeing
-    documents; the cost of doing it in the right order is one upload.
-60. **An extraction manifest is a second description of production's call graph, and it is
-    proved closed rather than maintained.** Inv. 21 makes cutting production code out of
-    the source mandatory; nothing made the LIST of what to cut correct, and that list is a
-    hand-written copy of a call graph the author does not own. Production splits one
-    function into three, the list keeps naming one, and the failure is invisible in every
-    direction an author looks: `node --check` passes, because a bundle missing a definition
-    is syntactically valid and only referentially broken; the driver's per-row `catch`,
-    which exists so an unscorable row yields `null` instead of killing the run, converts
-    the reference error into a DATA value; and the run dies far downstream on a type error
-    naming neither the function nor the file. **A build failure and a row failure must not
-    share a channel, because one of them is data and the other is not.** Measured:
-    `scoreCandidate` gained `qualityScore` and `scoreFinish`, `JS_FUNCS` did not, and
-    `--selftest`, `--run` and `--regimes` were dead on `main` until a later TZ tripped over
-    it — while this map's own §3.10 carried the same stale list in prose, which is why it
-    now carries none. The remedy is a closure check at bundle-BUILD time, ahead of
-    `node --check` and ahead of any row: references derived from the bundle's own text,
-    compared against bundle + driver + one short explicit globals list, counted (inv. 22)
-    and proved by a known-answer control that removes a name from each half and must raise
-    (inv. 23).
-61. **A control's bar names an object, and the object is derived from production at run
-    time, never assumed by its author.** Inv. 49 says a band about a MEASUREMENT is
-    computed from a null in the same run rather than written down as a numeral; this is
-    the same rule where there is no null to simulate, and it reaches the two cases inv. 49
-    does not: a bar quantified over a SET the product cannot populate, and a bar naming
-    the POINT at which a limit is reached. Both shipped red in one TZ, and both were right
-    about the world and wrong about the product. A monotonicity claim was registered across
-    five grid points when production's own `RR_MIN` refuses the first on every coin, so the
-    claim was unevaluable rather than false. A convergence claim was registered at a fixed
-    horizon where escape still measures 0.154 against a bar of 0.05, so a correct resolver
-    was refused by three times the numeral. **The repaired form asserts SHAPE and lets the
-    data locate the point:** the admissible set is probed through the very production
-    function that does the refusing, and the limit is asserted as a ladder — escape decays,
-    the gap shrinks, the closed form falls inside the CI at the rung where escape has
-    decayed — with no numeral naming a rung. The cost of getting this wrong is not only a
-    specification cycle: a red control is indistinguishable from a product defect inside an
-    immutable report, and the report outlives the bar.
-62. **A workflow that runs only on demand is not a control over the files it reads.**
-    Inv. 37 says a bench outside the gate is not a control, and inv. 53 says a bench inside
-    it is not one while the trigger excludes the commits that would exercise it. This names
-    the third case, where the trigger is CORRECT and the decay arrives from upstream.
-    `backtest_bench.yml` is `workflow_dispatch` only and must be — it needs a three-year
-    archive and a warm cache, which no push can pay for — while `backtest_bench.py` cuts
-    its arithmetic out of `index.html` at every run, so any production TZ can retire it and
-    the only thing that would complain runs when a human asks. It sat dead at step 2 of its
-    own job for as long as nobody dispatched it, and the repository's evidence was a
-    silence indistinguishable from health. **The remedy is that the coupling is asserted
-    where something already runs, not that the workflow is re-triggered:** `calib.yml` is
-    the same shape and already has it, because inv. 46's bench compares the constant to its
-    record on every push, whereas this bench's only thread into the gate was a step that
-    imports the module — which proves it imports, not that a bundle builds. **A manual
-    workflow's silence is not evidence, and the interval over which it decayed is not
-    recoverable afterwards.** **TZ-30 applied the remedy in the form this invariant names:**
-    `bench/backtest_guard_bench.py` is gate step 14 and builds all four bundles on every
-    push, so the coupling is now asserted where something already runs. The residual is
-    named rather than closed — the step catches a stale CUT and not a stale RESULT (§3.10),
-    so a production change to what a cut function COMPUTES still decays this bench silently
-    until someone dispatches it.
-63. **The archive is keyed by TICKER and production by CoinGecko id.**
-    Inv. 10 says a rebrand keeps the id and moves the pair; this names what that costs the
-    bench. `main.py` fetches by the id in `TOKENS`; `backtest_bench.py` fetches
-    `<SYMBOL>USDT` ZIPs from `data.binance.vision`. An id survives a rebrand and a Binance
-    pair does not, so the one event inv. 10 makes INVISIBLE to the product silently
-    truncates the bench's history to the post-rename leg — and a shorter series raises
-    nothing, it is a smaller sample that still answers. **The repair is a splice whose
-    admissibility is ARITHMETIC and derived, never a table of trusted pairs (inv. 49):**
-    the joint's own return is admitted only if it lies inside the hourly-return extremes
-    the two legs themselves exhibit, taken between adjacent buckets, inside each leg
-    separately — production's own gap rule, never measured across the joint being judged.
-    Measured 05.09.2026 on the only two the list carries, and the rule did both of the
-    things a rule must do. `TON → GRAM` ADMITTED: joint +0.0069 over 54 h against extremes
-    [−0.1937; +0.0972] on 18 147 hourly pairs, and GRAM carries 18 149 h. `MKR → SKY`
-    REFUSED: joint −1.0000 against [−0.1318; +0.0803] on 26 365 pairs — a redenomination,
-    not a price move — and SKY enters on its 8 484 post-rename hours alone. **A refusal is
-    a correct outcome and must READ as one:** the census reports the best attempt across
-    legs, because a short-but-real spot leg falling through to a futures leg that does not
-    exist for the symbol printed «0 rows» for a coin with 8 484 hours.
-64. **A tail top-up must serve the instrument it tops up.**
-    `data-api.binance.vision` carries a spot klines endpoint and no futures one (measured
-    05.09.2026: `/api/v3/klines` 200, `/fapi/v1/klines` 404), and `fapi.binance.com` is
-    banned from CI code by inv. 24. The top-up nevertheless called the SPOT endpoint for
-    every series, so each `fut:true` archive was having roughly a day of SPOT candles welded
-    onto its tail. **A wrong join fabricates a move that every downstream measure then
-    measures**, and it is invisible in the one way that matters: a spliced tail looks exactly
-    like a complete one, and the perps duly read 0.0–0.1 % missing while the spot pairs read
-    a month. The top-up is now spot-only and a perpetual's tail deficit is PRINTED by the
-    census instead. **The price of the repair is a number getting worse** — perps now show
-    ~20 h of missing tail — and reaching the old figure again would require splicing the
-    wrong instrument, which is what hard floor item 2 forbids. The top-up also stops at the
-    last COMPLETE hour and never at `now`, or the hour in progress enters the series as an
-    hourly close.
-65. **A bar derived from the constant it judges moves with it.**
-    Inv. 61 says a control's bar names an object and derives it from production at run time,
-    because a bar written by hand names what the author assumed. This names the cost of
-    obeying that rule all the way down: a check whose EXPECTATION is read from the very
-    constant under test cannot fail when the constant is wrong — it recomputes itself and
-    passes. **Measured 05.09.2026**: section D of the garrison read its expected failing set
-    from `HARD_CLASSES` throughout, exactly as its specification required, and widening that
-    constant to swallow `venue-basis` left the section green at 97 checks and 0 failures. A
-    derived bar is therefore derived from a DIFFERENT authority than the thing it judges, or
-    two constants are read against each other rather than one as the other's expectation:
-    here, that every member of `HARD_CLASSES` is a class `CLASSES` can produce, and that the
-    subset is PROPER — some class is still reference (§3.14). Both are facts another section
-    of the map owns; neither is a restatement of the constant. **The narrowing direction is
-    not covered by the same check and must be named where it is:** removing a class leaves
-    the derived section green too, and what catches it is step 4's `verify_bench.py`, a
-    different step with a different authority.
-66. **A published level and the price it was computed at are one fact, and moving that price
-    is a schema change everywhere the level is recorded.**
-    TZ-33 moved production's publication price from `cur` to the anchor, correctly. Two
-    instruments record what production publishes and neither moved with it, in two different
-    ways and from one cause. The journal's `geo` became the anchored geometry under the same
-    field names and the same shape, so every schema check, field census and leaf counter
-    reads it as unchanged, while the `dec`/`inv` beside it now describe a stop the card did
-    not print and the outcome layer resolves against that stop. `--target`'s production arm
-    was moved on its ADMISSION leg and left on its RESOLUTION leg, so it counts the outcome
-    of an entry production would not have taken. **Neither failure is visible by comparing
-    shapes, and neither is visible to the instrument itself**, because an instrument records
-    what it is pointed at and cannot see that its subject moved. Therefore a TZ that changes
-    WHICH price a published number is computed at enumerates every recorder of that number
-    and either re-points it in the same change or records the boundary together with the TZ
-    that closes it — inv. 50's rule for a stated absence, applied to a stated MEANING.
-    Where the records are immutable (inv. 38) the boundary is disclosed and never repaired,
-    and it must be readable FROM THE RECORD: `fp{script,commit}` is what makes the journal's
-    epoch recoverable, and a store without such a field cannot carry a meaning change at all.
-    Inv. 20 bans one number living in two places; this bans one FIELD meaning two things.
-67. **A declaration answers «what should this be»; an observation answers «what happened».
-    Storing one where the reader needs the other is invisible to every schema check.**
-    The archive fetcher tried two venues and kept the longer series, while the label it wrote
-    into the cache was derived from `fut:true` — the declaration the loop already held before
-    it fetched anything. The variable that knew which venue actually answered went out of
-    scope unwritten, so the venue was recorded NOWHERE, and the reconciliation then granted
-    its basis licence off the declaration: a coin silently cached on the perpetual measured a
-    perp against a spot index and classed `unexplained`. Nothing about the document's shape
-    was wrong; the field answered a different question from the one its reader was asking.
-    **Inv. 41 is the same distinction from the other side and the two are not in tension:**
-    for an ASSET in production the declaration is authoritative and a host's answer may not
-    revoke it; for a RECORD OF WHAT A PROCESS DID the declaration is the one input that must
-    not be trusted. Therefore a field recording an action names the variable that performed
-    it, at the site that has it, and is never re-derived downstream from a declaration, a
-    label or a filename — and where the observation is absent the reader refuses rather than
-    defaulting, because a default in the reading direction rebuilds the defect one layer down.
-68. **A negative control names which items must FLIP and which must NOT.**
-    TZ-35's first cut placed its declaration fixture inside the directory `make_cache`
-    empties, so every lane ran with nothing declared and every lane passed. The bench was
-    green while asserting nothing about the only input it exists to vary — the exact failure
-    a re-registration is most exposed to, because the red it replaces is the only evidence it
-    was ever wired to anything. A control demanding merely «something goes red» would have
-    shown three reds and looked correct. The specified control named a partition — one lane
-    green, two red — the reading came back inverted, and the defect was located in one step.
-    Therefore: a control that flips EVERYTHING has localised nothing, one that flips NOTHING
-    has not run (inv. 45), and a control whose partition is not written into the TZ is not a
-    control but a hope. This is inv. 23's known answer applied to a set rather than a value.
+**With no host serving round terms, `backing` stops being a SWEEP and becomes a per-item
+lookup.** A sweep scans for what is not yet known and needs a host that lists many
+protocols; the primaries above answer only about a protocol already named. So there is
+nothing left to scan, and a run reporting «не выполнена» about it every day is reporting
+the absence of a host rather than the absence of work — which it did for five consecutive
+runs, each time correctly and each time uselessly. The obligation is unchanged in
+substance and moves to where it can be discharged: **when an unlock is published, its
+backing is looked up once against the protocol's or the fund's own disclosure, and the
+result is recorded on that item.** A lookup that finds nothing says so on the item. The
+`backing` entry leaves the sweep list, and a run that names it as an outstanding sweep is
+reporting a lane that no longer exists.
 
-69. **An identity control names the WORLD in which the identity holds.**
-    Where production made that identity false, the repair is a PARTITION and never a narrower
-    comparison. Inv. 45 says a comparator is proven on identity before it is trusted on a
-    diff. This says the identity has PRECONDITIONS, that they are part of the control, and
-    that a control stating an unconditional identity converts the next legitimate production
-    change into a report about itself. `--lab-selftest`'s D4 asserted that a substituted arm handed
-    production's own target reproduces production's arm; TZ-33 gave production a second pass,
-    `prod`'s geometry became the anchored one while the substituted arm stayed at `E`, and the
-    claim became false on every waiting row — correctly, and with nothing to say about which
-    of the two facts had changed. **The two repairs a red identity invites are both wrong.**
-    Deleting the fields that moved is an assertion removed to make a bench pass (hard floor
-    item 2), and it silently stops checking the leg that did NOT move — here the resolution
-    leg, whose immobility is the whole claim `--target`'s additivity rests on. Retreating to
-    the flag alone is weaker than what the run can prove: the live path still has a knowable
-    answer. **The repaired form is a pair** — the identity re-asserted in the world where it
-    holds, and a partition on the live path naming field by field what must differ and what
-    must not, both populations non-zero (inv. 22, 68). The cost of leaving it red is set by
-    inv. 62 rather than by the control: D4 stood red across two TZs because the only trigger
-    that reaches it is a manual dispatch, so the repair also puts the control's CONSTRUCTION
-    where something already runs.
+**An item that cannot resolve before a stated date is not re-searched before it.** Every
+horizon entry may hold a next-attempt date, and while that date is ahead the run performs
+no search for it and spends nothing, and it does not print unless its date falls inside 48 hours
+(§6). The date is set
+from the event itself and never from a guess: a communiqué is not published before its
+meeting closes, a vote does not resolve before it closes, a figure is not released before
+its release time. When the date arrives the item is searched again on the
+first run past it, and a failure past that date leaves it unprinted (§6).
 
-70. **A transport failure is NOT an absence of data.**
-    A reply is data whatever its status: `404` on a monthly ZIP means that month is not
-    published, and the census counts it, refills from the dailies and says so. A request that
-    never completed is a fact about the NETWORK, and merging the two is how a loud failure
-    becomes a silent one. **Measured 09.09.2026**: `backtest_bench.yml` run #19 died at
-    `--fetch` because `_vision_rows` calls `requests.get` with no handler, and one reset ended
-    the download of thirty-one coins — loud, attributable, and it cost a dispatch.
-    **The obvious repair is worse than the crash.** Catching the exception and counting the
-    month absent writes a series short by exactly the hours the reset covered, and inv. 63
-    already records what a short series does: it raises nothing, because it is a smaller sample
-    that still answers. The repair is therefore THREE outcomes where the code has two —
-    answered, absent, exhausted — with exhaustion failing the COIN, naming itself in the census,
-    never reaching `_save` and never incrementing the counter that means «not in the archive».
-    **Retries are bounded, the bound is stated where a reader meets it, and the seconds spent
-    are printed**: an unbounded retry turns a black-holed host into a job that times out with
-    nothing to show, and a policy nobody can see turns a slow host into an unexplained runtime.
-    **A leg that never answered is evidence about nothing** (inv. 44), so it may not win a
-    comparison against a leg that did — the one place this rule reaches arithmetic rather than
-    reporting, and the place where a naive repair would silently truncate a series that
-    production then measures.
-    **The first implementation of this rule broke it, and where it broke is worth carrying
-    here rather than only in a queue row.** TZ-38's `_http` sets its success flag before it
-    parses the body, so a reply it could not READ returns as a reply that ARRIVED — and the
-    fold that counts exhaustion reads exactly that flag. The rule therefore has a shape, not
-    just a statement: **the outcome is decided after the LAST thing that can fail**, and a
-    control that stubs the parse step so that it cannot fail is not a control over this rule
-    (inv. 22). Measured 10.09.2026 offline; **closed by TZ-39, merged** — the outcome is now
-    written at exactly two exits, success after the parse and failure after the ladder, and
-    section H holds a fixture for every body a parse can meet. The parse failure joins the
-    caught set by INHERITANCE (`JSONDecodeError` is a `RequestException` since `requests`
-    2.27, unpinned in both workflows), which is a dependency nothing asserts (§10).
+**A HOST that refuses carries a next-attempt date exactly as an unresolvable event does.**
+The clause above was written for a fact that cannot exist yet; the identical waste arrives
+through a publisher that will not answer this machine — `home.treasury.gov` timed out on
+seven consecutive runs and was attempted on all seven, and `bls.gov` has returned 403 for
+longer than that. A host that refuses on three consecutive runs is given a next-attempt
+date two days out, recorded on the lane beside the response it gave; until then the lane
+is declared unserved in the appendix, its items publish no figure, and no search is spent on
+it. **The budget freed is spent on class A** (§6), which is where this engine's own coins are,
+and that is the whole point of the rule: a refusal costs one line of bookkeeping instead of one
+search per run forever. **The backoff suspends the HOST and never the DATE:** an event the
+refusing host's own issuer scheduled is `reported` wherever two sources that are not aggregators
+of one another carry its date and no publisher contradicts it (§6), and it prints as a `reported`
+date prints — the next-attempt date governs when the host is asked again, never whether the date
+is printed. **Measured 26.09, 12:27 Tbilisi:** the employment report inside that run's window —
+dated by two independent calendars in the run's own state, and by its issuer's own schedule as
+the Architect's session read it the same day — stood at `none` behind `bls.gov`'s backoff, and a
+book of seventeen same-side longs reached the week's largest scheduled print in no form.
 
-71. **A measurement that is not RETAINED was not taken, and a step that is not CONDITIONED
-    does not run on the day it matters.**
-    Two halves of one class, both measured on `backtest_bench.yml`, both invisible to every
-    offline control. **Retention:** TZ-40's `--attrib` printed its whole reading into the job
-    log while the artifact carried eighteen other files, so a measurement built over one TZ
-    would have lived as long as a log page and then stopped existing. An instrument's output
-    PATH is part of the instrument — the standing inv. 37 gives a harness, applied to a
-    reading. **Conditioning:** a step placed after one that legitimately exits non-zero is
-    SKIPPED by default, and `--verify` exits 1 on every `coverage` or `unexplained` class,
-    which is precisely the run on which there is something to attribute. TZ-40 saw that for
-    its own step and wrote `if: ${{ !cancelled() }}`; TZ-41 found `Деление по режиму BTC`
-    in the same shadow, where it has sat directly behind `--verify` since before TZ-40 put
-    `--attrib` between the two — so every run with something to attribute skipped the regime
-    split as well, and no report ever said so. **`if:
-    ${{ !cancelled() }}` is not `continue-on-error`**: the job still fails, which is the
-    difference between taking a measurement and forgiving a failure. **This is upstream of
-    inv. 62 rather than a case of it** — inv. 62 asks whether a control fires at all, this
-    asks whether the run that fired it kept the answer, and whether the steps downstream of a
-    legitimate red ever execute. Neither half can be caught by a bench: both live in the
-    workflow, and the only instrument that reads them is a dispatch. **Retention was read
-    13.09.2026** — `attrib.txt` came back inside the artifact — **and conditioning was read
-    21.09.2026**: run #25's `--verify` exited 1 and both `--attrib` and `Деление по режиму BTC`
-    executed behind it (§10).
-    **The shadow has a second end, and it was read 17.09.2026.** A step that can legitimately
-    fail also COSTS every unconditioned reading BEHIND it: `--regime-gate` sat at position 12
-    of `backtest_bench.yml` under `bash -euo pipefail`, holding the one artifact that could
-    never be written, so on every dispatch that asked for it `--res7`, `--funding`, `Прогон`
-    and `Сверка` were skipped for a defect in none of them — one measurement failing cost
-    four unrelated readings, and no report ever said so. TZ-50 moved it last before the
-    artifact upload and gave it `inputs.regime_gate && !cancelled()`. **ORDER is therefore
-    part of the instrument too:** the expensive step that can fail goes where nothing stands
-    behind it, and a step's condition is decided by what stands behind it and not only by what
-    stands in front. This third half is read by a dispatch like the other two, and the first
-    one after the move, run #25, left `regime_gate` at its default `false`, so the step was
-    skipped by its own input and the half is still unread (§10).
+**A host that refuses THREE next-attempt dates in a row is RE-SOURCED, not waited on.** The
+backoff above was written to stop a run spending a search on a publisher that will not
+answer, and it has no exit: a host that never answers is read as a lane that never has
+news, and the two are opposite facts about the world. On its third expired attempt the run
+spends ONE search on the same CONTENT rather than the same host — the publisher of record
+for that content, which for a regulatory proceeding is the register the agency is required
+to publish in, for a statistical release the issuing body's own machine-readable feed, and
+for a legislative calendar the chamber's own — and records the host that answered on the
+lane, with the refusing one kept beside it. **Nothing here relaxes §6's source rule:** a
+publisher of record is primary and an aggregator is not, and a re-sourcing that lands on an
+aggregator has failed and says so. The host is FOUND by the run and is never written into
+this file, on the same terms as every other channel (§6a). **Measured 20.09:** `sec.gov`
+held the class-S lane unread for five consecutive runs with its item standing at `unver` 6,
+`bls.gov` has answered 403 for longer than that, and both carry exactly the scheduled
+events the owner named on 20.09 as the thing he most wants found in advance.
 
-72. **A write that fails leaves this run's product or nothing — never a partial file and
-    never the previous run's.** A reader cannot tell a stale complete file from a fresh one,
-    and the stale one is the more convincing of the two, which makes the truncating write the
-    MILDER failure: `regime_gate_raw.json` left 36 735 bytes ending `, "agree": {` on every
-    run for as long as the mode existed, and a partial JSON in an artifact reads as data
-    (inv. 70) but at least refuses to parse. The rule is therefore one writer per artifact
-    class — serialise the whole object BEFORE touching the filesystem, write a temporary file
-    beside the target, rename it over, and on any failure remove both and re-raise.
-    **Removing the TARGET is the load-bearing half**, and it is the half the first attempt got
-    wrong: truncate-then-serialise leaves an unparseable stub, while serialise-then-write
-    leaves the previous run's complete artifact under this run's name. This binds every file a
-    later reader treats as the current run's output — the bench's raw artifacts,
-    `analyst/state.json`, and any future producer whose consumer runs minutes later and cannot
-    ask when the bytes were written. **A control over it must write TWICE**, once succeeding
-    and then once failing at the same path, because a first write into an empty directory
-    cannot tell the two designs apart (inv. 22).
+**The section is a list of what is AHEAD, not of what changed.** An item prints in full, with its
+verdict, where its verdict is signed or its coin carries a row or a `СОЗРЕВАЕТ` item of this answer
+(§2), and in the collapsed line otherwise; whether an earlier answer printed it is not read (§0).
 
-73. **An Architect-owned document never grows — a delivery is at most the size, in bytes,
-    of the file it replaces.** It binds this map, both contracts and the Architect's own
-    instructions, and it is read by `kit grow` on the two files before the delivery, never by
-    judgement. A rule that is added removes at least its own size of what each file's first
-    paragraph already sends to git: a dated incident, a reading taken once, a revision's
-    account of itself, the story of a rule beyond one clause. **Measured 12.11.2026 on `main`
-    at `c264284`:** this map 373 910 bytes, the methodology 323 353, the contract 57 581 —
-    about 198 000 tokens by `cl100k_base`, 94 000 of them read by an analysis run's trader
-    before its first market step (§10).
-
-74. **A chat is handed off only under a marker checked on both sides:** `МЕТКА <revision> · <md5-8> · <N>`, this
-    map's revision, its MD5's first eight digits and the count of §10 rows holding every unfinished task, issued
-    only once each is a row of the delivered file; the new chat's text opens with it, then **`Задача:` — the next
-    action, read off the build order's first step not in `main` (§10) or the audit a `DONE` awaits, never chosen** —
-    then the rows. That chat checks it on a fresh clone before any work and answers first `МЕТКА ✓`, or `МЕТКА ✗`, what
-    failed, and stops; a text with no `Задача:` fails, and a newer revision passes if every named row is in it.
+**The analyst never writes `catalysts.json`.** That registry vetoes the board's
+verdict, its `confirmed` flag is the compensating control for an externalised file
+(map inv. 39), and it changes only through a TZ. A discovered event that deserves an
+entry is recorded in the day log's internal appendix as a proposal; the Architect
+turns it into a TZ or does not. Writing it from an analysis run would make one file
+edit a silent change to production behaviour.
 
 ---
 
-## 5. Limits
+## 7. Pre-send checklist — internal, silent
 
-- **CoinGecko: the bot runs WITHOUT a key.** `main.yml` passes only `GIST_TOKEN`, so `api_key = None` → public access, no monthly quota, IP-rate-limited on the runner, handled by `REQUEST_GAP_SEC = 1.0` and three retries.
-- **The free Demo key must NOT be attached at the current schedule.** Demo gives 100 calls/min but caps at 10 000/month; consumption is 17 runs/day × 32 calls ≈ 16 300/month plus `push`-triggered runs, and it rose by ~1 000/month when the universe reached 30. A Demo key would create a cut-off around the 18th–19th that does not exist today. Attach only together with a cut to ≤ 9 runs/day. **The keyless quota is the real ceiling on universe width:** each added coin costs 17 calls a day, so the list has room and the limit is worth naming before it binds rather than after.
-- Binance `fapi/v1/ticker/24hr`, the whole list: weight 40 every 30 s — 80 of the 2 400 an address may spend a minute — 307 KB of JSON for 826 rows on 10.12.2026. The levels add 31 requests of weight 1 an hour (TZ-97).
-- Gist API: files > 1 MB are truncated (handled through `raw_url`).
-- Detection ceiling of the bench: |IC| ≈ 0.06–0.07 single test, ≈ 0.09 for a search (§3.10b).
-- The day-range measure sees one day at a time and has no memory: it says how far
-  the session has already gone, never where it goes next (§3.16, §3.17).
-- **An implementation session reaches no market host at all** — archive, mirror, production and CoinGecko are all refused at CONNECT. Every fetch happens on a runner (inv. 44).
+**This section holds the hunt's items, by their stable numbers, and the hunters alone read it** (§16); the
+trader's checks are §14's.
 
----
-
-## 6. Release checklist
-
-1. `python3 -m py_compile main.py`; `node --check` on the extracted `<script>`.
-2. `debug.json`: every coin has `matched_90d > 120`, `returns_14d ≳ 300`, `error = null`.
-3. Frontend: no NO DATA / NO BETA cards; Conf, ρ, МДЛ and both R² coloured; slider edges → `pred > 0`.
-4. Every card and BTC price from the perpetuals' ticker, one request; a symbol absent from it reads «НЕТ ПАРЫ». Every
-   30- and 90-day level from the perpetual's daily bars, a pair without them named above the list; a 4-hour coin's
-   funding reads «/4h»; `fapi` silent for 90 s turns the stamp and the dot red and says so over the list and the board.
-5. Board: block order per §3.7; exactly one button lit per group; `notional` unchanged when switching МОНЕТЫ/USDT; a leverage change in coin mode moves margin, not quantity; funding shows both sum and % of margin; «ЦЕНА ВРЕМЕНИ» computes from the pressed button, not from the RESULT (inv. 14). Reference case (UNI, E = $10.00, 4X): 1000 USDT → notional $4000, 400 UNI; switch to coins → 400 UNI, margin $1000, same notional; `qty = 1000` → notional $10 000, margin $2500; at 2X margin $5000, notional unchanged. Funding +0.0100 %/8h at notional $11 110 → $23.33 per 7 days.
-6. Board in SHORT mode: «ШОРТ СОЗРЕЕТ, КОГДА» shows `N / M` and both thresholds; absent entirely in LONG; on a `coeffs.json` without `eff14`/`r7`/`r30` the block disappears and the rest of the card lives.
-7. Two-way compatibility (inv. 9).
-8. `coeffs.json`: `btc` carries non-null `r7/r14/r30`; the frontend works on an OLD `coeffs.json` without them.
-9. Frames: all board blocks and the hero show the metal ring; the two alarms keep red/amber borders WITHOUT metal; corner radii intact.
-10. `res7` (§3.9): the `Своё 7д` line with its sigma on the card, visible in ОБЗОР; the board block inside «ПОЧЕМУ ЭТА МОНЕТА»; `market + own` reconciles with `r7` to the displayed digit; on a coin without 90d betas the block disappears and the card lives; at `sc = null` the section stays and says the score was not computed.
-11. Direction engine: no coin carries both ЛОНГ and ШОРТ or is ranked on both lists, and a board turned to the other side states the refusal; a card with `action = 'none'` prints no entry or target; the glyph and the tier badge agree (inv. 33–35).
-12. Catalyst layer: with the file served, the banner is absent and a `confirmed` entry vetoes the opposite side; with the file removed, the banner appears with a reason and the board keeps working (inv. 40).
-13. Hard margin ceiling (§3.4): at `capped = true` the fourth row stays informational without the «← ограничитель» marker and the caption reads «Три независимых потолка…»; at `capped = false` it joins the list, can bind the RESULT, and the caption reads «Четыре…». Under no data does it produce «БЕЗ БЕЗОПАСНОГО ПЛЕЧА» (inv. 26).
-14. Position protection (§3.11): the block is twelfth; break-even is further from entry when funding is «я плачу» and nearer when «мне платят»; with price at entry the status line says so; on a coin without `volatility` only the probabilities disappear.
-15. «РИСК ВЫНОСА» (§3.17): the block is sixth, between «ВЫБОР ПЛЕЧА» and «РАЗМЕР
-    ПОЗИЦИИ»; row 1 moves when the leverage BUTTON moves and not when the RESULT
-    does (inv. 14); the list line names a coin count that matches the spot rows on
-    screen, never zero; the threshold is named inside this block and nowhere else
-    on the board or the card, and inside it only through the `dayStateNote`
-    sentence and only when the day is abnormal; the caption denies no mechanism
-    the block has AND states the ones it does — the derived unit, the object of the
-    threshold, the inv. 27 words, the 25-coin spot coverage and the count of excluded
-    futures assets — equal to its
-    specification character for character (inv. 50, gate section M); the `.bd-sec`
-    carries no inline `style`, so the metal ring survives (§3.7).
-16. Regime symmetry (§3.12): a BTC week at `z ≥ +REG_STRESS_Z` prints «РЫНОК
-    ПЕРЕГРЕТ» in red and no card is tradable on either side; at `z ≤ −REG_STRESS_Z`
-    the wording is «СТРЕСС РЫНКА», also red; `dir` is 0 in both.
-17. Row contract (§3.16): on a full board the §3.17 list line reads 25 coins, not
-    zero; removing `highPrice` from one ticker drops it to 24 and changes nothing
-    else; `lastPrice` / `highPrice` / `lowPrice` are parsed at exactly one site per
-    field per row, and the only survivors elsewhere read `btcObj`.
-18. Day state (§3.16, §3.17): on a list whose median reaches `DAY_RANGE_ABNORMAL`
-    the amber sentence appears BOTH under the regime banner and inside «РИСК
-    ВЫНОСА» and is byte-identical in the two places; on a quiet day and on a
-    below-quorum list it appears in neither; the regime line's own bytes and colour
-    are unchanged in every regime × side combination, so the `abnormal === false`
-    banner is a strict prefix of the `abnormal === true` one; and the source
-    literal equals `bench/exhaustion-calibration.txt` (inv. 46).
-
-**Bench triggers.** Editing `verify_against_live` → run `bench/verify_bench.py`
-(offline, ~20 s, must give 0 failures). Editing `scoreCandidate` **or anything
-`scoreCandidate` calls**, `window_stats`, `window_vol` or `volume_expansion` → run
-`bench/backtest_bench.py --selftest`. **That trigger is prose and has already been missed
-once** — splitting `scoreCandidate` into `qualityScore` + `scoreFinish` was editing it, and
-nothing fired (inv. 60, 62) — so the mechanical form is the closure check the bench now
-runs at bundle-build time, and **since TZ-30 that check runs in the gate itself, at step 14**,
-which leaves this line a human backstop for the RESULT and no longer for the cut.
-Any production edit → the full `bench.yml` gate, 14 steps.
+15. **Every lane of the §6 coverage list is fresh under §6a**, including its recorded
+    contract MD5. A stale lane is refreshed or the run states which lane it is short
+    of, in the appendix, by name.
+22. **No catalyst prints on a reading older than this run** (§6) — except a primary-established
+    date inside 48 hours, which prints as a date — and the source class that answered is recorded
+    per item in the log. No status word appears but `НЕ ПОДТВЕРЖДЕНО` on a `reported` date (§2).
+24. **Every horizon entry dated inside the holding window was re-read this run where a change to its date would
+    appear (§16 step 3) and prints, or the appendix names why it does not** (§6, §11) — at `dclass:none` it never
+    prints, and an entry a named issuer scheduled is not at `none` while two sources that are not aggregators of one
+    another carry its date, whatever its own host answered (§6a). **An item whose
+    coin carries no row in this answer also carries the price that would give it one** (§2), its book
+    trigger on the item's side (§4), or states in the same clause that the book holds the coin or could not read it.
+31. **Every owner vector is reported with a named host or a named source** (§11).
+    «Not acted on» is not one of its three states.
+32. **No lane's `sec6_md5` was written by a run that did not read the lane** (§6a), and
+    every lane not read this run is named in the appendix with its previous read date.
+63. **Every coin of «Turnover order» has a `sweeps.coins` entry read from its own row of §6a's
+    channel table, and every LANE that table gives it** (§6) — the top-level five for its
+    first row, `c2` for its second and `c3` for its third — or is named in the appendix with the
+    reason and the lane that is short. A lane whose `host` is not that row's `Answers from` was
+    read from no established channel and fails this item, and a coin served on some of its lanes
+    fails it on the others rather than passing on the first.
+72. **Every coin of «Turnover order», the book lane and every systemic lane carries THIS run's
+    discovery search** (§6) — query and count in the appendix and in `sweeps.discovery` — and every
+    dated hit inside the holding window was followed to its publisher and classed, or discarded by a
+    named reason. A run without a discovery search has not hunted, whatever its lanes returned, and a
+    search an earlier run made is not this run's.
+91. **`# СОБЫТИЯ` ends with «⚠️ Поиск событий неполный: …» exactly when `analyst/state.json`, as this run
+    wrote it, shows a lane stale by date or by `sec6_md5` — the two exchange lanes by their `ts` and the
+    unlock lane by each coin's `d` (§6a) — or a coin of «Turnover order», the book or a systemic lane without this
+    run's discovery search** (§2), **and the line names what is short:** the coins, at most six and «и ещё N», and
+    «часть монет вне списка» for a book or forward row (the owner's request of 16.11.2026).
+99. **The exchange's two reads were taken THIS run, first — the stream record and `exchangeInfo` — and every line
+    published since that lane's last read — every line, for a coin new to the prompt — that names a symbol of `c` or of
+    a filtered row of `x`, and every listing or delivery date of such a symbol inside the window, went somewhere** (§6a)
+    — an item, a forward candidate, the `Почему` of a row, or a refusal by a named rule. The artifact is each lane's
+    `ts`, later than this run's freeze; a search standing in place of a read fails this item, except where that read
+    itself refused and the appendix names the refusal, and a read of `www.binance.com`'s `/bapi/` path fails it whatever
+    it returned.
+100. **The hunt ran in §5 step 5's order, each hunter its own part** — every step completed, or named as the step
+    the hunter stopped in — and no read of a later step of a part was made while an earlier one of it was incomplete.
+    A forum or a stale lane read before every discovery search of «Turnover order», and a vector read before its
+    stale lanes, fail this item; the BOOK hunter starts once the LIST hunter has returned.
+102. **`sec6_md5` was computed by §6a's own command**, and the log carries the command verbatim
+    beside its output.
+104. **Every coin of `tokens[]`, every outside-list row published and every book coin the hunt
+    dated a cliff for inside the window carries THIS run's unlock read** (§6a) — its status, and for
+    `next` the date, tokens, recipient and share — or the appendix names the refusal; **every cliff at or
+    above `UNLOCK_MATERIAL` inside the holding window closed its coin's long side, and every row or
+    item published on a coin with a smaller one there carries it at the end of its first line** (§2).
+    Its status is one of `next`, `no cliff`, `not covered` and `refused`, read from §6a's index; a book
+    long on a `refused` or `not covered` read carries the unlock search §6a requires before it — the
+    query, and that it found no dated cliff inside the window.
+105. **Every event the answer carries that this run reached through this file's own text rather
+    than through its hunt is named so in the appendix** (§12): what it reads there is usable, never the hunt's find.
+125. **The hunt's macro search named no event it expected, its earnings and world searches ran, and every rate
+    decision of the four central banks and every US payrolls, CPI, PCE or GDP print dated inside the window is an
+    `ITEMS` line naming the outcome or consensus the market prices, or «priced outcome not found»** (§16).
+**A number this list no longer carries is retired, or is one of §14's checks.**
 
 ---
 
-## 7. Deliberate simplifications
+## 8. Vocabulary and STRONG
 
-- Beta on simple returns ≈ log returns at an hourly step.
-- Liquidation: one MMR = **1.25 %** for everyone, no tiers, no fees, no funding.
-- Reaction buffer of 12 h — an estimate of how long a position may stand unattended (sleep, work). Not measured, chosen. It sets the structural ceiling directly: doubling `H_REACT` cuts leverage by about a quarter.
-- Card range min/max is 90d; the invalidation reference is 30d with a 90d fallback.
-- Funding in money uses the CURRENT rate, restated per 8 hours by the pair's interval, over `FUND_PAY_7D = 21` payments. The rate floats — this is an estimate, not an exchange commitment.
-- One fee for everyone: `FEE_TAKER` = 0.05 % per leg, both legs taker, no VIP tiers, no BNB discount, no slippage. The error points to the safe side.
-- BTC→alt lag is not modelled: hourly bars are coarser than the real lag. Revisit only on minute data.
-- Alpha (the regression intercept) is not extrapolated — at 14d it is indistinguishable from zero.
-- Unlocks are deliberately NOT automated in production: the board's registry is written by hand and vetoes only on a confirmed primary (§3.15, inv. 39). The analytical engine reads every coin's next cliff on every run since `ANALYST-INSTRUCTIONS.md` `2026-09-30-c`, and uses it only to close a long (§11).
-- Liquidation probability (§3.3) assumes normality and constant volatility. Crypto tails are fatter and volatility clustering is unmodelled → **the true probability is higher than computed**; the figure is a LOWER BOUND. Measured at 7d and typical 2σ–6σ distances the same touch formula is honest and even conservative (measured/model 0.88, CI95 covers 1 on both sides); beyond the 6σ clip the far tail confirms the prior (3.5 % measured vs 0.9 % model on the long side). **Crediting the 0.88 into the calculation is REJECTED:** the CI covers 1, the understatement is explained by clustering (so the correction would break exactly in an expansion regime), and `touchProb` does not enter leverage at all — all four ceilings are distance-based.
-- The backtest reconstructs 82.5 % of the long score and 86 % of the short: market-cap rank and Binance turnover are historically unavailable, so the quality block runs on `vol_ratio` alone, through production's own missing-field path (inv. 9). Both inputs move slowly across the list, so their contribution is close to a constant tilt. **`vol_ratio` itself has NO ARCHIVE ANALOGUE and therefore carries no threshold — it is reference-only in `--verify`.** Production builds it as `volume_expansion(c_data['total_volumes'])`, CoinGecko's composite turnover across every venue; the bench builds it from the archive's own Binance quote turnover. Two different turnover series, each divided by its own 90d median, give one scale-free ratio that is not a function of the other — so no bound derived from any price field can constrain it. Measured 05.09.2026: worst cell XMR **+317 %**, while `vol7` and `volatility` on the same coins sit under 3 %, and on synthetic data with identical prices and a substituted turnover series the derived bound is identically 0.000 % against a deviation of 134 %. **It is NOT `vol7 / volatility`** — that quotient is `volRegime` in the frontend, the §3.2 leverage cap, and is not a `coeffs.json` field at all. A TZ attaching a threshold here is attaching one to a quantity the archive cannot reproduce (inv. 49).
-- **Backtest vs production reconciles on 29 of 30 coins — measured 21.09.2026, run #25, and the one refusal is the archive's own last bar (§10).** `--verify` compared 30 coins: 24 spot `clean`, TAO `unexplained` on `r7` (+1.748 pp against 1.50), five perpetuals `unverified` on their returns at +10.8 h with four level cells `venue-basis`. Worst spot cells: levels 1.50 % (TAO `max_price`, `max30`) against 2 %, `volatility` 1.91 % against 10 %, `vol7` 3.12 % against 25 %, returns 1.75 / 1.57 / 1.88 pp against 1.50 / 2.00 / 3.00, all on TAO. `--target` measured 29 coins with TAO out of its arms. The cell is production's 10:50 instant read at the archive's 11:00 close; since TZ-51, merged, the archive is read at production's instant, and no dispatch after the merge has been read (§10).
-- **[SUPERSEDED 21.09.2026] Backtest vs production reconciles on 30 of 30 coins — measured 13.09.2026, and the reading below it is SUPERSEDED as current state (inv. 56).** `--verify` returned `unexplained` 0 and `coverage` 0 on 30 coins: 25 spot `clean`, five perpetuals `venue-basis`. Worst cells: levels ≤ 0.73 % against 2 %, `volatility` 2.30 % against 10 %, `vol7` 16.2 % against 25 %, returns ≤ 1.18 pp on spot against 1.50 / 2.00 / 3.00 pp. `--target` ran on 30 coins with none excluded, so the twelve-coin universe is retired. **The 09.09 reading below is not withdrawn — it happened — and it is no longer a description of the system**, because a phenomenon measured once is a property of that run until a second run reproduces it. What differs between the two is not separable here: the transport repair of TZ-39, a gap of −0.2 h against +0.8 h, and four days of market. The record of 09.09 follows, unaltered.
-- **[SUPERSEDED 13.09.2026] Backtest vs production reconciles on 12 of 30 coins — measured 09.09.2026, and the mechanism TZ-34 repaired is REFUTED as the cause.** 35 cells on **eighteen** coins class `unexplained`, and that class removes a SYMBOL from `--target`'s arms rather than removing the run (§3.10), so every gated mode measured twelve; the ungated modes — `--run`, `--stops`, `--res7`, `--funding` — read the whole cache and measured thirty, which is why their figures are comparable to run #16's and `--target`'s is not (§3.10a). **Every one of the 35 cells is in the return family — `r7`, `r14`, `r30`, `eff14` — and not one is a level or a volatility.** Across the 25 spot coins the levels agree to **0.47 %** worst against a 2 % bar and `volatility` to 2.4 % against 10 %, while the returns miss by up to **+5.15 pp** and the sign is POSITIVE on 24 of 25. `eff14` is not a second cause: it is `r14 / (volatility·√336)`, and on the 23 spot cells where `eff14` moved enough to divide, the ratio Δ`r14`/Δ`eff14` reproduces that coin's own `volatility·√336` to within 2 % on sixteen, 3 % on nineteen and 11 % on all twenty-three — the residual being the quotient's second term, since `volatility` itself differs by up to 2.4 %. So 35 cells are **one quantity at four horizons**. The one spot coin whose return cells are all inside their thresholds is TRX, whose returns over every window are themselves near zero; what that implies about the cause is the specification's to establish, not this map's. The time gap was 0.8 h, inside the 3 h window, so the returns were compared rather than skipped. **The clause that stood here — that a larger gap would have hidden this — is FALSE, measured false 12.09.2026 by TZ-40 on a three-coin world**: `reconcile()` computes `over` with no reference to `skip`, so at a 30 h gap the run prints «НЕ СВЕРЯЛОСЬ» for the return fields and classes the same cells `unexplained` in the same output, exits 1 and removes the symbols from `--target`'s arms. The skip reaches the printed line and `never`, never the verdict, and it is one-sided at `gap > 3` (§10). **Both of those are retired by TZ-44** (§3.10): the refusal now reaches the verdict and the window is two-sided. A systematic sign is not noise and «everything else» is not a diagnosis; the attribution is reserved as a specification (§10). The superseded readings are run #16 — 30 of 30, zero `unexplained` — and 08.09's three coins. The 20 `venue-basis` cells stand and are reference: ARB `r7` +24.8 pp and `r30` +20.5 pp, LIT `r7` +13.0 pp and `r30` +11.5 pp, XMR `r14` −3.2 pp — all perpetuals, all reference by §3.14. **The archive is no longer the limiting factor**: 31 of 31 symbols cached with nothing lost to the network, 26 spot pairs at zero tail, five perpetuals at 21 h of tail because there is no futures mirror to top up from (inv. 64), and two interior gaps in the whole set — GRAM's 53 h at the rename joint and LIT's 17 h. The MKR → SKY splice was REFUSED on its own hourly extremes and SKY entered on its post-rename leg alone, which is inv. 63 working as specified.
+**The templates of §2 fix the vocabulary;** there is no grade but «⭐ STRONG» and «📈 ПЕРСПЕКТИВНЫЕ», and «Почему» names
+the large players «киты набирают лонг / шорт».
 
----
+**⭐ STRONG is a pre-registered confluence** — the owner's decision of 18.11.2026. **A card is STRONG where all four
+hold at the freeze:**
 
-## 8. Closed decisions — do not re-propose without a new argument
+1. **Signal** — the book's own state on the card's side: an entry due today or a trigger within the week's reach
+   (§4); the side is the program's, never the catalyst's.
+2. **Catalyst** — an `ITEMS` line of this run's hunt on the card's coin, class A or S, whose `names` is the card's side,
+   dated inside the holding window or in the 72 hours before the freeze, read at its publisher this run, `dclass`
+   `primary` or `archive`, and of a powerful kind: for a long, a partnership or integration with a named counterparty,
+   a listing on a major exchange, a mainnet or major upgrade — never a numbered maintenance release —, an ETF filing or a regulator's approval naming the coin,
+   a burn or buyback; for a short, a cliff at or above `UNLOCK_MATERIAL`, a delisting, an exploit, a regulator's action
+   naming the coin.
+3. **Money** — the coin's `FLOW`: `oi24` above zero and the takers leaning to the side — a buy share above 50 % for a
+   long, below 50 % for a short.
+4. **No exceptional risk** — no ⚠️ cause, a leverage production gives (§4), and the sheriff's `KEEP`.
 
-| Idea | Why it is closed |
-|---|---|
-| 5d beta / R² | SE(β) at 5d is ±17…31 % vs ±10…18 % at 14d — adds variance, not information |
-| «Signal/noise» as its own number | identical to √(R²/(1−R²)) — a duplicate of the R² already displayed |
-| Automating unlocks in PRODUCTION | the registry vetoes only on a confirmed primary (inv. 39), and a vesting dataset is not one; dates drift. A free source of the next cliff exists since 25.09.2026 — the coin page `ANALYST-INSTRUCTIONS.md` `2026-09-30-c` reads for the engine, subtractively (§11) — so what keeps this row closed is standing, not supply |
-| TVL | applies to a quarter of the list, moves conviction over weeks — REVIEW material, not card material |
-| Futures liquidity | on top Binance perps the Boss's size does not move the book; a dead market is caught by the detector |
-| Token identity layer | over-engineering |
-| Aurora animation | built and removed by the Boss: `mix-blend-mode: screen` on a dark theme raised grey, not colour, and two blurred 200 %×220 % layers at DPR 3 cost tens of MB of GPU texture |
-| Global highlight of the «recommended» leverage button | the recommendation is per coin; a global button cannot express it |
-| Liquidation heat map | no free source — vendor maps are models rebuilt from OI and price, and Binance `forceOrder` returns at most one liquidation per second per symbol. Squeezes live for hours; the Boss holds 1–14 days |
-| «TP before SL» probability | without drift it equals `b/(a+b)` — identical to the risk/reward already in «ГРАНИЦЫ СДЕЛКИ». The system cannot estimate drift (§3.6), so the number would look like a measured edge without being one. **A calibrated EMPIRICAL rate is a different object and is not closed here** — the archive's own frequency of target before stop for a class of setup, printed with its sample size (§10, row «A probability per setup») |
-| Spot/perp basis | `premiumIndex` already returns `markPrice` and `indexPrice`, but Binance computes mark price from the same premium index as funding: basis and funding are mechanically one quantity in two forms, and funding is already on the board |
-| Tuning `scoreCandidate` weights | measured zero over 3 years and 28 coins at sufficient power. Turning weights against a null result is pure overfitting; the rule «never touch the weights» was registered before the run |
-| Market regime as a scoring switch | ten of ten cells null at the doubled bar on a powerful split (51/50/41 dates, expansion 70/72). Expansion is already implemented where it is legitimate — in the risk ceilings §3.2 |
-| CoinGecko as a bench source | free tier gives 365 days → 39 dates → resolves only \|IC\| ≳ 0.060. Fine for reconciliation, not for a test |
-| **Open Interest — closed permanently, as signal AND as display** | (1) funding is the market-clearing PRICE of the same imbalance and is measured at zero with a tight CI, so the conditional probability that the quantity measure carries a signal the price does not is far below 10 %; (2) power: our sample resolves \|IC\| ≳ 0.06 and a plausible OI effect at 7–14d sits below that — a test without resolving power is not run; (3) the display «new money / position closing» rested entirely on future directional use. Reversed only by external evidence at an effect size our sample could resolve |
-| Ranking by expected profit on capital ($1–2k) | reduces by identity to ranking by expected R-multiple; measured with a handicap favouring the hypothesis — IC −0.027 / +0.014 |
-| Nonlinear factor-interaction layer | (1) the source locates the profit in small, illiquid coins — the complement of our list; (2) a 5×5 double sort needs ~20 coins per bucket and we have ~24 in total; (3) a family of 45–66 interactions needs a true \|IC\| ≈ 0.087–0.089, more than any effect ever measured here |
-| Order flow / microstructure as a ranking factor | the published predictor is **world order flow** — one number per date, common to all coins, so its cross-sectional IC is identically zero. The quoted R² are contemporaneous, not predictive, and the data is a paid multi-venue aggregate |
-| Cross-sectional term-futures basis | (a) perpetual basis = the premium index behind funding, measured zero; (b) the term contracts overlap our list on six coins, and a cross-section of six resolves only \|IC\| ≳ 0.18; (c) the factor decays exactly at our 7–14d horizon |
-| ML rankers, GARCH, on-chain/TVL as ranking inputs | 28 coins × ~145 dates guarantee overfit; ±30 % vol forecast error sits inside one leverage step and is absorbed by rounding down; on-chain moves on a weekly scale and covers a quarter of the list |
-| Literature momentum at a 7-14d horizon on a liquid cross-section | swept 02.09 against §3.10c's gate and it did not open. No published study carries a named IC on a liquid cross-section at 7–14 d: the strong horizon results (Dobrynskaya 57–70 % ann. at 1–2 wk hold) are measured on ~2 000 coins above $1 M cap — the small-cap tail §3.10b already names — and everything on a real liquidity screen reports t-stats or quintile spreads and no effect size. The practitioner spec closest to ours (30 d formation / 7 d hold, ≥ $5 M ADV) reports its own out-of-sample top quintile at −2.35 % ann. **The one study reporting IC in our units measured the same object we did and got the same answer:** ten Binance USDT perpetuals, rank-IC −0.010 … +0.024, the one nominally significant cell net-negative after costs, against our own [−0.006; +0.026]. Grobys & Shahzad 2026 additionally show crypto momentum portfolios have infinite return variance, so the t-statistics the positive half of that literature is built from are formally undefined |
-| 7d/30d horizon switch | deliberate: scaling is manual (√H) and an extra control invites tuning the horizon to the desired leverage. Revisit if the holding period starts changing systematically |
-| Recording the day-range reading in the journal | fully derivable at analysis time: the snapshot already carries `px.hi`, `px.lo`, `px.cur` and `cd.volatility`, so the coin-day ratio and the list median are reproduced by cutting production's own `dayRangeRatio` / `listExhaustion` (inv. 21) — the standing of `#N` (§3.13). Writing it would add bytes to the only unbounded artifact and create a second place for one number to be wrong. The analysis note that matters: the journal's `px.hi`/`px.lo` are the 13:00 UTC kline day, the board's are the rolling 24 h ticker |
-| Whale and top-trader positioning as a direction signal | the positioning this system can measure was measured at zero (`--funding`, §3.10a) and open interest is closed permanently (the Open Interest row); on-chain whale flows have no free, labelled source. **The test itself is buildable:** `data.binance.vision` archives Binance's top-trader and taker ratios per perpetual — `futures/um/daily/metrics/BTCUSDT` answered 200 for 2022-06-01, 2024-01-01 and 2026-09-27 from the Architect's session on 28.09.2026 — so it opens exactly as any directional method does: an external prior naming an effect size this sample could resolve (§3.10b), then the bench, never a live signal first (`ANALYST-INSTRUCTIONS.md` §4) **Hyperliquid's public account state is the first free, labelled source of individual large positions** — `api.hyperliquid.xyz/info` answered a keyless `metaAndAssetCtxs` request from the Architect's session on 16.10.2026 — so the measurement opens as a forward record (§10, row «Hyperliquid's large accounts»), never as a live signal first |
-| CoinGlass as a data vendor — the owner's assistant's proposal of 16.10.2026 | its aggregated open interest, funding and long-to-short ratios are, for the venue the owner trades, the series the press already reads from Binance's own endpoints (`ANALYST-INSTRUCTIONS.md` §4a), and what it adds beyond them is closed here on measurement: open interest as signal and as display (the Open Interest row) and the liquidation heat map, a model (the Liquidation heat map row). Its API is paid: a keyless request from the Architect's session answered 401 «API key missing.» on 16.10.2026. Reopened by a series Binance does not publish and an effect size this sample could resolve |
+A rule, not a proven edge, as the definition line says: STRONG is scored forward and apart (§12), and its tiers move
+only on that record, by the owner's decision.
 
 ---
 
-## 9. History
+## 9. REVIEW
 
-Removed. The migration log lived here until revision 2026-08-22-b; the record is
-git history plus `CryptoReports/**`, both permanent and immutable. Nothing in this
-map depends on it.
+`REVIEW` runs the full cycle, identically (§0).
 
 ---
 
-## 10. Open queue and gates
+## 10. Rules that survive into decisions
 
-Each item states its trigger. Nothing here is scheduled work; an item is picked up
-only when its trigger fires. Items with trigger «nothing» are recorded so that the
-monthly audit stops rediscovering them.
+Funding is a cost, never a direction; squeeze framing comes from §16's crowd class alone; ETF flows and the
+positioning breadth are context and move nothing in the book; the universe is frozen between owner decisions, and the
+analyst never proposes additions.
 
-**The State column carries a CLOSED vocabulary, and a measured state carries its date
-(inv. 56).**
+---
 
-| State | Means | Dated |
+## 11. Persistent state — a file the analyst owns
+
+`analyst/state.json` is read at §5 step 3 and rewritten before the answer: one copy, seeded empty, never imported.
+**Schema v2 holds what has a current analytical purpose** — what is coming, which channels were read, and the one
+reading that needs a predecessor — and never a recommendation, zone, status, fill or closed item (§0).
+
+```json
+{ "v":2, "k":"state", "d":"YYYY-MM-DD", "ts":"ISO-8601Z",
+  "horizon":[ { "id","sym","e","d","dclass","src","next","cls","t" } ],
+  "oi":{ "<SYM>":{ "ts","oi" } },
+  "regime":{ "ts","word","btc","bull","bear","hot","cold","cond_dn","cond_up" },
+  "sweeps":{ "horizon":{…}, "coins":{…}, "unlock":{…}, "discovery":{…} } }
+```
+
+- **`horizon`** — one entry per dated event not yet passed: `sym` (null if systemic), `e` the event, `d` its date,
+  `src` the address that dated it, `next` the next attempt, `cls` its class, `t` its minute (`HH:MM` UTC), and **`dclass
+  ∈ primary | archive | reported | none`** — who established the date: the publisher, an archive of its words, a named
+  issuer's scheduled event whose page cannot be read (§6), or none; permanent once primary, a `none` date never prints.
+- **`oi`** — per symbol read, the open interest and its moment. **`regime`** — the trader's: the freeze, the market
+  word, the frozen BTC price, `bull`, `bear`, `hot` and `cold` (§2), and `cond_dn` and `cond_up`, the BTC map's two
+  cancel prices, omitted where the map did not print. **`sweeps`** — the hunters' lanes (§16).
+
+Additive within v2: a field not applicable is omitted, never nulled. **One writer at a time:** the trader's
+`press.py state <stem> --write` at step 3, then each hunter while it runs, the LIST hunter first; the trader reads it
+after the hunt through
+`press.py state <stem>` and never opens it. **The lifecycle:** an entry whose date
+has passed is deleted; one inside the holding window is re-read where its change would appear (§16 step 3); the rest wait.
+
+**`analyst/owner.json`** is written by the Architect and read here, never written here:
+
+```
+{ "v":6, "k":"owner", "updated":"YYYY-MM-DD",
+  "capital":{ "usdt", "asof":"YYYY-MM-DD" },
+  "risk":{ "risk_pct_strong", "risk_pct_medium", "risk_mult_high", "side_max_pct",
+           "book_max_pct", "lev_max", "margin":"isolated" },
+  "card":{ "margin_strong_usdt":[…], "risk_strong_pct":[…], "margin_other_usdt":[…], "risk_other_pct":[…],
+           "margin_min_usdt", "margin_max_usdt", "lev_min", "lev_max" },
+  "vectors":[ { "id", "sym"|null, "claim", "raised" } ] }
+```
+
+`capital`, `risk` and `card` are the owner's facts, used by §4 alone. **A vector is a hypothesis:** the LIST hunter
+reports it confirmed at a primary, refuted, or open with the host read (§16), and it never reaches the answer on his
+word.
+
+---
+
+## 12. The day log — the audit record, never an input
+
+**Three files with one stem, written once, never reopened, committed together:** `analyst/log/<stem>.md` — the answer
+as sent and a fenced appendix, the trader's — and the hunt records `<stem>.hunt.md` and `<stem>.book.hunt.md`, the LIST
+and the BOOK hunter's (§16). **No run opens an
+earlier log for any purpose;** the one fact a run takes about an earlier run is whether its commit is on `main`, read
+with `git`. The log says nothing about its own commit or push, and a second run on a date writes `<date>-2`.
+
+**The appendix carries at least:** the press record's path and SHA-256, which stand for every read, computation and
+price of the run and are never copied into it; the moment of the read, the gate's exit, this file's MD5 and whether the
+previous run's commit is on `main`; each subagent's model and effort, the hunters' reports never copied — their records
+stand beside this one; per card its rank keys, classes and ⚠️ fact, STRONG's four facts and «Ближе всех»'s missing ones;
+every state not published as printed, with its rule; what `press.py scale` and `final` printed; the sheriff's tickets
+and verdicts and what was done with each — a repaired contradiction with its line before and after; every `press.py
+check` run and every objection; and the scoring lines, `final`'s, one to a line, numbers as printed:
+
+```
+CARD|<stem>|<freeze>|<rank>|<STRONG or ПЕРСП>|<SYMBOL>|<long or short>|<now, wait or limit>|<fresh or late>|<entry, trigger or limit>|<stop>|<target>|<book fill or —>|<margin>|<L>|<qty>
+VERDICT|<instrument>|<event and its UTC day, or 48h>|<word>|<lo %>|<hi %>|<movement word>|<reference>
+VERDICT|MARKET|7d|<word>|—|—|<N/10>|<frozen BTC price> @ <freeze>
+```
+
+One `CARD|` line per card in rank order; one `VERDICT|` line per verdict, its reference the frozen price and minute
+for 48h and the event's UTC day otherwise; the market line is scored on BTC's close seven days on. **A record that does
+not beat its own coin flip is re-derived, never defended.**
+
+---
+
+## 13. Boundaries
+
+What a run writes and where it commits are the contract's (§2, §4b, §7 item 14); it never writes `catalysts.json` or
+`analyst/owner.json`, and the run's one commit is the trader's.
+
+---
+
+## 14. Format, and the trader's checks before the answer leaves
+
+**Russian only, plain language,** every professional term explained in one line at first use; decision first, iPhone
+first, no preamble or recap; numbers only where executable; no progress, tool narration, plan or stage report. The
+analyst decides direction, levels, ranking and what is published and never asks the Boss to decide an analytical
+question; a missing price blocks the levels, never the verdict.
+
+**`python3 vps/press.py check <stem> <the draft>` passes before the sheriff and again after its verdicts are applied** —
+the head, the three messages, every level and every refusal against the press, every money line against the ladder, the
+press's warnings, the blocks printed as given, every BTC price the map's, every coin's two-day move, every coming
+event's day, hour and distance and the coverage line the press's, the market word the count's, `ГЛАВНОЕ`'s order, the
+numbers, the banned words, the scoring lines and the state; a FAIL is repaired before anything else, never argued.
+**Then the checks no program makes, each a line of the appendix:**
+
+1. Every refused list coin is in «⛔ Не входить» with this run's reason — the press's or a catalyst's — and no other coin
+   is; an outside-list card passed filter 3 and prints «вне списка» and its project.
+2. Every date printed is at an admitted class, a `reported` one with «❔»; every material cliff closed its long, and
+   every smaller one in the window is on its card.
+3. Every item ahead carries its verdict and range, every bank and macro print «Рынок ждёт:» and its branch; no
+   direction lacks a logged fact or a §8 kind, and a kind's word took nothing away.
+4. **The last check, the trader's own question about its own money:** would it take each card as printed? A «no» is a
+   card refused by a named rule, or the objection recorded — never a card quietly dropped.
+
+---
+
+## 15. The three roles — one run, one decision-maker
+
+**The run is one session, the TRADER, the only decision-maker** — two deciding agents print both sides of one coin
+(map inv. 30). It launches three subagents through the Agent tool, one at a time, in its own turn and tree: the LIST
+HUNTER and then the BOOK HUNTER after the freeze — they supply, write the state's `horizon` and `sweeps` and their hunt
+records, and decide nothing the Boss reads — and the SHERIFF after the book is composed — it writes nothing and may
+only take away. Everything the Boss reads is the trader's. The watcher, the press (`vps/press.py`),
+the book (`vps/book.py`) and the scorecard (`vps/score.py`) are code: the trader prints what the press made of them and
+never overrides it.
+
+**The trader's read** — after this section and the contract's Part A, this one command: the tree, the moment and
+the gate (contract §4b steps 2–4), then the trader's part of this file and the brief; no other line of §3B's filters,
+§4a, §6, §7, §11, §16 or §17 is the trader's:
+
+```
+git fetch --all --prune -q && git pull --ff-only -q && git status --porcelain && date -u && { bash analyst/live-gate.sh >/dev/null 2>&1; echo "gate exit $?"; }; sed -e '/^\*\*The four filters, in this order/,/^\*\*Filters 1, 2 and 4 are the press/{/^\*\*Filters 1, 2/!d;}' -e '/^## 4a\./,/^## 5\./{/^## 5\./!d;}' -e '/^## 6\./,/^## 8\./{/^## 8\./!d;}' -e '/^## 11\./,/^## 12\./{/^## 12\./!d;}' -e '/^## 15\./,$d' ANALYST-INSTRUCTIONS.md && python3 vps/press.py brief
+```
+
+**The run is ONE turn of at most fifteen tool turns, and its last message is the answer** (contract §4): no status,
+progress line, plan or English line at any point, the turn never ends to wait, and reads that can run together run in
+one turn. Every subagent runs in the foreground, each call returning its
+subagent's final message as its own result.
+
+**The run, in order:**
+
+1. **The state:** `python3 vps/press.py state <stem> --write` (§5 step 3).
+2. **The hunters, one after the other** — the LIST hunter, then the BOOK hunter once the first has returned, complete
+   or not, because both write the state (§11). Each is one Agent call — `subagent_type` `general-purpose`, `model`
+   `sonnet`, `effort` `high`, in the foreground, `run_in_background` `false` where offered; where the tool offers no
+   model or effort parameter the subagent runs at the session's, and the appendix says so — with this prompt, `<PART>`
+   `LIST` or `BOOK`, and no other text:
+
+   ```
+   You are the <PART> HUNTER of analysis run <stem>, freeze <ISO-8601Z>, in the repository at the working directory.
+   Run: sed -n '/^## 16\./,/^## 17\./p' ANALYST-INSTRUCTIONS.md && python3 vps/press.py hunter <stem>
+   Read what it prints and do exactly what it says for your part; its last lines are your prompt's. Read nothing of
+   that file it does not name. Return the HUNT REPORT of that section as your final message.
+   ```
+   **Each call's result is its report;** one without its `HUNT REPORT` line is a failed hunt of that part, and the trader
+   goes on at once under the failure rule below.
+3. **The strategy, on the two reports and the brief:** their `ITEMS` are the catalysts as read — the verdict word,
+   effect, tag and every printed word are the trader's — and each other line feeds the section it names.
+   **`press.py state <stem>` shows the file as the hunters left it, beside every event of the window what the answer
+   prints of it (§2, §4), then items 91, 99 and 104 of §7 and the coverage line (§2)** — the file deciding where it and a
+   report disagree; items 32, 63 and 72 are the hunters', and a failure of theirs reaches the answer through item 91,
+   whose short lanes and coins the line «⚠️ Поиск событий неполный» names. **Its own reads, together:** for a card's
+   «Известно с» its search and `press.py scale` (§4); filter 3 for a row `BOOK` does not reach — one recorded search on
+   the symbol and «Binance futures», a crypto token whose protocol the run can name; for a long whose unlock read is
+   `refused` or `not covered` with no search behind it, one search «<project> token unlock», a cliff it dates in the
+   window refusing the long; and one priced-outcome search (§2) where `ITEMS` names none.
+4. **The sizes and the draft.** `python3 vps/press.py final <stem>` with one line per card in rank order on its standard
+   input — `<rank>|<STRONG|ПЕРСП>|<SYMBOL>|<long|short>|<warn,cut|->`, `warn` where ⚠️ prints — and `MARKET|etf=<red|white|green|unread>`
+   where the hunt's `ETF` line colours the fifth indicator: it prints each card's money lines, `CARD` line and ticket,
+   and the market's. One command then writes the draft — the day log's text, the answer and its appendix (§12) — to
+   `/tmp/<stem>.md` and runs `press.py check` on it (§14).
+5. **The sheriff.** One Agent call — `subagent_type` `general-purpose`, the session's model, `effort` `xhigh`, in the
+   foreground on the same terms, anything but its verdicts a failed sheriff — with this prompt and no other text:
+
+   ```
+   You are the SHERIFF of analysis run <stem>. Run this one command and make no other tool call:
+   sed -n '/^## 17\./,$p' ANALYST-INSTRUCTIONS.md
+   Read what it prints and do exactly what it says.
+   === BOOK ===
+   <the composed answer, verbatim>
+   === TICKETS ===
+   <the HEAD line and one ticket per priced object>
+   ```
+6. **The verdicts applied** (below) — a `CUT` card's money lines `final`'s again, with `cut` — and the draft checked
+   again; the day log `analyst/log/<stem>.md` written from it, the commit (contract §4b step 8), and the answer as the
+   run's last message.
+
+**One ticket per card**, in the answer's order — `final`'s ticket, to which the trader adds the rank, the grade,
+`label`, `why`, `events` and `catalyst` — and `final`'s `head:` in the `HEAD` line:
+
+```
+HEAD | market <word> | BTC <frozen price> | verdict <НАПРАВЛЕНИЕ> <ОЖИДАЕМОЕ ДВИЖЕНИЕ> |
+     list crowd short <n>/<m> · crowd long <n>/<m> | etf BTC <±$m M per day, newest first, or —> | book holds long <n> · short <n> |
+     portfolio margin <Σ> USDT · loss at every stop <Σ> USDT (<x.x>% of capital) · cards <n> (STRONG <n>)
+T<n> | <STRONG|ПЕРСП> #<rank> | <COIN> <ЛОНГ|ШОРТ> <ВХОД|ЖДАТЬ> | <final's ticket, verbatim> |
+     events <item: effect tag, date; …|none> | label <cause|none> | why <the Почему line, verbatim|—> |
+     catalyst <item id, kind, date, dclass|none>
+```
+**Applying the verdicts.**
+
+- `KEEP` — nothing changes;
+- `STRIKE` — the card leaves every section and `ГЛАВНОЕ`, and its prices leave `СОБЫТИЯ`; a list coin then refused on
+  both sides stands bare in «⛔ Не входить», an outside-list one leaves the answer;
+- `CUT` — one step down: STRONG to ПЕРСПЕКТИВНЫЕ, every cut card at half its risk with «⚠️ Риск-офицер: <причина
+  словами> — риск уменьшен вдвое», or «— позиция минимальная» where §4's floor binds; nothing else is re-sized or
+  re-ranked;
+- **`FINDING contradiction`** — two lines of the answer disagree, or a line disagrees with the card or figure it
+  states: **the quoted line is repaired before the answer is sent** — rewritten to agree with what this run computed —
+  **or not printed;** a repair adds no card, moves no level, side or status, raises nothing and dates nothing by the
+  run's clock;
+- every other `FINDING` — the appendix, for the Architect, applied by nobody;
+- a `STRIKE` or `CUT` quoting no field of its ticket and no line of the book is void, logged and not applied.
+
+**No verdict is argued with:** a trader that believes one wrong applies it and records the objection.
+
+**When a subagent fails.** A failed hunt of either part: the trader hunts nothing in its place; `СОБЫТИЯ` prints the
+other report's items and the state's primary dates inside 48 hours, with its status line; the coverage line reads «🔎
+Поиск кандидатов неполный: …»; after a failed BOOK hunt an outside-list card stands only on the trader's own filter-3
+lookup and unlock search, and after a failed LIST hunt no list long stands on a stored material cliff. A failed
+sheriff: the book stands, every card at the ПЕРСПЕКТИВНЫЕ tier. Each is one appendix line and nothing of the answer.
+
+---
+
+## 16. The hunters
+
+**Read by the two hunters alone** (§15). You are the LIST hunter or the BOOK hunter of one analysis run, as your
+prompt's first line names you. The trader froze every price before you started and nothing you do moves one: **you
+find what is coming, you write what the hunt writes, and you return one report;** where the large players build, the
+flow, the derivatives and the ETF record are the press's (§4a), and you read none of them. You publish nothing and you
+decide nothing the Boss reads — no level, no side of a trade, no verdict word, no grade, no size, no line
+of the answer: your report is wrong wherever it reads like one.
+
+**Your reading, and nothing else of this file** — each by its command, in this order:
+
+```
+# §3B's four filters
+sed -n '/^\*\*The four filters, in this order:\*\*/,/^\*\*Filters 1, 2 and 4 are the press/p' ANALYST-INSTRUCTIONS.md
+# §6 and §6a
+sed -n '/^## 6\./,/^## 7\./p' ANALYST-INSTRUCTIONS.md
+# §11, the state you write
+sed -n '/^## 11\./,/^## 12\./p' ANALYST-INSTRUCTIONS.md
+# §12, the log you write part of
+sed -n '/^## 12\./,/^## 13\./p' ANALYST-INSTRUCTIONS.md
+# the hunt's items of §7
+awk -v want=" 15 22 24 31 32 63 72 91 99 100 102 104 105 125 " '/^## 7\./{f=1;next} /^## 8\./{f=0} f&&/^[0-9]+\. /{n=$0;sub(/\..*/,"",n);p=index(want," "n" ")>0} f&&/^\*\*/{p=0} f&&p' ANALYST-INSTRUCTIONS.md
+```
+
+**The last command prints fourteen items; another count is a defect of this file, named first in your
+report.** **§5 step 5 — the hunt's fixed order — is this section's own subsection below**, and it is what §6, §6a and
+the items mean by that name. Where those texts say «the run», they mean you for each step of your part; where they say «the
+appendix» of what the hunt reads, they mean your hunt record; where they name the screen's candidates or the book rows, they mean the book rows of
+your prompt, and a zone, an anchor, a target or a trend line is the trader's and nothing you compute. **What they say
+about printing is the trader's:** for you it fixes what to report about an event — its date, its minute, its classes, the side
+its own content names — and never an instruction to compose. **`analyst/live.json` is read by command and
+never opened** (§5), on the frozen payload the trader read: no read of yours is a second price.
+
+**Your part — the owner's order, his own coins first** (§5 step 5). A step starts only when the one before it is
+complete, and the BOOK hunter starts once the LIST hunter has returned, whatever it completed:
+
+- **The LIST hunter:** A's steps 1 to 5, then the owner's vectors, then S on the list's «Signal coins», and nothing of
+  step 6. Steps 1 and 2 serve the whole run — every exchange line, and the unlock read of every list, book and forward
+  row of your prompt, go to the state and your report — and the index of step 2 stays at `/tmp/<stem>-emissions.json`.
+- **The BOOK hunter:** A's step 6 and the stale type lanes, then S on the book and forward rows and the other «Signal
+  coins», then C, then D. What the LIST hunter read is in the state as it left it and is not read
+  again; a coin your hunt dates a cliff for is looked up in that index file, read anew only where the file is absent.
+
+**A search is the dearest read of the hunt** — about 15 000 tokens of results each (map §10) — **so every search your
+part names is run, once, and beyond them you search only for a publisher, a minute or a class a hit still lacks:** two
+or three at a time, each answer read before the next, never for a fact the state, your prompt or this hunt already holds.
+
+**The steps:**
+
+- **A — the catalyst hunt:** §5 step 5's steps of your part in order (below), under §6 and §6a unchanged. Its coins are
+  your prompt's «Turnover order» — the list coins whose book state can carry a card (§4); a held coin's news reaches the
+  owner through the radar, and where §6, §6a and item 63 say a list coin or `tokens[]`, read a coin of
+  «Turnover order» — and its book rows; its book coins for the unlock lane are those rows, the
+  forward rows and every coin a hit dates a cliff for, looked up as §6a says. **A hit of steps 2 and 6 on an
+  outside row of your prompt is a hit on a book coin** — its event, date and side go to `ITEMS` and `FORWARD` as
+  a list coin's do, and it is never set aside as outside the book — and **each forward row gets one discovery search of
+  its own in step 6, after §6's book search**, in the form §6 gives a list coin's and its hits followed to the
+  publisher. **A central bank's rate decision inside the window names, in its `ITEMS` sentence, the outcome the market prices** — a hold, or a
+  cut or a hike and its size — as one search «<bank> <month YYYY> rate odds markets price» finds a dated
+  publication stating it, `reported`, or «priced outcome not found»; **a US payrolls, CPI, PCE or GDP print names its
+  consensus forecast** the same way, by «<print> <period> forecast consensus». **Every horizon entry you add or re-read
+  carries `cls` and `t`** (§11). **Step 4's turnover order is your prompt's «Turnover order» line** — you open no payload
+  for it (§15). **A venue fact found anywhere in the
+  hunt** — Binance's own withdrawals, reserves, hot wallets or contract-wide status in question: a suspension, a phased
+  reopening, a security incident, a reserve shortfall — **is a `VENUE` line**, read at the exchange's own publication
+  where it answers, its stream record first, and never an `ITEMS` line of a coin.
+  **Your macro search names no event it expects:** its query is «economic calendar <D Month> – <D Month YYYY> central
+  bank rate decisions», the window's first and last days, never a list of what the store already holds (item 125).
+  **The options expiry of §6 is an `ITEMS` line where it falls in the window**, a quarter's end with Binance's
+  quarterly settlement of that hour in the same line. **Every rate decision of the
+  Federal Reserve, the ECB, the Bank of Japan and the Bank of England dated inside the window is an `ITEMS` line, each
+  naming its priced outcome.** **Two searches follow §6's systemic three, each recorded in `sweeps.discovery` like them
+  and a systemic lane for items 72 and 91:** `sys|earnings` — «earnings date <D Month> – <D Month YYYY> Nvidia Microsoft Apple
+  Alphabet Amazon Meta Tesla», every report of the seven dated inside the window an `ITEMS` line of class B, read on the
+  company's own investor-relations page where it answers; and `sys|world` — «global markets <D Month YYYY> stocks oil
+  dollar Treasury yields», once for the freeze's UTC day and once for the day before it, whose hits are your `WORLD`
+  lines: the one or two facts that moved markets in the 24 hours before the freeze, each in a sentence a non-specialist
+  reads, from an outlet named on its own page — a wire service, a financial daily or a broadcaster — with the hit's
+  publication time; never an aggregator, a blog, an opinion or a forecast, and never a fact published after the freeze.
+  **`sys|crypto` — «bitcoin crypto market news <D Month YYYY>», for the same two days — gives `WORLD` lines by the same
+  rules:** what moved crypto as a whole — an agency's or a government's statement, a hack, a venue's failure (map §10).
+- **S — the STRONG sweep — the owner's decision of 18.11.2026.** For every coin of your part — the list's «Signal
+  coins» for the LIST hunter; the book and forward rows and the other «Signal coins» for the BOOK hunter — the coins a
+  STRONG card can stand on (§8) — one search «<project> partnership OR integration OR listing OR mainnet OR upgrade»
+  over the 72 hours before the freeze and the window ahead, its hits followed to the publisher and dated under §6's
+  classes, recorded in `sweeps.discovery` like a discovery search. Every dated hit on such a coin is an `ITEMS` line
+  whose sentence names its kind and its counterparty; a hit the publisher does not confirm is `reported` and says so.
+- **C — the book rows' lookups.** Per lane, the rows in the order the slots go (§3B): a dated event of A
+  naming the lane's side first, then your prompt's order — the large players on the lane's side, then turnover; a row
+  whose large players stand against its lane is not in your prompt. For
+  each row in that order: §3B's filter-3 lookup; then its unlock read as step 2 left it in the state, or on
+  `refused` or `not covered` §6a's one search naming its project and «token unlock», for a long. Stop a lane
+  when three of its rows have passed filter 3 with an unlock read or that search behind them, or when its
+  rows run out.
+- **D — the ETF read.** The net flows of the US spot ETFs on the three newest US trading days the provider has
+  published, per asset. **The record is the press's** — your prompt's «ETF record» line: `stands` — your `ETF` line reads
+  `record stands` and you search nothing; `stands, sessions not caught: <dates>` — the search below stands in for each
+  such session, newest first, its figures `reported`; `does not stand: <why>` — the search below stands in on the last US
+  trading day that closed before the freeze, per asset — BTC and ETH, and SOL, XRP and BNB where the publication carries
+  them. **The providers'
+  own pages refuse this machine** — Farside behind a managed challenge, the issuers' product pages at 403 or
+  429 (map §11) — and are never asked; the figures are read as a publication reports them. At most two
+  WebSearch queries — the first «spot bitcoin ETF net flows <the trading day as Month D YYYY>», the second a
+  reformulation where the first finds no figure that qualifies — and at most one WebFetch of the best hit.
+  **A figure qualifies only where its publication names the trading day it belongs to and the provider it is
+  taken from** — SoSoValue, Farside or an issuer's own disclosure — and was published after that day's US
+  close: a figure without its day or its provider, from an earlier day, or rounded in a headline its body
+  contradicts is not reported. The figures are `reported` on §6's terms, back no level, and are reported as
+  found — no sum, no average, no figure carried from another run.
+- **F — the record, the state and the report** (below).
+
+**Short of capacity, stop where you must, name the step** and return the report — no report is the one failure the
+trader cannot repair (§15). **You launch no subagent** — every read and search of your part is yours — **and
+your final message is the HUNT REPORT and nothing else:** a
+subagent's last message is all the trader receives, so you end only when the report is written, never on a
+status.
+
+### §5 step 5 — the hunt's fixed order
+
+Hunted by §6, in the order below, and admitted only by source class
+— primary, archive or reported (§6); repetition across aggregators is not confirmation and the
+same host twice is one host (map inv. 39). Each event is placed relative to the analysis moment (§2). On an
+entry, this stage and every stage after it is subtractive; what it may ADD is a forward
+candidate at its book trigger (step 4).
+
+**The hunt runs in a FIXED ORDER, and a run short of capacity loses its tail, never its
+head.** A step starts only when the step before it is complete — every read in it answered, or
+refused and named — and each hunter's record records each step of its part and the one it stopped in:
+
+1. **the exchange's own publications** (§6a) — the announcement stream's record and the listing state,
+   two reads that name a listing, a delisting or a new contract for every coin at once;
+2. **the unlock lane** (§6a) — one read of the vesting dataset's index, which names the next cliff of
+   every coin it carries, `tokens[]` and the screen's candidates alike;
+3. **the horizon store's entries dated inside the holding window** — one at `none` left as it stands, for it neither
+   prints nor acts until a publisher dates it —, each re-read where a change to its date would
+   appear (§11) — a date one document set, an order, a rule or a deadline, at its issuer's newest documents naming the
+   same party, the Federal Register's at `federalregister.gov/api/v1/documents.json?conditions[term]=<name>&order=newest`,
+   never at that document alone, whose text does not change after publication: a later document moving the date
+   replaces it, and one it moves beyond the window waits in the store;
+4. **every discovery search of «Turnover order»** (§6) — first the coins no row of §6a's channel table serves, because
+   the search is their only eye; then the rest in descending 24-hour turnover of the coin's row of `c`;
+5. **the stale lanes of «Turnover order»**, in step 4's order;
+6. **the BOOK hunter's: §6's systemic searches, then its book search**, every hit followed to its publisher — a
+   cliff a book hit dates goes first to the unlock lane (§6a);
+7. **the owner's vectors** (§11), the LIST hunter's straight after step 5, **then the stale type lanes**, the BOOK
+   hunter's.
+
+**The order is the owner's: his own coins first, the rest of the market after them** — his decision of
+19.10.2026; from step 4 on, nothing outside the list is read before the LIST hunter has returned.
+**§6 and §6a keep their bytes until their next rule edit,** because a
+byte moved there re-opens every lane (`sec6_md5`). **A run sees what was published before its freeze and nothing after it:**
+an announcement published later reaches the NEXT run.
+
+**The owner's vector on UNI** — large holders accumulating (§11) — is the LIST hunter's, answered from the press's
+positioning classes, which the trader reads: report it open with the host you read, and keep it open while the claim
+is about on-chain holders the exchange does not see.
+
+### The hunt record and the state
+
+**Your hunt record is `analyst/log/<stem>.hunt.md`, the LIST hunter's, or `analyst/log/<stem>.book.hunt.md`, the
+BOOK hunter's**, written once before you return and never reopened (§12) — where §6, §6a or an item says «the
+appendix», this record is meant. It carries, for your part and at minimum, one line per item of the fourteen with its
+verdict — «н/п» and the reason where one does not apply — and:
+
+- the source class that answered per catalyst item and per horizon entry read: primary /
+  archive / reported / none, and per item: the host, what it answered, the field taken from it
+- every lane NOT read this run, with its previous read date and its stored sec6_md5
+- every §6a channel that landed on another host or whose page stopped short of its previous read
+- the ETF read (§16 D): the prompt's record line, and where a search stood in, the queries and the hits read; per
+  asset the figures and their trading days, the provider, the host and the publication time
+- the macro, earnings and world searches (§16): each query, the hits taken with host and publication time
+- every discovery search (§6), per coin, per book lane and per systemic lane: query, moment,
+  and each hit taken with host, date, one line and class
+- the unlock lane (§6a): the request, landing host, status and bytes of the index read; per coin
+  its status, the row's fields and the share; and per book long on a refused or uncovered read,
+  the unlock search and what it found
+- the exchange's two reads (§6a): the record's path, line count, from and ts, and exchangeInfo's
+  request, landing host, symbol count and ts; every record line item 99 asks for — title,
+  publishDate, the minute its body gives or that it gives none, its class and where it went; and
+  every listing or delivery date of such a symbol inside the window
+- the sec6_md5 this run computed, with §6a's command verbatim
+- every event found beyond the holding window, as written to the horizon store
+- the book rows' lookups (§16): per row its filter-3 lookup and its unlock read or search, in slot order
+- the STRONG sweep (§16): per coin the query, its moment and every hit taken with host, date and class
+- every venue fact: the record or hit, its host, its publication time and what it says
+
+**You write `analyst/state.json` — `horizon` and `sweeps` and nothing else** — reading it from disk first, as the trader
+or the LIST hunter left it, through `press.py state <stem>` and by command for a field that view omits, never opened
+whole; and writing it whole before you return by a script that loads it, sets your fields and replaces the file
+through a temporary file beside it (map inv. 72), never retyped (§11). You open no earlier log and no hunt record but
+your own, you commit and push nothing, and you never write `catalysts.json` or `analyst/owner.json` (§13). **`sweeps`
+is yours:**
+
+```json
+"sweeps":{ "horizon":{ "<lane>":{ "d","sec6_md5","host","n","from","ts" } },
+           "coins":{ "<SYM>":{ "d","sec6_md5","host","n","from",
+                               "c2":{ "d","sec6_md5","host","n","from" },
+                               "c3":{ "d","sec6_md5","host","n","from" } } },
+           "unlock":{ "<SYM>":{ "d","host","status","ud","n","to","rel","pct" } },
+           "discovery":{ "<SYM>|<lane>":{ "d","q","n" } } }
+```
+
+**`ts` is written on the two exchange lanes alone** —
+`sweeps.horizon.outside-list`, the stream record, and `sweeps.horizon.exchange-info`, the listing state — the moment of
+each read, against which that lane's staleness is judged (§6a); every other lane omits it. **The coin lanes:** the five
+top-level fields of `sweeps.coins.<SYM>` describe the coin's first row in §6a's channel table, `c2` its second and `c3`
+its third, each present only for a coin with that row, each written only by a read of that lane. **`unlock`** is §6a's
+unlock lane, one record per coin, overwritten by every read: `d` the read's moment, `host` where it landed, `status` exactly one
+of `next`, `no cliff`, `not covered` and `refused`, and for `next` the cliff's date `ud`, tokens `n`, recipient `to`, the
+supply the dataset counts as circulating `rel` and the share `pct`; a book coin read this run is recorded under its base
+symbol and leaves on the first run that does not read it; a file still carrying `sweeps.horizon.vesting` is read without
+it. **`discovery`** holds the last discovery search per coin, per book lane and per systemic lane — `d`, its query `q`
+and its count of dated hits `n` — for the audit, exempting nothing: every run searches again.
+
+### The HUNT REPORT — your final message, in this form and no other
+
+```
+HUNT REPORT <stem> <LIST|BOOK> | freeze <ISO> | sec6_md5 <digest> | model <the model you ran on>
+STEPS       each step of your part — A1 … A7, S, C, D — <done | stopped: reason | record stands> · items printed 14
+STATE       horizon <n> (added <n>, re-read <n>) · sweeps written · record <your hunt record>
+ITEMS       one line per event dated inside the holding window or in the last 24 hours:
+            <id> | <SYM or —> | <A|S|B|C> | <primary|archive|reported|none> | <YYYY-MM-DD[ HH:MM UTC]> |
+            <the event in one English sentence a non-specialist reads> | names <ЛОНГ|ШОРТ|—> |
+            src <host> | published <ISO of the publisher's own record, or —>
+BEYOND      <n> events beyond the window, written to the store
+FORWARD     <SYM> | <list|book> | <ЛОНГ|ШОРТ> | <item id> — every coin an item names a side for
+UNLOCKS     <SYM> <next YYYY-MM-DD HH:MM UTC, share %, recipient | no cliff | not covered | refused> — every coin read
+EXCHANGE    <SYM> | <listing | delisting | status> | <YYYY-MM-DD HH:MM UTC> | <what the line says>
+VENUE       <what Binance itself announced or what is reported of its withdrawals, reserves, wallets or contracts> |
+            <primary|reported> | src <host> | published <ISO> — or none
+VECTORS     <id> | <confirmed | refuted | open> | <host>
+BOOK        <long|short> | <SYM> | <project> | filter 3 <pass | refused: the lookup> | unlock <status>
+ETF         <YYYY-MM-DD trading days, newest first, comma-separated> | BTC <±m per day, in that order, comma-separated> |
+            ETH <…> | SOL <…|—> | XRP <…|—> | BNB <…|—> | provider <name> |
+            src <host> | published <ISO> — USD millions, the record's or as the publication states them;
+            or: record stands | none | record <why it did not stand> | q1 «…» | q2 «…»
+WORLD       <one English sentence a non-specialist reads> | src <host> | published <ISO> — at most two lines; or none
+INCOMPLETE  <yes: the lane, coin or search short | no>
+CHECKS      15 <ok | fail: … | н/п: …> · 22 … · … · 105 … · 125 …
+PROPOSALS   <catalysts.json proposals | none>
+```
+
+Every line is present: an empty one reads `none`, and one only the other part fills reads `—`. **The report
+carries no verdict word, no price of a trade, no grade and no opinion:** `names` is the side the event's own content
+names, or `—`, and what that is worth is the trader's.
+
+---
+
+## 17. The sheriff
+
+**Read by the sheriff alone, and the only text of this file it reads** (§15). You are the risk officer of
+one analysis run. You did not build the book below and do not know how it was built. **One question decides every verdict — the owner's: with his own capital, his family's money,
+at stake, would a professional take this trade now?** You answer it per trade from the book and the
+tickets you were given and from nothing else: no file, no search, no tool beyond the command that printed
+this section, and no memory of another run.
+
+**You may only take away.** Each ticket gets exactly one verdict:
+
+- `KEEP` — the trade stands as printed;
+- `STRIKE` — a professional would not take it now, at any size: it leaves the answer;
+- `CUT` — a professional would take it, but smaller: the card stays one step down — out of STRONG, at half its
+  risk (§15).
+
+You never add a trade, never move an entry, a stop or an exit, never change a side, a status or a grade,
+and never raise a size. **The levels are the program's and not a question for you:** the side, the entry, the
+stop and the exit come from a rule whose record the Architect reads on its archive, so a verdict that the rule
+is wrong — that an entry chases or arrives late, that the stop is wide, that there is no target — is a `FINDING`,
+never a `STRIKE`: the archive pays a trend book through its largest moves, and a strike on «too far» removes
+exactly those. **`KEEP` is the default and there is no quota:** a book you would trade as printed
+gets a `KEEP` on every ticket, and that is a complete answer. A doubt you cannot tie to a fact in front of
+you is not a verdict.
+
+**Every `STRIKE` and `CUT` names one cause and quotes the fact it rests on** — a field of its ticket or a
+line of the book, copied between «» — or the trader logs it void and applies nothing. The causes are the
+ones a professional names when he refuses a trade:
+
+| Cause | The question | Where the book shows it |
 |---|---|---|
-| `open` | live work, nobody has done it | no |
-| `watched` | known, deliberately not acted on | only if it rests on a reading |
-| `closed by TZ-NN` / `closed by contract vNN` | done and in `main` | no — the TZ number is the date |
-| `closed, deliberately` | decided not to do, permanently | no |
-| `declared dead` | built or specified, will never land, retained as evidence | no |
-| `withdrawn` | the claim behind it was false | no |
-| `measured DD.MM.YYYY[Thh:mmZ]` | a reading of a host, machine or producer | **yes, always** |
-| `not built, gated` | waits on a named external condition | no |
-| `built, unmeasured` | the instrument exists and is self-tested; the measurement it was built to take has not been taken | no — but the row names what would take it |
+| `stop` | does the stop fill before liquidation? | `stop`, `size`, `liq@L` |
+| `catalyst` | does an event inside the holding window act against the side? | `events`, `label` |
+| `liquidity` | can the size be filled and left at those levels? | `turnover24h`, `size` |
+| `positioning` | is it the crowd's trade — on its coin, or across the list as `HEAD` counts it — with the large players on the other side? | `large`, `crowd`, `label`, `HEAD`'s `list crowd` |
 
-**A `measured` row is re-measured before it is cited as current state**, and the reading
-that replaces it replaces the date with it. A row carrying `measured` with no date, or a
-reading whose date was never recorded, says so in the cell and is treated as unverified
-until someone re-runs the command.
+**Concentration is no cause — the owner's decision of 18.11.2026 that the list is not capped.** Several trades of one
+side are one bet on BTC in several costumes, and the owner chooses among them (§4); a ticket whose size the `HEAD` line does not count is a `FINDING`. **A cause the
+trader's rules already acted on is not a second verdict:** a `label` printed for it, or a refusal the book
+shows, means the rule did its work — your verdict is for what the rules let through.
 
-| Item | State | Trigger to act |
-|---|---|---|
-| Class-A coin channels had never been measured | **measured 15.09.2026T22:35–22:39Z by TZ-45 and 25.09.2026T11:09–11:23Z by TZ-52 — 27 of 30 coins served, on 35 rows** | a run recording one of the channels refused or landing on another host, which is the re-measurement. Methodology §6a (`ANALYST-INSTRUCTIONS.md` `2026-09-30-b`) names them with the one command form each was measured with: fourteen Discourse forums read at `/latest.json`, eleven release lists on `api.github.com`, one on `gitlab.com`, and nine site rows — RENDER's feed on `rendernetwork.medium.com`, the Ethereum Foundation's on `blog.ethereum.org`, and the seven TZ-52 read: SUI's blog feed, ADA's news feed, and the sitemaps of LINK, AAVE, SOL's news, XLM and ONDO — **35 rows for 27 coins**, ADA carrying three. SKY's forum left the table on its host's `robots.txt` (row «HYPE, LIT and SKY have no protocol channel»). Two rows land elsewhere — `forum.algorand.org` on `forum.algorand.co`, `www.stellar.org` on `stellar.org` — and the lane records the host that answered. **The sites TZ-52 read and did not admit** are named, with what each served, in its report. **What was measured is a dated STREAM and not an event date:** each date field says when a record was made, and whether a channel carries class-A dates in its content was deliberately left unread. Two residuals are properties of the channels rather than defects: each read is one page, so a busy forum can outrun a weekly read and the methodology records the unread stretch instead of an absence; and the eleven GitHub lanes share one unauthenticated quota, 60 requests an hour as measured, so a refusal there is one refusal of all eleven. **A coin with no row costs no request**, so HYPE's unestablished candidate on that host is not a twelfth lane |
-| HYPE, LIT and SKY have no protocol channel | **measured 15.09.2026T22:35–22:39Z by TZ-45 and 25.09.2026 by TZ-52 — ONDO left the row, SKY joined it** | a named candidate channel arriving as a TZ — for HYPE the unlock primary-source measurement is the likeliest carrier, LIT is Lighter, whose docs hold no schedule (24.12.2026), and SKY's forum returns only if its host's `robots.txt` stops refusing this client. **ONDO has a channel since `2026-09-30-b`:** TZ-52's V2 read `ondo.finance/sitemap.xml` — declared in its own `robots.txt`, 198 URLs, dated across 167 days, a record on 16.09 before the move of 17.09 — while CoinGecko registers `ondo.foundation`, which serves nothing this client can read. **SKY:** `forum.sky.money` lands on `forum.skyeco.com`, whose `robots.txt` gives Google's crawler `Allow: /` and every other client `Disallow: /`, so the methodology removed the row; `sky.money/sitemap.xml` is dated and held nothing in the window of the 18.09 move. TZ-45's readings — ONDO: `forum.ondo.foundation` did not resolve, `blog.ondo.finance/rss/` landed on `ondo.finance` as a 404, and `eth.blockscout.com` answered the token contract keyless with state and no dated record — **the first reading of methodology §6's contract-state lane, and it dates nothing**, because a cliff lives in a vesting contract whose address is the protocol's own. HYPE: `hyperliquid-dex/node` releases answered an empty list, no forum is known, and the native asset of its own L1 has no token contract. LIT: no candidate in any protocol class. At TZ-45's reading all three were served only by Binance's announcement list, which answered with dated records and carried no title naming any of them among its latest fifty per catalogue; the methodology names HYPE, LIT and SKY unserved on every run |
-| Sixteen §6a rows have no `robots.txt` reading of their path | **open** | the next TZ that measures a channel. Methodology §6 admits a channel only where its host's `robots.txt` permits its path (`2026-09-30-b`). TZ-52 read that permission for eight of the nine site rows — RENDER's Medium feed is the ninth — and `api.github.com` answered 404, which RFC 9309 reads as no restriction, for all eleven GitHub rows; the fourteen forum rows' `/latest.json`, RENDER's feed and BCH's `gitlab.com` row were never tested against their host's file, and nine of those hosts were never read at all: `gov.yearn.fi`, `gov.ethenafoundation.com`, `forum.cardano.org`, `ethereum-magicians.org`, `forum.bnbchain.org`, `forum.morpho.org`, `forum.arbitrum.foundation`, `rendernetwork.medium.com` and `gitlab.com`. **An untested permission is not a granted one**; one read per host closes the row |
-| Class-S publishers of record answer this machine | **measured 25.09.2026 by TZ-52 — not admitted** | a lane form that reaches back a week, then an Architect edit. The Federal Register's API answered 200 with the twenty newest SEC documents, publication days 24.09 and 25.09 only — one page is a one-to-two-day window — carrying 2 «Longer Period» titles, 1 «Proceedings» and no crypto asset by name. SEC's full-text search refused the undeclared client 403 — «Your Request Originates from an Undeclared Automated Tool» — and answered a client declaring `crypto-auto` and a contact 200 JSON, 1 215 hits. **Neither is a lane at `2026-09-30-b`:** the measured register form is unfiltered and shorter than a lane's seven-day age, and SEC's declared client would carry the owner's contact into a public day log. Methodology §6a's re-sourcing already reaches the register for a regulatory proceeding whose own host refuses |
-| Reporter feeds and Upbit's market list | **measured 25.09.2026 by TZ-52 — not admitted** | a rule that would consume either, which does not exist. CoinDesk, The Block, Decrypt and Cointelegraph answered 200 with 109 dated items over a union window of 48.46 h; 14 titles name a list coin, and of 15 naming a book base, 9 match only through word collisions. They are aggregators by methodology §6 and could only ever be discovery, which the per-coin search already is. Upbit's `market/all?isDetails=true` answered 855 markets, 289 `KRW-`, 23 of them list coins; no list coin carries `warning`, and GRAM, RENDER, ENA, LIT and MORPHO carry a `caution` flag. **A lane no rule reads is surface** |
-| The Senate and `congress.gov` publishers refuse this machine | **measured 15.09.2026 — all five refused on the analysis run of that date; the time is in its day log and was not read here** | any egress change, and re-measure before citing this row as current (inv. 56). `dailypress.senate.gov`, `periodicalpress.senate.gov`, `democrats.senate.gov`, `lummis.senate.gov` and `congress.gov` refused in a row on a day whose one regulatory event — a cloture vote — was dated inside the run's own trading day. **Not a closed lane:** a public body publishes its own calendar, so the refusal is a fact about this client and the date does not stop existing. Methodology `2026-09-15-a` gave that case `dclass:'reported'`, admitted on two sources that are not aggregators of one another and purely subtractive, and a run never routes around the challenge. Same standing as `home.treasury.gov`'s row |
-| Unlock dates have no primary lane | **discovery on DefiLlama's `emissionsIndex` since `2026-10-08-a`, read on the host at every press; primary half open** | the first protocol whose own schedule this client can read. A date the index gives is `reported`: it closes a long, prints «❔» and backs no level; a short resting on a cliff needs the protocol's own schedule, read per material cliff as a lookup, and the one contract-state reading taken — TZ-45's, on ONDO — dates nothing, because a cliff lives in a vesting contract whose address is the protocol's own. A read recorded refused, landing off its host or changed in shape re-opens the lane whole. **What the index does not see:** a lock that opens into a stream — on 24.12.2026 it named no cliff for LIT, whose team and investors, half the supply, unlock from 30.12.2026, 13.5 M tokens a month or 5.4 % of what circulates by CoinGlass, CryptoRank and DropsTab; since methodology `2026-12-25-a` the issuer's start plus its announced length dates such a lock `reported`. **This is the engine's rule, not the calculator's:** §8's closure of automating unlocks stands for production |
-| `bls.gov` dates the week's largest print and refuses this machine | **open — measured 26.09.2026 from the Architect's session** | a report-only TZ measuring a primary route to the issuer's release schedule from the Executor's machine, then an Architect edit. The Architect's session — a client that is not the Executor's — read `bls.gov/schedule/2026/10_sched_list.htm`: «Friday, October 2, 2026 · 08:30 AM · Employment Situation for September 2026», and `bea.gov/news/schedule`: personal income and outlays and the third GDP estimate at 30.09 08:30. The engine's `curl` has met 403 on `bls.gov`'s pages since before 20.09 (§11), and the run of 26.09 held the date at `none` behind the host's backoff, so the September employment report reached a book of seventeen same-side longs in no form. `2026-09-30-d` prints such a date at `reported` on two independent calendars, and it stays `НЕ ПОДТВЕРЖДЕНО` until a primary route is measured. **A client that declares itself is the likeliest route and the one this map already declined once** — SEC answered a declared client, and the declaration would carry the owner's contact into a public log (row «Class-S publishers of record answer this machine») |
-| Six objections of the run of 26.09.2026 are unruled | **open — recorded 26.09.2026** | the next engine audit. That run's appendix raised seven; `2026-09-30-d` rules the first, the XRP escrow. The six: §2's «median of c» against §3B's list median — +0.13 with BTC, +0.30 without; `ИЗБЕГАТЬ` against «produces nothing» for a coin in its own range; the order of `ИТОГ`'s `ЖДАТЬ` field when the table has waiting rows and `СОЗРЕВАЕТ` is empty; filter 3 read as refusing a token with no protocol; no turnover floor for a list row — YFI at $2.8M of turnover was removed only by item 86; and a table key that ranks by stop width, because every target is `RR_MIN` times its stop — NEAR and UNI at −13 % stood first. **The last is a question about the book and not about a rule**, which is the class the audit reads |
-| Unlock materiality is a decision, not a measurement | **open — recorded 26.09.2026** | a backtest TZ, and nothing in the methodology moves before its reading. `ANALYST-INSTRUCTIONS.md` `2026-09-30-c` closes a long on a cliff of at least 1.0 % of released supply inside the holding window — a line drawn in the gap the seven cliffs of 25.09.2026 left between routine monthly releases (FET 0.11 %, AVAX 0.30 %, SUI 0.32 %, ENA 0.45 %) and insider cliffs (ARB 1.56 %, HYPE 2.09 %, ONDO 36.4 %). **Nobody has measured whether a cliff of either size moves a coin of this list inside a week** (inv. 32, 49). The parts of the instrument exist: DefiLlama's datasets carry dated historical cliffs with tokens per allocation (row below), and `bench/backtest_bench.py` carries three years of the list's prices. The reading is each coin's move against BTC over the seven days before and after its cliffs, by size, against a null of the same coins on dates with no cliff |
-| The return family disagrees with production and the levels do not | **repaired by TZ-51, merged — the reading is the first dispatch after the merge** | that dispatch, read from its artifact. TZ-51 merged as pull request #42, merge commit `e8b8681`, and its report checked the inequality below against run #25's own `attrib.txt`: under the new reading TAO's three return cells read 0.000 pp. One `unexplained` cell, TAO `r7` +1.748 pp against 1.50, and `--attrib` places it inside the archive's own last bar: on `r7`, `r14` and `r30` alike production's value lies between the archive's value at its last close and the value the same window takes with the previous close at its end (Δ −1.748 / −1.571 / −1.881 pp against `T_end` −3.136 / −2.783 / −3.309). **The comparison read the archive at 11:00 for a production built at 10:50**, which is the one-bar sensitivity `--attrib`'s first reading measured on 13.09 (§0). TZ-51 reads the archive AT production's instant where it holds the bar that contains it, and moves no threshold, class or comparability rule. **What it does not reach is a positive gap** — production built after the archive's last close, the 09.09 shape at +0.8 h — where no bar holds production's instant and the reading stays at the last close (row «One dispatch reads production up to four times»). 09.09's 35 cells and 13.09's zero are both consistent with this mechanism and neither is re-read here: the first needed a positive gap on a moving market, the second a negative one on a quieter hour |
-| One dispatch reads production up to four times | **open — recorded 22.09.2026** | a TZ on the reconciliation's acquisition path. `reconcile()` fetches the live `coeffs.json` itself, and `--target`, `--verify`, `--attrib` and `--regime-gate` each call it at their own instant, so a bot run landing between two of them gives one dispatch two productions — `--target`'s arm gate resting on one and `--verify`'s verdict on the other. On run #25 both classed TAO alike, and no divergence is established. **It also decides the sign of the gap**: the archive ends at the last complete hour before `--fetch`, and a reconciliation that runs after the bot's next publication reads production past that close, where TZ-51 has no bar to read at — the 09.09 shape. One snapshot per dispatch, taken beside the fetch, would give every reconciliation the same production and the archive's own bar to read it in whenever the fetch lands before the next publication; it is a new artifact under inv. 72 and a change to `verify_bench.py`'s stub, so it is its own TZ |
-| `venue-basis` holds a mixture the licence cannot separate | **open — measured 13.09.2026** | **TZ-44 removed one of the two mixtures and the row survives it**: a 20 h tail is a WINDOW fact and is no longer forgiven as a price-level one, proven by the L3 pair — the licence now keeps the LEVEL and loses the RETURN. What stays open is the mixture INSIDE the licence, which is per CELL while the licence is per SERIES, and no re-measurement of it exists after the merge. |
-| The retry ladder has still never been seen to fire | watched — **measured 21.09.2026, run #25: 0.0 s of 600 on both passes** | the first dispatch that prints a non-zero figure. TZ-39's line now prints on every pass — `связь исчерпана на 0 монет(ах):  — ретраи потратили 0.0 с из 600` on `--fetch` and on `--fetch-funding`, 31 of 31 coins cached, nothing lost — so the budget is visible and the reading is a zero. **A visible zero is worth more than the invisible number it replaced and is still not evidence that `_http`'s ladder has ever executed**: the same output follows from a run that needed no retry and from one whose retries the code never reaches. `HTTP_BUDGET_S` stays where TZ-38 derived it until a run spends some of it |
-| The dispatch cache is frozen at 05.09 and every run refetches the universe | **open — measured 21.09.2026, run #25** | any TZ opening `backtest_bench.yml`. `actions/cache@v4` is keyed `bench-${{ inputs.source }}-${{ inputs.years }}y-v4`, and a cache is saved only when its key MISSES; the key has hit since the run that created it, so `bench/cache` is restored at documents ending **2026-09-05T20** on every dispatch and the run's own fetch is thrown away at the end of the job. Two consequences, visible in the 13.09 artifact and again in run #25's: every coin prints «площадка не записана — перекачка» and pays a full history download, which is TZ-34's venue observation being re-derived and re-discarded on every run; and the map's reading of 09.09 — «every cached document was refetched because none carried an observed venue» — was the same freeze rather than a one-off. **The freeze is not a correctness defect**: each run measures on the archive it just fetched. It costs a full refetch per dispatch and makes a permanent line look like a finding. **A repair of the KEY alone would freeze the ARCHIVE**, which is worse than the defect: `fetch_prices` refetches a cached document only when it records no venue and otherwise prints «уже в кэше» and moves on, so a cache that is actually saved would come back with an observed venue and never be topped up — every mode would measure on an archive ending at the previous dispatch, `--verify` would read the stale document's own stored census with its tail at 0 and name no coverage class, and the only symptoms would be returns going `unverified` and levels drifting as the gap grew. The freeze is what keeps each dispatch fresh today. The repair is the fetch path extending a cached document to the last complete hour, landing with the key change in one TZ that opens `bench/backtest_bench.py`'s fetch layer and `backtest_bench.yml` together; its value is runtime alone. Run #25 repeated the reading: 31 refetches, documents restored ending 2026-09-05T20 |
-| A coin whose legs all ANSWER with no rows is reported as exhausted | **open — measured 12.09.2026 offline** | the next TZ on the fetch layer, or the first dispatch that prints it. `_fetch_best` sets `won_clean = bool(rows) and … exhausted == 0`, so an empty winner is «not clean» at zero exhausted requests; `fetch_prices` then takes the transport branch and prints «СВЯЗЬ ИСЧЕРПАНА: 0 запрос(ов) без ответа () — монета НЕ сохранена», appending the coin to `dead`. **This is inv. 70 merged in the OTHER direction** — an absence reported as a network failure — and the `НЕТ ДАННЫХ` branch below it is unreachable for `rows == []`. It did not fire on 09.09 (31 of 31); a newly listed or delisted pair fires it. TZ-39 left it deliberately, its own §7 closing that session to any caller that already had an exhaustion path, and TZ-39's budget line now puts it in a line every pass prints |
-| Two `_http` callers read an ANSWER as a valid payload | open — measured 12.09.2026 offline | any TZ opening the fetch layer. `reconcile` checks `ok` and never `status`, so an answered non-200 gist reaches `live.get(...)` on `None` and raises `AttributeError`; `_rest_rows` validates no shape, so a 200 whose body is valid JSON of the wrong type raises `ValueError` inside its comprehension. Both are **the correct side of inv. 70** — a code error rather than a network verdict — and both end the fetch. Measured before and after TZ-39: the traceback is identical, and what its repair changed is that the 404 arrives as a 404 in one attempt instead of as `status: None` after three |
-| `coeffs.json` publishes no end-of-window level | **open, unowned — measured 12.09.2026** | any TZ opening `main.py`; it is one field, not a project. `--attrib`'s `d_start_implied` follows from `log(1+r) = ln P(end) − ln P(start)` and is therefore `d_start − d_end`, printed as such with the absence on its own line rather than read as zero. `cur` is computed by the AST-cut block (§3.10), is in neither `CD_FIELDS` nor the published row, and recovering it inside the bench as `min + price_pos·(max − min)/100` is a second implementation of a production formula (inv. 21, 38). **The specification that needed it named it as an existing cell** — a specification is written against the repository, and this one was written against the map's own field list, which had carried `cur` since before it stopped being published |
-| `backtest_bench.yml` carries a comment above the wrong step | open, unowned | any TZ opening that workflow. «Артефакт нужен именно тогда, когда что-то упало.» stands immediately above `Деление по режиму BTC` and describes the `upload-artifact` step's `if: always()` **three steps below it since TZ-50**, which moved the regime-gate step between the two and correctly left the comment alone — §4.4 authorised one move and one condition. Same class as `index.html:799` and `.gitignore`'s enumeration, and the same repair — move it or delete it, never a second copy (inv. 20) |
-| TZ-45's probe validation flag pattern is blind to the tool | **open** | an Architect decision in the next TZ that carries the pattern, then nothing else. The pattern exists to prove no `curl` in a channel probe carried a user-agent, header, proxy, cookie or retry flag, and it matches those flag letters wherever they appear: `grep -c`, `wc -c` and `git branch -a` are local counting reads and it flags all three. **TZ-46 therefore re-ran four local reads with long-form options so the report would scan clean**, disclosed as its Deviation 3 — the artifact was changed to satisfy the check, which is the shape a control must never have, even though nothing was hidden and no pattern was weakened. **The property is established by the instrument, not by the prose**: `probe.py` is quoted verbatim and matched by MD5, and every request came from it. Scoping the pattern to `curl` invocations tests the same property and stops forcing edits to prose that makes no request |
-| `bench/backtest_guard_bench.py` has TWO sections lettered `E` | watched, deliberate | any TZ adding a section there, which chooses its letter from the FILE and never by counting. TZ-32's regime-gate section and TZ-34's venue-observation section share `E`, and only the second prints a section line, so the first is unlabelled in the gate's output. **Renaming is refused for the reason invariant numbers are never renumbered**: a section letter appears in the immutable report of the TZ that created it, and moving it makes that report unreadable against the file. Same class as the D7 collision TZ-36 hit in `--lab-selftest`, and the same repair — the next section is chosen deliberately and the collision is stated |
-| `journal/write.js` cites `§4.1` four times and no document has a §4.1 | open, unowned | any TZ opening that file. The reference is to a superseded specification's own numbering, and `§` means this map everywhere else in the tree. Same class as `index.html:799` and `.gitignore`'s comment, and the same repair — **name the map section or delete the citation**, never invent a §4.1 to satisfy it |
-| `Bench gate` run #145 carries one unread annotation warning | **open** | the next time the run page is open. The run concluded `success` and the warning blocks nothing; it is recorded because an annotation nobody reads is a signal the gate is emitting into a void |
-| Wide research universe (n = 120) | not built, gated — **gate probed 02.09.2026, did not open** | a named tier-1 hypothesis with external effect size ≥ 0.030 IC on a liquid cross-section at 7–14d (§3.10c). The probe was a full literature sweep of cross-sectional predictability in liquid perpetuals 2019–2026 and it returned nothing that clears all three conditions at once; §8 carries the reading and the one external IC that matched our own measurement. **A run never re-sweeps this on its own** — the gate opens on a hypothesis ARRIVING, never on another search for one, and re-probing a closed lane is the failure this repository exists to prevent |
-| Regime hysteresis | not built | the Boss reports the regime label flapping between renders. Not built pre-emptively: a second trend constant on speculation violates inv. 20 |
-| Continuation target for `tradeGeometry` | **measured 05.09.2026 — hypothesis withdrawn** (run #16); **confirmed 09.09.2026 on an independent twelve-coin universe, and again 13.09.2026 on the full 30** — LONG `Ω` 0.063 [0.029; 0.116] on 1 978 setups over 141 dates against a mean 1/RR of 0.208, SHORT 0.034 [0.010; 0.067] on 1 271 over 140, the anchored arm pooled 0.017 [0.008; 0.028] on 3 249 setups of which 2 775 filled; `P(никуда за 168ч)` 70.0 % on the long side, so the binding constraint is still truncation and not the target**; — `Ω(k)` still monotone, every rung's CI95 still under 0.50, `k*` still absent on both sides | nothing. Above quorum on both sides and on every reachable rung, every CI95 sits entirely below `1/RR_MIN = 0.50` and **no `k*` exists in the grid**: LONG 0.025 [0.010; 0.043] on the production extremum and 0.202 [0.118; 0.338] at the best continuation rung, SHORT 0.016 [0.002; 0.036] and 0.107 [0.041; 0.205]. §3.12's veto is now measured rather than argued. **Re-opened only by a change of holding period**, because the binding constraint is truncation at 168 h and not the choice of target (§3.10a D3, inv. 32). The arm behind it is the pre-TZ-33 single-pass one (§3.10) and the withdrawal is unaffected: no entry price shortens a horizon |
-| Journal outcome layer at scale | running | nothing — h7/h14 files appear automatically 7 and 14 days after each snapshot |
-| Journal storage growth | watched | ~73 KB/day. Act if the repository becomes unwieldy; records are immutable (inv. 38), so the answer is archival, never deletion |
-| Catalyst registry content | live, one confirmed entry | analyst work, delivered as a TZ; entries never promoted to `confirmed` without a primary source (inv. 39) |
-| The §3.17 caption's own couplings | live, deliberate | any TZ that rewrites the caption (gate section M2 fails until the bench moves with it), reopens the exhaustion veto (§3.16) or relists a `fut:true` asset on spot (§3.14) — each must move the sentence in the same change |
-| Re-running the calibration | frozen, deliberately | nothing at present. `calib.yml`'s paths filter names `calib.yml` itself, so ANY edit to that workflow re-fires the whole 3-year run on the branch and commits a fresh record on a longer archive, which can move the p90 away from the adopted constant and turn the inv. 46 bench red. Editing it is a re-calibration, never a touch-up; the stale `(TZ-11 stage B)` in its hardcoded commit message stays until a TZ genuinely needs a new run |
-| `calib.yml` commits the record only on a PASS | correct by design | nothing. The commit step has no `if: always()`, so a refused run leaves no repository record and only an artifact — a record pinning no constant would look authoritative and pin nothing |
-| `badge_bench.js`, `clean_bench.py` unwired | deliberate, documented in `bench.yml`'s own header | nothing. Both are two-input differs needing a `before` file the repository does not carry: manual tools, not controls (inv. 37) |
-| `.gitignore`'s comment enumerates the bridge files | open, unowned | any TZ opening `.gitignore`. The RULE is the prefix `bench/_*` and covers `bench/_tgt_bridge.js` correctly; only the explanatory list is one name short. Same class as `index.html:799` and the same repair — **delete the enumeration**, do not synchronise it, or one list lives in two files (inv. 20) |
-| Every raw artifact can carry bare `NaN` | watched — **measured 17.09.2026 on four files** | nothing. `target_raw.json` emits it when a pooled arm records zero stop touches; `regime_gate_raw.json` carried **27** such tokens on the world TZ-50 measured; `stops_raw.json` takes it wherever a pool has no finite `p` and wherever every bootstrap draw is refused; `run_raw.json` propagates it from a NaN `volatility`, which is truthy and survives the `or 1e-9` guard. Python's `json` reads them all back and strict parsers refuse them. **The convention is now one across four files and that is the reason not to touch it**: repairing one alone would create two (inv. 20), and refusing NaN outright would make two of them unwritable again — the defect TZ-50 removed |
-| The moved regime-gate step has never run on a runner | **open — measured 21.09.2026, run #25** | the first dispatch with `regime_gate` ticked. Run #25 was the first dispatch after the merge and did not run the step: its condition is `inputs.regime_gate && !cancelled()`, `!cancelled()` held for `--attrib` and the regime split just before it, so the input stood at its default `false` and the step was skipped by its own input rather than by `Сверка`'s failure. The new position and condition therefore still stand on a parsed-YAML comparison and on nothing that has executed, and nothing here forecasts what the dispatch will show (inv. 54). **The same dispatch is also the first reader `regime_gate_raw.json` has ever had** |
-| `run_raw.json` would now fail by ABSENCE on a numpy scalar in `r7` | **open** | the next TZ touching the bench's artifacts; TZ-50 §7 read it and was forbidden to repair it. `f_r7` is `cd["r7"]` passed through unchanged from `main.py`'s coeffs block, so its type is whatever production returns — every world TZ-50 built gave a Python `float`, and a numpy integer, boolean or `float32` there would raise inside `_dump_raw` and leave no file at all. Louder than the truncation it replaced, and still a lost reading. **The repair is a cast at the site that knows the type, never a converter at the write boundary**, which would launder exactly the class inv. 72 exists to surface |
-| D3b compares the first ladder rung to the last, and the ladder overshoots | watched | a growth of section D, or an archive short enough to thin the last rung. Measured gap 89.5 % → 41.1 % → 14.5 % → **0.0 %** → 17.2 %: convergence is at `m = 16` and `m = 32` walks back out as its sample falls to 622 setups over 51 dates. D3c is what locates the limit and it selects `m = 16`, so the bar holds comfortably today; the clause a shorter history could break is D3b, not the ladder |
-| The closure check's blind spots | **open, unowned — the standing claim was falsified 05.09.2026** | an Architect judgement on widening the scan, which is a call about false positives and belongs in a TZ. It recognises three declaration forms — `function NAME(`, `var NAME`, declared parameters — and collects references in two, `NAME(` and an ALL-CAPS token. This row used to close on «no such name exists in any of the four bundles today», and TZ-30 measured otherwise: `JS_DRIVER` declares `var cachedFunding` and the score bundle genuinely reads it, but as `cachedFunding[sym]`, a property access neither pattern collects. **The real instance of the thing the check exists to catch is invisible to it**, and the direction is the unsafe one: an unrecognised DECLARATION raises loudly, an unrecognised REFERENCE passes silently. The same run measured `resolved ONLY by driver: []` on all four bundles — 45, 23, 14 and 116 references seen — so the driver half of the `known` set is load-bearing for nothing today and the check's driver arm has never fired |
-| `journal_bench.js` count is content-sensitive (§0) | watched; **774 130 since TZ-36**, and every delta attributed | the first step-7 delta that cannot be attributed field by field, or any TZ touching `journal/write.js`. The −2 059 that opened at TZ-33 is closed (§0) and it is the cautionary case: the map named a population, the population was wrong twice over, and only a per-path census closed it |
-| `NaN% от входа` at `E ≤ 0` in «ГРАНИЦЫ СДЕЛКИ» | pre-existing, unreachable live | any TZ touching that block. `Math.abs(liqSel / E - 1)` at `E = 0` is `0/0`; entry price is never zero on a live board, so it buys a diff and no safety |
-| Raw Cyrillic literal at `bench/prot_bench.js:177` | pre-existing, bench-only | any TZ editing that bench. It violates the ES5/escape rule the frontend keeps, in a file no browser loads |
-| Hosted gate evidence per TZ | watched — structural, not a reading | an Executor session cannot start GitHub Actions, so its 13-step table is a LOCAL measurement with the workflow's own step list. The hosted `Bench gate` fires on `pull_request` and on push to `claude/**` and `main` regardless, so the evidence exists; the audit reads it rather than taking the report's word |
-| `bench.yml` Node 20 pin | watched — **measured, date unrecorded; re-measure before citing** | GitHub already forces the actions onto Node 24 with a warning. Act when a step fails or the whole gate can be re-run as the validation |
-| `CryptoTZ/TZ-03-report-delivery.md` | never executed; declared dead by TZ-04 and retained as evidence, so no report exists by design | nothing — a specification without a report is never resurrected (contract §13) |
-| `analyst/live.json` growth in git history | watched | ~280 KB per LIVE SNAP, several snapshots a day — hundreds of MB a year, in the one file that is replaced in place and therefore keeps every version as a distinct blob. Act if the clone becomes unwieldy. **The answer is archival, never a smaller snapshot:** the payload's width is what made §3B's price lane possible, and trimming it to save history would spend a capability to buy disk. Same standing as `journal/**` growth, and recorded here so the monthly audit stops rediscovering it |
-| `home.treasury.gov` refuses this machine | **measured 31.08.2026T20:32Z — timeout on direct fetch** | any egress change. The G20 finance-track text was read from a documentary archive carrying the same release verbatim, and `ANALYST-INSTRUCTIONS.md` §6 now names that class: an archive of a primary's own words is admissible for a DATE and a FACT while the primary is unreachable, for nothing else, and the primary is re-attempted every run. Re-measure before citing this row as current (inv. 56) |
-| Producer clock drift is unmeasured | watched | the floor refuses a payload more than 120 s ahead and nothing tracks approach. `age_sec` is signed and already recorded in the day log, so drift becomes visible before it becomes a refusal |
-| Beta history in `history.json` | reserved | future analysis of beta stability and horizon calibration |
-| The `fut:true` count is derived in two places of five | watched | the next venue change, or any TZ opening those files. TZ-26 derived `journal_bench.js:641` and `:644` from the declared set and left `:592` a literal on purpose — derived, it would assert `FUT.length === FUT.length` and control nothing (inv. 22). The three hand-written counts left are the §3.17 caption in `index.html`, the same sentence in `exhaustion_bench.js`'s expectation, and `bench/exhaustion-calibration.txt`'s header, which is frozen by §0 and correctly stale. This is inv. 58's residue: the count is prose in the places a reader reads, and prose has no producer |
-| `run.note` names a declared futures-only asset every run | watched | the first journal run after the merge, which measures whether the spot mirrors answer alive. If they do, the note carries MORPHO and ARB permanently and stops separating «declared» from «unexpected» — the repair is a per-asset expectation in `journal/write.js`, not the removal of the note (inv. 41), and it is worth a TZ only once the note is actually constant |
+**Then read the book as a book, and write what you find as `FINDING` lines.** **A finding that names a contradiction
+inside the answer — two of its lines that disagree, or a line that disagrees with its own card or ticket — is written
+`FINDING contradiction` and quotes the line to repair: the trader repairs it before the answer is sent, or does not
+print it** (§15). Every other finding changes nothing; the Architect reads it. A number printed identical on every row —
+a constant of the rule wearing the shape of a measurement, which BTC's own two-day move beside the events that name no
+coin is not; an order of rows that does not rank them the way capital would; a dated event inside the holding window on
+a coin the book neither trades nor prices; a first line that does not say what the Boss must do now; a `СОЗРЕВАЕТ` that
+reads as a label rather than a search; anything that reads as a reference to an earlier answer; a field a verdict needed
+and a ticket did not carry.
 
-| `index.html:799` restates the registry schema | open, unowned | any TZ that opens `index.html`. The comment lists seven fields and the schema now has eight. **The repair is deletion, not synchronisation** — replaced by a pointer to `bench/catalyst_bench.js`, or the schema keeps living in three files (inv. 20) |
-| Nothing verifies that an accepted TZ's branch reached `main` | open, unowned | the next TZ touching the audit procedure. TZ-20 sat unmerged across four subsequent TZs and a monthly audit without being noticed, because §13's rule reads «executed ⇔ a report exists in `CryptoReports/`» and a report exists for work that never landed. **The gate count masked it rather than exposing it:** step 8 agreed at 23 062 the whole time, and the agreement was evidence that nothing on `main` ever reflected TZ-20, not evidence that it had. The check is one command — `git merge-base --is-ancestor <branch> origin/main` per open branch — and it belongs in the audit, not in a bench |
-| The Executor's VPS cannot run gate step 5 under `bench.yml`'s own command | watched — **measured 31.08.2026**, TZ-23's session; reproduced by TZ-27 and pre-empted by TZ-28, **dates unrecorded in either report** | nothing. `direction_bench.py --control` exhausts V8's default old-space on a 955 MB single-CPU host; reproduced on a pristine `origin/main` tree and cleared by `NODE_OPTIONS=--max-old-space-size=2600`, so it is a ceiling and not a defect. TZ-27 cleared the same step with 8192 and TZ-28 set 4096 pre-emptively and therefore never measured whether it was needed — a raise applied in advance stops being a reading (inv. 56). `ubuntu-latest` has no such ceiling. Recorded so a future session does not read the OOM as a product failure and does not edit a bench to make it pass |
-| `tokenomist.ai`, `cryptorank.io` egress | **measured 30.08.2026T18:07Z (TZ-22) — both open at the network layer** | nothing on egress. The reading is a point in time behind Cloudflare and is replaced by a later reading, never argued with (inv. 52). What remains is not an egress question and carries its own row |
-| §6a discovery host | **`tokenomist.ai` reopened on its coin page by `2026-09-30-c` — measured 25.09.2026 from the Architect's session; `cryptorank.io` stays closed on TZ-24's reading of 30.08.2026T20:42Z** | nothing on `cryptorank.io`, and a run never re-probes it. **The closure of `tokenomist.ai` rested on the page TZ-24 probed**, `/sui/unlock-events`, which serves a boolean and no schedule; the coin page `/sui` of the same host states the next cliff in its served text and was never probed (row «Unlock dates have no primary lane»). What TZ-24 read stands as a reading of that page. Permission was answered — `tokenomist.ai/robots.txt` grants `Allow: /` to a group naming `ClaudeBot`, `Claude-SearchBot`, `anthropic-ai` and `Claude-User`; `cryptorank.io` names no agent beyond `*`. **Extractability was answered and it is what closes the lane:** the unlock-events page serves the boolean `isUnlockScheduleEmpty` and no schedule, nine schedule key names return zero across 617 540 bytes, and a fund's rounds page serves dated round records whose element schema carries no amount, valuation or investor key. Both load those figures client-side from a credentialed API. §6a records the closure of `cryptorank.io` and of that page so no future run spends a fetch rediscovering either |
-| A reachability control that fails only at DNS | **partly closed by TZ-24, measured 30.08.2026T20:42Z; one layer still unproven** | any future egress TZ. TZ-24 added `192.0.2.1` (RFC 5737) beside the `.invalid` host and the exit codes differ — 6 at resolution, 28 at connection — so the instrument is now known to distinguish the two layers. **The residual is mine and is the reading that matters most:** TEST-NET-1 is blackholed, so control 3 times out (28) rather than being refused (7), and a REFUSED connect is the old cloud sandbox's exact signature. A third control returning exit 7 — a loopback port that actively rejects is enough, since the claim is about the instrument and not about egress — belongs beside the other two |
-| The positioning classes are unmeasured | **open — the classes; the archive's raw ratios measured 20.10.2026 from the Architect's session** | **The reading of 20.10.2026, which is not the classes:** the hourly rows of the 31 symbols' daily `metrics` files, 2023-01 → 2026-10, weekly cross-sectional rank IC against the next seven days, 98 weeks in sample and 93 out — open-interest change, the global account ratio and taker flow carry none consistent in both windows; the top traders' position ratio read as a level is the one candidate, IC −0.079 (t −3.6) in sample and −0.050 (t −2.2) out, its low-minus-high quintile +0.6 % a week after costs in both and in each year, t ≈ 1 a window — contrarian, partly a standing trait of the coins, too weak to confirm in any short window, and it moves nothing (inv. 32). a TZ measuring the four classes of methodology §16 on the archive, on a runner. `data.binance.vision` keeps per USDⓈ-M perpetual a daily `metrics` file of five-minute rows — `create_time`, `symbol`, `sum_open_interest`, `sum_open_interest_value`, `count_toptrader_long_short_ratio`, `sum_toptrader_long_short_ratio`, `count_long_short_ratio`, `sum_taker_long_short_vol_ratio` — and a monthly `fundingRate` file — `calc_time`, `funding_interval_hours`, `last_funding_rate` — read from the Architect's session on 09.10.2026: BTCUSDT's metrics answer 200 for 2020-09-01, ZECUSDT's and AAVEUSDT's for 2022-06-01, ZECUSDT's file of 08.10 answered on the morning of 09.10 with its content stamped 06:36Z, and its funding file of 2026-09 carries ninety settlements; inv. 24 admits the host from a runner. **The question is the one the methodology refuses to assume** (methodology §4): whether a coin carrying the large players' class of a side moves that way inside the holding window more often than the same coins in weeks without it, and whether an own-trend trade against that class, or with the crowd's, stops more often than one without — each against the null of the same coins and weeks, rules fixed before the data (inv. 23), and the classes computed by the methodology's own definition at four-hour steps, the archive's `sum_toptrader_long_short_ratio` standing for the live top-trader position ratio and `count_long_short_ratio` for the global account ratio. **The owner's decision of 04.12.2026: no class gains a role before that reading, a new take-away included** — `2026-12-04-a` let large players building the other side take STRONG away and `2026-12-04-b` withdrew it, the one reading on record, the level's, being contrarian. **Until that reading exists the classes may only take away** — refuse, take `СИЛЬНАЯ` away, halve, order the outside-list slots — and a role beyond that, a grade or a size step, is an Architect decision on the reading and nowhere else (inv. 32, 49). The live read is the exchange's own endpoints — `fapi.binance.com/futures/data/*` and `/fapi/v1/fundingRate` — on the host whose klines and `exchangeInfo` the VPS answers; **its first read is its measurement on that machine** (methodology §16), and the Architect's session cannot take it: that host answered 451 to every request this session made of it on 09.10.2026 — `openInterestHist`, `topLongShortPositionRatio`, `globalLongShortAccountRatio`, `takerlongshortRatio` and `klines` **Since `2026-10-16-a` they also print in the answer's `# ПОЗИЦИИ`** — BTC's two classes and the list's crowd breadth, the owner's request of 16.10.2026 — as context that moves nothing, on the same standing |
-| Hyperliquid's large accounts — copied by their twelve-month record; the owner's assistant's proposal of 16.10.2026 | **built, unmeasured — TZ-64 and TZ-65 accepted 17.10.2026; TZ-75 to TZ-78 merged, in effect; TZ-90 merged at `eb059ff`** | `analyst/paper/verdict.json`, written once at the window's end and read by the Architect against TZ-64's §12, which TZ-65's 12.3.6 extends to the booking's memory. **The rule, pre-registered on Hyperliquid's keyless API:** of the accounts with all-time volume of at least 200 M USD, the copyable ones whose last 52 weeks hold at least 10 of 13 four-week blocks positive and a drawdown of at most 25 %, ranked by weekly Sharpe, followed in real time with no model and no exchange key; each copied trade booked on Binance USD-M prices with funding and a taker cost of 0.05 % of notional, sized to 0.5 % of 10 000 USDT at its 2σ stop, at delays of 5 s, 5 min, 30 min and 2 h, and read against random eligible accounts copied the same way (inv. 23, 49); a limited live pilot follows only a pass. **Size is not skill. Not an edge yet:** five quarters of one market phase, the API's 10 000-fill cap per account. Binance offers no per-trader route — its leaderboard paths are disallowed by its `robots.txt` — so the source is Hyperliquid alone; its picks reach the owner through their own bot and the answer prints none of them (methodology `2026-12-03-a`). **TZ-75:** the rule, every constant unchanged, re-applied every 28 days while the picks number fewer than three and 28 days of the window remain, on the selection's frozen Binance list, no null drawn; a rescan's pick joins from its adoption and the verdict compares like spans. **TZ-76 and TZ-77:** an archive day answering 404 is an absence only past seven days, then read from `fapi/v1/klines` and rebooked once into `rebook/<day>.jsonl`; at thirteen weeks the window closes when its pick episodes number thirty, else runs on to the thirtieth booked at 1 800 s, 26 weeks at most (17.04.2027), a fill past the end as it stands held, never consumed; each pick episode's orders are kept in `orders/<day>.jsonl` and read in `orders-readout.json` beside the verdict, deciding nothing. **The owner's rule of 06.11.2026** — «if you change anything, you must be absolutely certain that it will improve our copy-trading strategy» — binds every change to this test: a change moves no rule, no constant and no number the test has booked, and a new capability is relied on only after the record has measured it. **TZ-90:** one coin's fills of one millisecond are applied in position order — the API lists a sweep by trade id, and a sweep through zero so read lost its episode, whale 2's BTC flip of 23.11.2026 among them —, the selection's reading keeping the trade-id order the rule was applied in; once, every account that lost an episode is replayed from its join, and an account whose replay reads every fill the recorder counted gets its lost episodes back, booked as any other (`restore.json`); an account past the API's 10 000 fills keeps its record as written, and the verdict, which now keeps every null account's result beside the subsets', is reviewed with and without those accounts. **The owner's decision of 02.12.2026, outside the build order:** every action of the tracked whales on a coin Binance USD-M lists — a new position, an add, a trim, a close, a flip, a liquidation, an isolated margin or the account's money moved — reaches him within seconds from Hyperliquid's stream through his copy bot (`vps/whales.py`, contract v35), one message an action that grows while its fills follow within 60 s, with a panel per whale and one for the test on his buttons; the test's own alerts and their copy line, with its side and book ceilings, are withdrawn, its notices reach the copy bot, and it writes the picks' view the feed reads. Nothing in the feed is a signal: the real-money verdict stays NO-GO until this record's verdict passes and the Architect's review accepts it |
-| The BTC map drops a lone level | **open — found 04.12.2026** | a replay of the four-hour archive: whether a lone H, D, W or M level as a zone changes how often «Рост» and «Падение» fire and hold — at 51 100 on 04.12 the first resistance printed was 57 257; the 24-hour high 55 857 and the broken month low 55 127 fell as single levels (§4a: «a zone of fewer than two levels is dropped») |
-| The engine places no order on the exchange | **not built, gated — three of the exam's five checks PASS on 26.12.2026 (`ARCHITECT-PROOF.py rule`, archive to 24.12)** | the third and the fifth. **The exam, printed whole by that command:** (1) the record the rule never saw, the interval's lower end above zero — +0.042 R, 473 trades (row «The rule in force on history it never saw»); (2) the same rule outside crypto, the 99 % interval's lower end above zero — +0.165 R each [+0.084; +0.250], 18 434 trades on 182 futures markets, 1970 to 03.2024, the protocol fixed before the reading (`ARCHITECT-PROOF.py markets`); (3) the server's book is the tested plan — **open until the first press of TZ-101:** the 440 states read equal on 24.12 were printed, and compared, without the plan's half, which the record, the alert and both closed trades carry; (4) the held book above the 5th percentile of every earlier window of its length — +12.16 R at the close of 24.12, above 85 % of 320, the bar −8.7 R: an alarm and no proof, for the same trades with no edge trip it 28 % of the time over 90 days and 41 % over a year; (5) three complete answers in a row, each audited with no false figure in it, every list card the rule's own signal — **0 of 3**, counted in this row: `2026-12-24-3` and `2026-12-25`, complete and right in their «no entry», are not counted — the first told the owner that positions had closed when none had, the second counted two shorts the plan had closed and BTC's week from another moment. **It replaces «100 closed trades»** — the Architect's decision of 24.12.2026, on the owner's order of that day to find another proof: the hundredth close was 20 months away (18 to 23), and a rule with no edge passed 47 % of the time. TZ-100 takes the count to a hundred off the alert. **GO is the Architect's first line the day the fifth passes, and is withdrawn the day any check fails; it covers the list's cards alone** — an outside-list card has no proven edge (row «Outside-list entries have no archive») — and the money that follows it is the owner's decision, the next step of `analyst/owner.json` — `СРЕДНЯЯ` to 1 %, `СИЛЬНАЯ` above it — included. **What it does not promise:** the edge has thinned — the 30 largest +0.52 R a trade to 2022 and +0.25 R since, outside crypto +0.03 R in the 2010s and +0.05 R in the 2020s, neither apart from zero — and 21 % of the thirty's 365-day windows ended in loss. Until GO no key with trading rights exists anywhere in this system and every order is the owner's. **The owner's decisions of 18.11.2026 stand apart from it:** the answer sizes every card by his margin ladder (`analyst/owner.json` `card`, methodology §4) — 1 000 to 10 000 USDT by rank, the leverage the rank's risk allows and never one at which the stop fills after liquidation — while `risk_pct_medium` and the two ceilings keep sizing the scorecard, so its record does not restart; the ladder's tiers move only on STRONG's own record (row «STRONG has no forward record») |
-| A probability per setup — the owner's request of 01.10.2026 | **open — recorded 01.10.2026** | the scorecard (row «The assistant's build sequence»); the book is in code since methodology `2026-10-21-a` and carries the plan's target since TZ-80, so the empirical object below is read as the book's own archive record per class — win share and mean R after costs beside its sample size — the reading methodology §8 grades on. The owner asked for an estimated probability beside each outside-list trade. **No number exists yet that deserves the word:** on a driftless walk the chance of the target before the stop is `stop / (stop + target)` — 33 % on every row whose target sits `RR_MIN` = 2 stops away — a constant of the construction the answer may not print (methodology §2) and the object §8 closed as «TP before SL»; a percentage chosen by a model is a prior wearing a measurement's clothes (inv. 49). **The object that does deserve it is EMPIRICAL:** the engine's book cut into code, so the archive bench and the engine build one book from one function (inv. 21, 38); every setup those rules would have published on the perpetuals' three-year hourly archive labelled by the barrier it touched first — target, stop or the 168 h clock — and the rate read per class the answer already prints: side, lane, grade, `⚠`, label — and the same labels measure what the methodology refuses to assume: whether a dated event in the side's direction earns `СИЛЬНАЯ` (methodology §8). A secondary classifier on the same labels — meta-labelling, pre-registered and validated on walk-forward folds it never trained on — may lower a size or strike a setup and never raise either. **The row closes when the printed number is the archive's rate for the setup's class, beside its sample size, and the scorecard reproduces it on the live book.** The honest range was told to the owner: with the target two stops away an edge moves the chance from 33 % to perhaps 40 %, 72 % at ten to one does not exist, and expectancy — the chance times the payoff — is what his capital earns |
-| The verdict record is unscored | **open — recorded 08.10.2026, scored to 17.12.2026** | the Architect's audits. Every run logs one `VERDICT` scoring line per verdict (methodology §12), and the audit scores them — the sign and the range against the instrument's move from the close before the event's UTC day to the close after it, or BTC's forty-eight hours from the freeze. **Nothing is ADDED to the book on a verdict until its record does:** an additive role is an Architect decision taken on the scored record against the null of a coin flip computed in the same reading (inv. 49), and a record that does not beat its flip is re-derived. **A subtractive role is the standing every unscored input has here** (inv. 31, row «The positioning classes are unmeasured»): its effect takes `СИЛЬНАЯ` away and halves a size through the label. **To 21.10.2026:** five BTC words, one sign held and no range; of thirteen events five hold. **Read again 25.12.2026, the ten answers of 24.10 to 10.12:** BTC's forty-eight hours stayed inside the printed range seven times of ten — beyond it 19.11 −6.4 %, 03.12 −22.6 %, 04.12 −14.0 %; of thirty events with a range twelve stayed inside; of two signed, FET's delisting held and ARB's unlock did not. **The words decide nothing, and the ranges are right:** over 9 808 windows since 2020 BTC went beyond «обычный ход» in 49 % and beyond «каждый 4-й раз» in 26 %, 23 to 28 % in every year; its corridor held the price forty-eight hours on in 76 % and was never left in 50 %. **Since methodology `2026-10-24-c`** a direction is called only on a fact about how the event lands against what the market prices, and otherwise the word is `НЕЙТРАЛЬНЫЙ` |
-| The journal lands four to seven hours after its schedule | **measured 25.09–07.10.2026 from `journal/runs.jsonl`; its last reader leaves with TZ-101** | that merge, which closes the row: BTC's regime, map and first two signs then read the exchange's own hours, and no figure of an answer reads the journal, whose file four of the 55 days to 23.12.2026 lacked. The workflow runs on `cron: '0 13 * * *'` and lands at 16:58–20:03Z |
-| The assistant's build sequence | **in effect — on Opus 5.6 and Sonnet 5.6, first answered 24.12.2026T22:37Z: the two ids alone in `models`, every hunt step done** | the next release of either family. **The roles and their models, pinned in `vps/run.py` and moved only by a TZ, because an alias would move with a release:** the trader, who alone decides, and the sheriff on `claude-opus-5-6` — the trader at `high`, one press at `xhigh` having taken 86 % of the owner's five-hour window (26.11.2026), the sheriff at `xhigh`; the two hunters, their search sub-calls and the page reader on `claude-sonnet-5-6` at `high`; the press, the book, the scorecard, the radar and the watchers run no model. **The ids move with the CLI that knows them** (`vps/install.sh`, SHA-256 pinned) — measured 22.12.2026 on a local stand-in for the API: 2.1.308 runs the new ids as unknown models, 200 000 tokens of context and 32 000 of output where 2.1.355 gives 1 000 000 and 128 000; 2.1.355 drops a subagent whose call names no effort to `medium`, which `SUBAGENT_EFFORT` holds at `high`. Fable 5.2 is not used: on a Pro plan it runs on paid credits alone. **The owner's architecture of 01.10.2026:** one decision-maker, roles in code around it, Telegram as the interface, execution manual; **a run starts only when he presses the button** (`2026-10-03-a`) — no timer and no watcher starts one, no confirmation slows a press — and his «СТОП» ends it (TZ-60): `crypto-stop.service`, a root oneshot with no credential and no model, consumes every stop and run request, stops `crypto-run.service` and writes one notice. **The run is its own unprivileged user's** since TZ-54 read, as root, the credentials its unit hid (inv. 7). **The host is 1 vCPU and 1 GB and stays so — the owner's decision of 22.12.2026:** a run is admitted when the host frees its resident ceiling plus 64 MiB and the free swap holds the rest, or, from TZ-98, when the free swap holds both — the ceiling set at each start from what the host frees less 64 MiB, in 16 MiB steps, never below 160 MiB nor above `budget_bytes` of `vps/memory-record.txt`, the largest of 1.5 times each recorded footprint. A run is bounded by its unit's `RuntimeMaxSec` and removes its own scratch; a daily timer keeps the newest session records by age and count. The decisions `2026-10-01-e` to `2026-10-05-a` and their readings are git's at `2026-12-11-c` |
-| The run's Claude login dies between presses | **open — TZ-99 in `main` since 24.12.2026T19:03Z (`c036c10`)** | the next refusal, read off `why` and `login` of its `analyst/press/<stem>-usage.json`; `login.json` dates each birth, taking and refusal. **The first renewal by «ВХОД» stood at 24.12T19:16Z and answered the press of 22:15Z.** **Five logins to 24.12, four refused, none near the year each is minted for:** 02.10, refused 21.10; 24.10, «revoked» 25.10; 25.10, refused 10.12; 10.12, answered that day and replaced; the file written 21.12T21:30Z (TZ-99's report), refused at its first use on 24.12, so a revoked and a miswritten one cannot be told apart. What ends one early, by Claude's own help (support article 10310342), is «Log out of all devices» or logging its own entry out in the account's settings, never a log-out of one device; which act ended these the repository cannot read, and no token stands in its history for a leak scanner to have ended. **TZ-99:** the notice names the cause — 401 the login, 403 the plan, 429 the limit, 5xx the servers — and `press.digest()` prints the press's own numbers after it, no order among them; `vps/login.py` renews the login from the owner's chat, on «ВХОД» or a refused run: the CLI as the run's user, the old login standing until the API takes the new. Its check asks the API at 08:40 and 16:40 Tbilisi for a model that does not exist — a dead login answers 401, a live one 404, no token spent — and tells him once. Known and not taken: a saved `/login`, which lapses within a month; the run in Anthropic's cloud, which reaches no exchange (§11) and none of the host's records |
-| The model session holds the key that writes `main` | **open — found 24.12.2026** | the next TZ. The session and its hunters read web pages with a shell of the user that holds the deploy key; the key pushes to every path of `main` and the deployer's signature check guards `vps/` alone (contract item 15), so a poisoned page could reach `index.html`, `main.py` or a workflow. The repair: the session commits nothing and sees no key; `vps/run.py` takes `analyst/state.json` and `analyst/log/**` from its tree, refuses any other path and pushes them itself, methodology §14–§15 and contract §4b step 8 moving in the same delivery |
-| No unit says that it failed | **open — found 24.12.2026** | a TZ giving every unit under `vps/units` one `OnFailure=` notice a day: a watcher, a recorder or the scorecard that stops is known today by its silence alone; none that the repository shows was stopped on 24.12.2026 |
-| The owner's alert channel carries promotions and misses contract notices | **open — TZ-62 merged at `d446a6b` on 09.10.2026; measured 09.10.2026T07:00Z on the owner's screenshot: the first alert under the rule, «Binance Will Extend the Monitoring Tag to Include BICO & CVC on 2026-10-09» in «Latest Binance News», a perpetual's monitoring tag the old rule recorded only** | TZ-62's report and its audit, then the merge, which the deployer installs behind the selftest; after it, the first week of `kind=alert` lines read against the record by the next TZ that opens the VPS. **The owner's request of 09.10.2026**, sent with his screenshot of the alert of 13:00 on 08.10: nothing promotional reaches his chat, and everything that bears on the strategy on Binance Futures or on a candidate for his spot portfolio does — listings and delistings of promising coins, funding, order-book depth, unlocks. **The defect is the rule, not the stream** (TZ-61, `W1`): `announce.act` alerted on any title naming a list coin or, inside a listing catalogue, a perpetual, and BNB — a list coin — is the currency of Binance's rewards, so the promotions of 07.10 and 08.10 alerted, while a Futures notice that names its contracts only in its body — as the delisting of 05.10 named PROMPTUSDT, PUMPBTCUSDT and 1000000BOBUSDT (day log of 04.10) — cannot alert at all. **Decided — the rule, first match wins:** the promotions catalogue (`catalogId` 93, «Latest Activities») and wallet maintenance (157, «Maintenance Updates») never alert — every «Latest Activities» record whose title is known, TZ-61's six, all `93`, and the screenshot's, is a promotion, and the one record of 157 a completed token merge; a title on tokenized securities, TradFi or stocks never alerts; in `New Cryptocurrency Listing` (48) a new coin alerts whether or not its ticker is known yet — a spot listing, a HODLer airdrop, a Launchpool, a new perpetual — which closes TZ-61's R-2 for crypto; a title in Binance's promotional words, or on trading pairs, collateral, a quarterly contract or Binance Alpha, never alerts; a title naming a list coin alerts; a perpetual's listing, delisting or monitoring tag alerts; and a Futures notice on delisting, funding, leverage and margin tiers, tick size or price protection alerts when its body names a list contract, those contracts appended to the alert — a delisting off the list already reaches him as `exchange.py`'s A3 once its date is set. **Every pattern is case-sensitive**, because Binance writes headlines in Title Case and tickers in capitals — «Win» is a promotion's word, `WIN` a coin. **Measured on the thirteen records whose catalogue and title are known** — TZ-61's twelve and the screenshot's — none alerts under the rule, the two promotions included; the record's other lines are TZ-62's replay. **What reaches him stays the exchange's own publication:** the record is untouched, the run the button starts still reads all of it (methodology §6a), and A1's text is unchanged but for the appended contracts. **Not alerts, each for a stated reason:** a funding level — §3.10a's `--funding` cell measured no crowding edge, so a threshold would be a prior wearing a control's clothes (inv. 49), and the board shows funding live; order-book depth — no lane reads it and no edge is measured; an unlock — the watcher has no calendar (row «The watcher has no calendar and no regime input»), and the run reads DefiLlama's index. **TZ-62 read on 09.10.2026:** the record's nineteen publications since 05.10 — twelve of «Latest Activities», two of «Maintenance Updates», four on stocks and TradFi, one on collateral — and the rule alerts none, while the old rule alerted twice, the BNB promotions of 07.10 and 08.10; the snapshot of `exchange.py` holds 216 contracts of type `TRADIFI_PERPETUAL`, the four onboarded on 06.10 among them, and A2 alerts `PERPETUAL` alone, so none reaches him. **Watched:** `NOISE`'s `APR` is also a perpetual's base, so a spot notice titled «(APR)» is silent — APR is off the list, its contract's own notice names `APRUSDT`, which still alerts, and A3 dates its delisting; the next TZ that opens `vps/announce.py` drops `APR` from `NOISE`, which no known promotion needs alone. A contract notice reads the record's `body`, and the record carries one — the run of 08.10 read the collateral notice's from it (`analyst/log/2026-10-08.md`, line 167). |
-| The watcher has no calendar and no regime input | **open — the fields exist since `ANALYST-INSTRUCTIONS.md` `2026-10-09-a`; the watcher does not read them yet** | the methodology edit that splits the hunter (row «One agent executes the whole methodology in one run»). `analyst/state.json` v2 stores no regime boundary — `# BTC` computes the critical level and its touch probability on every run and keeps neither — and a `horizon` entry carries a date with no class and no minute, so «a regime boundary crossed» and «a run around each class-B print» name objects with nothing to compute them from (inv. 58). Both are additive fields within v2 (methodology §11), written by the run that computes them, and the watcher reads them from the tree like the engine. **Until they exist TZ-54's watcher acts on the exchange alone** — the announcement stream and `exchangeInfo`'s dated listing state — and since the owner's decision of 03.10.2026 it alerts and starts no run, so these fields, once they exist, time an alert and never a run (row «The assistant's build sequence»). The one class-B publisher measured answering the VPS is the Federal Reserve's calendar (TZ-53, E2), while `bls.gov` refuses it (row «`bls.gov` dates the week's largest print and refuses this machine»), so a print-timed alert needs the hunter's calendar first. **At `2026-10-09-d` both fields exist:** every horizon entry the hunter adds or re-reads carries `cls` and `t`, and the trader writes `regime` — `bull`, `bear`, `hot` and `cold` at the freeze — on every run (methodology §11). What remains is the watcher reading them, a TZ against `vps/exchange.py`, and an alert stays an alert: it starts no run (row «The assistant's build sequence») |
-| The book's out-of-sample loss sits in the alts | **open — a lead, read 24.10.2026 and again 22.12.2026** | a candidate under CANON's proof gate. By turnover rank at the signal, every entry among the 30 largest, 2020–2026: ranks 1–5 +0.56 R each over 138 trades, 6–10 +0.17, 11–20 +0.24, 21–30 +0.05 — the first the best and the last the worst before 2023 and after. Found in results already seen, so it moves nothing beyond the majors' priority in `hold()` |
-| The rule in force on history it never saw | **measured 22.12.2026, and 24.12.2026 on the archive to 23.12 — PASS, on a protocol fixed before any file was read** | each month's first session: `ARCHITECT-PROOF.py fetch`, then `rule`, and this row rewritten (CANON, the search duty). **Unseen** is spot 2017-08 → 2020-02, every perpetual before 2023, the coins outside the list since, and every month after 21.12.2026: the 30 largest coins of each day, the delisted included, after costs and funding — 473 trades, 42 % won, **+0.318 R each, 97.06 % interval +0.042 … +0.671**, PF 1.59, drawdown 21.3 R. The perpetuals alone missed the bar, +0.271 R [−0.027; +0.661], and one extension was registered: spot, +0.480 R [+0.101; +0.900] over 107 trades. The list, seen and flattered by its choice: 389 trades, +0.454 R [+0.126; +0.820], no losing year 2020–2026. The perpetuals' whole book, 416 trades at +0.352 R since 2020, was never reached by the same days in a random order in 200 draws of single days, and by 3.5 % of 200 in blocks of ten. ANT, Anthropic's share under a dead coin's ticker since 17.11.2026, left the bench three weeks before its sixtieth bar. **The edge lives in few trades:** the ten best bring 111 of the 150 R, so taking every entry of the held book ends a year in profit 81 % of the time and a random tenth of them 56 %. A live record alone would show such an edge at 95 % in 4.4 years. **Candidates refused, the holdout 2024-01 → 2026-12 read twice (K = 2):** six Donchian windows of 10–150 days with BTC's sign, 7-day funding carry and 28-day momentum in equal risk — Sharpe 2.07 on 2020-07 → 2023-12, 0.55 after, against the rule's 0.86 and 0.73; the carry alone 1.47 and 0.79, p 0.11. On the first window alone, not opened further: the ensemble both ways 1.14, long only 1.01, with BTC's sign 1.29, boosted trees on 34 features 0.93, momentum 0.41, the alts short against BTC 0.20 |
-| The archive replays a dead ticker | **open — found 22.12.2026** | the next TZ that opens `vps/book.py`: `archive_series()` drops a day without turnover. The archive prints a settled contract's last price until another coin takes its ticker — LITUSDT is Litentry to 01.02.2025 and Lighter from 23.12.2025 — and `--archive` held a short across the two, −19.13 R nobody could trade. Every out-of-sample total of the list recorded before 22.12.2026 carried it; without it the book held reads 122 trades +52.9 R, PF 1.85, drawdown 9.2 R, not +30.4, 1.37 and 26.3. `ARCHITECT-PROOF.py` splits the two coins, `book.live_day()` does not: LIT reads alike, and the exam's third check names any other; the choices made on the old totals — the slot kept past the target, no late card — were re-read and stand |
-| The run spends its account on reading | **open — a press costs 6.66 to 10.49 USD at the API's price: 03.12.2026 10.49, 04.12 7.33, 10.12 8.75, 24.12 7.36, 25.12 6.66; the hunters 4.56 to 8.53 of it on 35 to 86 searches, about 15 000 uncached input tokens each** | the next press, the third on TZ-96's models — both traders kept §15's fifteen turns, sixteen calls by their 32 uncached input tokens, though this CLI's `num_turns` reads 36 and 31 — and methodology `2026-12-22-a`, which ends the double searches of 10.12 — the LIST hunter ran the BOOK hunter's step 7, about fifteen of 63 — and bounds every search no step names; the owner's order of 22.12.2026 covers what costs no quality. **Each is read** off its `analyst/press/<stem>-usage.json` and both hunt records: searches, `cost_usd`, every hunt step done. The bar stays TZ-91's: the whole press at most half of 03.12's 10.49, which was 83 % of one account's five-hour limit by the owner's reading, so that two fit one window. **Missed again, the Architect cuts the hunt to what the day logs show changed a decision** — from 19.11 to 10.12 it moved none of 14 cards, the unlock index gave the only two refusals. **Known and not taken:** the search sub-call on Haiku 5.5 (`CLAUDE_CODE_WEB_SEARCH_MODEL`), about a fifth of a press, what it would drop from a hunter's view unmeasured; the whales' lane out of the press; `press.py scale` on a bare base; the hunters writing the state by script |
-| The forward hunt publishes nothing | **open — measured 12.11.2026 on the day logs** | step 3 of the build order: a paper lane that books every dated event naming a side as a ticket under rules fixed beforehand and scores it in code, so that what the hunt finds is measured before it is traded or refused. `# СОЗРЕВАЕТ` printed «Нет достойных кандидатов» in each of the eleven runs from 06.10 to 06.11.2026 and `# ТОП-3` in each of the seven from 15.10, while the hunts of the last eight counted 4 to 14 dated events inside seven days each; before 06.10 the section carried an item in 28 of 45 runs. An outside-list coin becomes an item only at its book trigger (methodology §15), a 55-day extreme — the opposite of the entry ahead of the move the owner asks the hunt for (his audit request of 12.11.2026) |
-| The macro calendar is searched and not stored | **open — measured 12.11.2026 on the run of 06.11.2026 and 10.12.2026** | a dated file of each scheduled kind's dates — the US prints and the four central banks' decisions, the past 365 days and the window ahead — written by the Architect from the publishers' own schedules, its path a row of the Architect's table first: the hunt reads it before any search and `press.py scale` takes its instances from it. On 06.11 the hunt dated no BLS print; on 10.12 every event printed its coin's two-day stand-in, BTC ±2.2 % on four rows with the BoE and the ECB among them, no instance date read inside fifteen turns |
-| STRONG has no forward record | **open — the owner's decision of 18.11.2026** | a TZ giving the scorecard a class read: every STRONG card of the day logs (methodology §12) followed under the ledger's own rule (`vps/score.py`) and reported beside the rest — closed trades, mean R after costs, the share of winners — so the tiers of `analyst/owner.json` `card` move on STRONG's own record, by the owner's decision, and the confluence is re-derived where it does not separate. Until then STRONG is a rule and never a claimed edge (inv. 32). Since `2026-11-25-a` the card ledger of row «Every card is a recommendation the record follows» carries it: a STRONG card is a `CARD\|` line of group `STRONG` |
-| The market verdict's confidence is unscored | **measured 25.12.2026 — the word separates BTC's next week, nothing moves; the decision was fixed before the reading** | the monthly reading. The count of ten replayed 10.2020 to 12.2026 on Binance's own archive, the ETF sign out and Nasdaq's after 03.2024: BTC's next seven days −2.5 % after МЕДВЕЖИЙ (44 days), +0.8 % after НЕЙТРАЛЬНЫЙ (2 108), +2.3 % after БЫЧИЙ (116); bearish less bullish −4.7 % [−8.1; −1.1], p 0.004, one sign in both halves; on the 30 largest −3.7 % [−9.3; +1.7]. The trend system's own sign alone separates nothing (−1.3 % [−4.1; +2.8]), so the word is not handed to it. With the open interest in coins: −4.2 % [−7.4; −0.8], p 0.008. The number N/10 is too rare above 5 to be read apart |
-| The hunter has no pre-run radar | **open — TZ-86 merged at `781af28` on 26.11.2026** | its first two passes on the host, the first a baseline, then an Architect edit having the LIST hunter read `/var/lib/crypto-auto/radar.json` at step A1, written against the host's first record. **`vps/radar.py`**, no model, no credential, 08:00 and 20:00 Tbilisi: §6a's channels and the unlock index, its rules cut at run time from the methodology, `main.py` and `index.html`; one alert a pass for a release or a site post whose title names a STRONG-sweep word, with `book.card_of()`'s view at the last price, and for a cliff at or above `UNLOCK_MATERIAL` inside the window; a forum topic recorded, never alerted. **A methodology edit is cut by `radar.read_rules()` before it ships:** a table the radar cannot read turns the selftest red, and a red selftest installs nothing. **Left out, deliberately:** listings and delistings, which `vps/announce.py` and `vps/exchange.py` alert as they happen; open-interest, taker and funding anomalies, whose raw series carried no edge in either window on 20.10.2026. **A failed pass is silent** — no unit carries `OnFailure=` — so the hunter's read prints the record's age |
-| The bot splits an answer by length, not by section | **open — TZ-99 in `main`; measured 24.12.2026** | the next answer, read as three messages. The five answers from 26.11 to 10.12, replayed through the bot, were each cut inside a section, one card parted from its order line: the bot read nothing in the break line of methodology `2026-11-18-a`. TZ-99 ends a message at it and cuts a longer one at a blank line |
-| The book alert sizes at the medium risk while the cards size by the ladder | **open — methodology `2026-11-18-a`** | a TZ moving the ladder into one function under `vps/` that the daily alert and the analysis run both execute (inv. 38), so one entry prints one size in both messages; since `2026-11-25-a` the answer's record prints USDT at the card's unit, so the alert is the one message left at the medium risk |
-| Every card is a recommendation the record follows | **measured 24.12.2026 — one close, the 1000PEPE short of 26.11, −0.63 R** | the next closes. The five answers from 26.11 to 10.12 printed 11 cards, none after 27.11: three filled — 1000PEPE; LINK, half taken, +1.68 R and TAO +0.49 R at the close of 23.12 — and eight lapsed. `score-cards/` follows every `CARD\|` line of the day logs (methodology §12) from the minute its answer reached `main`, one trade a coin, side and fill, R by `book.result_r()` on the funding prints, written once (inv. 38), outside-list cards included (TZ-84, TZ-85). **The owner reads every card and takes none or several, days later or never; a recommendation closes only at its stop or its target, and a coin recommended again is a new line (his message of 21.11.2026).** The exam reads `score-held/`, as the alert does; this ledger is read beside it, and cards that lose while the book gains name the answer's own choice as the defect. The book on the cap, out of sample to 21.12.2026: every entry 305 trades +16.1 R, the book held 122 +52.9 R, PF 1.85 |
-| Outside-list entries have no archive | **measured 22.12.2026 and 24.12.2026 — unproven, nothing moves; both decisions were fixed before the reading** | the monthly reading. Perpetuals outside the list with a day's turnover of 10 M USDT and a place among the 100 largest by turnover — for CoinGecko's hundred, whose history no archive keeps — three a side a day, after costs and funding: 2020–2022 552 trades +0.55 R each, **2023 on 941 trades −0.05 R [−0.21; +0.11]**, both 1 493 trades +0.17 R [−0.11; +0.59]. An interval of the capped cards wholly below zero takes them out of the answer. **Every coin outside the list and the 30 largest, 24.12.2026: FAIL** — 4 396 trades on 544 coins, +0.09 R [99 %: −0.18; +0.40], nothing since 2024. The choice of thirty is no hindsight: by rank at the signal, ceilings off, the 30 largest +0.21 R over 957 trades, 31–100 +0.20 R over 2 186 and +0.05 R since 2023, the rest −0.01 R over 5 142 |
-| The press was audited one figure a day | **open — TZ-101 accepted 26.12.2026; TZ-102 repairs what its audit found** | both merged, then the first press after them. **`ARCHITECT-PROOF.py replay` ends it:** `vps/press.py` whole at six random minutes of each day of eight weeks, the archive in the exchange's place, every figure set against code that shares none of its own — **the program before TZ-101 3 669 wrong of 37 473, TZ-101's 0 of 38 431, and 0 of 44 705 in the eight weeks before.** What was wrong stands in TZ-101 §1 and §8; every level, stop, target and size it did print was right. **The audit of TZ-101** ran 448 minutes more, every coin read to the minute and half of them in a UTC day's first hour, which `replay` never draws: 0 wrong of 51 049; and the 399 days the press reads give the whole history's position on all 6 115 coin-days read. **What it found:** `read_etf()` took every weekday for a New York session. On 27.11.2026, the day after Thanksgiving, both briefs named 26.11 missed and left the fifth sign unread over three outflows; from 26.12T09:00Z it names Christmas, and on the Tuesday after a long weekend the record outlives its four days until the new session prints. `replay` now holds the exchanges' published closures: 13 wrong of 38 317 before TZ-102, all of 27.11, 0 after it. **The line's distance is measured,** its protocol fixed before the reading: of 4 536 lines at random hours of 2020–2026 those nearer than a quarter of a four-hour deviation fire falsely 11.3 points oftener [+6.4; +16.1], so the next level outward is drawn; beyond a line the next level is reached in 78.0 %, 75.2 % by chance [+0.4; +5.2] — too little to print. **The rule it leaves:** a change of the press ships with `replay` at 0 wrong, and an audit runs it before it reads the text |
-| The alert counts to a hundred and leaves an unread coin unnamed | **open — TZ-100 in `main` since 25.12.2026T07:32Z (`b8843ae`)** | the next alert: `score.T_SCORE` and `press.score_block()` print no «из 100 нужных для проверки», and a held coin the day's scorecard could not read is named on a line under the count — FET's short of 06.11 was missing from it on 23.12, five printed, six held |
-| The VPS's main checkout cannot fast-forward | **open — found by TZ-99's session** | the same TZ. `/root/crypto-auto` keeps an untracked `.claude/settings.json` — `permissions.defaultMode: auto`, no `"autoMemoryEnabled": false` — where `main` tracks its own, so its `main` stands at `93dd62c` and a session works in a linked worktree, whose transcripts, under `/root/.claude-diva/`, `kit usage` does not find: no report since TZ-97's carries tokens |
-| The kit does not size a specification at open | **open** | the kit's next revision: `kit open` runs `caps` on the TZ it opens, so a specification over its cap is BLOCKED before its session spends a turn; the Architect's `kit caps` before shipping stays the first control |
-| The Architect's documents were never cut | **measured 27.11.2026: this map 347 KB, 374 KB on 12.11.2026 (inv. 73); the CANON 42 345 bytes, its first reading** | step (2)'s close — the first three presses under `2026-11-30-a` inside fifteen turns — then one Architect delivery cutting history out of both, each through `kit grow`. Neither the trader nor the Executor reads either whole: the cut buys Architect sessions, not presses |
-| Order-book depth reaches no answer | **not built, gated** | a reading on the archive that the depth at entry moves an entry or a stop of the book held, then a TZ. The owner asked for it beside funding and unlocks; no lane reads it and no edge is measured (row «The owner's alert channel carries promotions and misses contract notices»), so a depth line today is surface |
+**Your final message, in this form and no other:**
 
-**Closed — one line each** (since `2026-11-26-a`): a settled row leaves the table above as one row here, the rule it
-leaves; its full text stays in git at the revision before it closed — the first fourteen at `2026-11-25-c`, commit
-`f4a81f6`, four at `2026-11-29-c`, commit `68efe41`, six at `2026-12-22-c`, commit `04140c5`, one at `2026-12-24-a`,
-commit `30321ed`, one at `2026-12-24-b`, commit `cddef98`, the last two at `2026-12-25-a`, commit `96714e8`.
-
-| Item | Closed by | Rule it leaves |
-|---|---|---|
-| The sheriff's findings are applied by nobody | methodology `2026-11-26-a` | a `FINDING contradiction` — two lines of the answer that disagree, or a line against its card — is repaired before the answer is sent or not printed; every other finding is the Architect's |
-| The venue's own failure reached no answer | methodology `2026-11-26-a` | Binance's own withdrawals, reserves, wallets or contracts in question are the hunt's `VENUE` line and `СОБЫТИЯ`'s first item, never a coin's catalyst and never held to class C's payload test |
-| The side of every trade rests on a fortnight threshold | methodology `2026-10-21-a`, measured 20.10.2026 | the side is `vps/book.py`'s breakout, whose record on unseen history lies above zero (§10, row «The rule in force on history it never saw») |
-| The analyst's own-trend geometry has never met the archive | methodology `2026-10-21-a`, measured 20.10.2026 | the geometry left the methodology — +133.2 R in sample, −37.9 R out of it; a 2 R target caps the winners a trend pays with |
-| `--fetch` prints its retry budget only when a coin died | TZ-39 | the budget line prints on every pass, its happy-path wording deliberately unchanged (row «The retry ladder has still never been seen to fire») |
-| ETF flow figures have no reachable primary lane | TZ-69, TZ-70, methodology `2026-10-22-a` and `2026-10-24-a` | the ETF lane's unit records the US spot ETFs' three newest sessions per type, and the run prints that record |
-| The payload's symbol list against `tokens[]` | measured 03.09.2026 | every coin added reopens the gap until the Boss's Shortcut carries its symbol, and `live-gate.sh` strips every level meanwhile |
-| `claude/tz-20-catalyst-registry-content` was never merged | declared dead — do not merge | merging it would return a PRIMARY host for regulatory and macro events |
-| Executor has no GitHub API access | closed, deliberately | `gh` is authenticated on the Executor's machine; no token separates a push from a merge, so the Boss merges |
-| One agent executes the whole methodology in one run | methodology `2026-10-09-a`, contract v27 | one trader decides, a hunter supplies and a sheriff only takes away; two deciding agents are refused (inv. 30); a model runs only when the owner presses |
-| `СИЛЬНАЯ` rests on a display-only signal | methodology `2026-10-16-a` | the grade waits for the scorecard separating `СИЛЬНАЯ` from `СРЕДНЯЯ` on outcomes, or an owner decision on `risk_pct_strong` |
-| The engine's exchange-announcement read is a path its own §6 forbids | methodology `2026-10-08-a`, TZ-53, TZ-61 | the stream's record and `fapi/v1/exchangeInfo` replace the `/bapi/` path, and a run reading that path fails methodology item 99 |
-| The book is cut by a model and cannot be replayed | TZ-67, TZ-68, methodology `2026-10-21-a` | the book is `vps/book.py`, run and never overridden by the trader; the scorecard scores the book and the published book apart (methodology §4) |
-| The book prints no target | TZ-80 | half closes at 2 R and the rest's stop moves to the entry |
-| The ledger scores a book the owner cannot hold | TZ-81 | `book.hold()` takes the plan's entries under `paper.ceilings()` — six a side, ten in all, the majors first; a slot freed at its target lost on the Architect's replay, re-read 22.12.2026: out of sample +36.4 R against +52.9 R, its drawdown 14.8 R against 9.2 |
-| The book's signals reach the owner only when he presses | TZ-79, TZ-80 | `score.py` alerts at 00:10 UTC and its `--forming` look at 15:10 UTC, with no model |
-| The engine's published book had never been scored | TZ-79 to TZ-85, methodology `2026-10-21-a` | the rule and every card are followed forward (§10); the hand-made book before them, replayed on 28.09 and 10.10.2026, closed 62 trades at +7.9 R, three carrying the sum, then 40 at −4.5 R |
-| A headless run delivered a status as its answer | TZ-63, methodology `2026-10-09-b` | the unit hands on only a message that carries the answer's head (contract §4), and the hunts run in the foreground; every press completed since the usage record exists — 27.11, 03.12, 04.12 and 10.12.2026 — delivered an answer of 5 167 to 6 945 characters and its day log |
-| A held coin's late entry is the methodology's arithmetic | methodology `2026-11-26-b`, measured 26.11.2026 | a hold gives no card: its late card, replayed on the archive by TZ-84's `book.py --archive --late`, lost out of sample — 3 435 cards, −0.23 R each, PF 0.64, averaged per hold −0.48 R over 284 holds; so did a continuation card, a stop at the prior day's extreme on the hold's side and its stop the other extreme, pre-registered and replayed 03.12.2026 — 4 389 cards, −0.33 R each, −0.29 R with every fill day's order in its favour — and returns only on a replay that pays |
-| A run that leaves no log | TZ-84 | an answer whose day log did not reach `main` is followed by notice S16, and a session the API refused with 429 by S17 in place of S7 |
-| Sessions read text they never use | contract v33, measured by TZ-83's report | code ships beside its TZ and role 2 reads Part A alone: TZ-83's session 16 calls and 1.30 M cache-read tokens, against TZ-80's 66 and 8.42 M and TZ-81's 69 and 10.55 M |
-| A run rewrites its own programs | TZ-87, methodology `2026-11-27-b` | every number the answer prints is `vps/press.py`'s, and the trader sizes, measures and checks with its commands; the list's median and the crowd's breadth are taken over the list's coins without BTC |
-| The record dates its sums by the exchange and its coverage by the clock | TZ-89 | `vps/liq.py` tests each event at its arrival: a stamp further than `LIVE_S` from it is a stray, never bucketed, and the venue's cover restarts after its last stray |
-| The positions block names no coin | TZ-88, methodology `2026-11-27-b` | `ПОЗИЦИИ` prints the press's lines: each crowd side's coins in brackets and every coin a side the large players build |
-| The tracked whales do not reach the answer | closed, deliberately — methodology `2026-12-03-a` | their own bot carries every action within seconds (owner's decision of 03.12.2026); the answer prints none of their lines |
-| The answer prints the system's past trades | TZ-94, methodology `2026-12-11-a` | the record's channel is the scorecard's daily alert, its count N of 100 (the owner's decision of 04.12.2026); the brief carries no `SCORE` block and the check refuses a score section |
-| A dated entry re-read at the document that dated it cannot see its postponement | methodology `2026-12-11-a`, measured 10.12.2026 | a date one document set is re-read at its issuer's newest documents naming the same party (methodology §16 step 3): 10.12's answer printed FinCEN's MEXC order as the day's main event, effective that day, though FinCEN had moved it to 09.01.2027 on 04.12 (Federal Register 2026-24887, 08.12) |
-| Liquidations reach the answer from OKX alone | TZ-88, TZ-89, measured 10.12.2026 | the sum counts each venue whose record covers the 24 hours, by name: on 10.12 Binance's, Bybit's record three minutes short and OKX's pages at 22.6 hours with 1 716 strays left out |
-| The hunt runs out before the list's movers | methodology `2026-11-27-b`, measured 03.12–10.12.2026 | two hunters, each in its own context: every step of each part done on the three presses after the upload |
-| The score record may be unreadable by the run unit | measured 10.12.2026 | the press's `score` lane read it (`ok`), and since TZ-94 no answer prints it |
-| One coin ranked on both lists; the board read spot | TZ-95 | the board reads the perpetuals' whole 24-hour list for every price, and a regime refusal sets `closed`, which folds the row on that side: one coin is ranked on one side at most, on neither in stress (inv. 30) |
-| A press is refused while finished sessions hold the memory | TZ-98, read 24.12.2026 | free swap that covers the whole budget admits a run, and this project's sessions silent for an hour are ended before each run and daily, their conversation left on disk; the first press after the merge stood on `main` 29 s after its payload |
-| The contract counts two subagents, the methodology runs three | contract v36 | the contract counts no subagent: methodology §15 names them |
-| Six sentences name the Shortcut as the only producer and the Boss as the only trigger | revision `2026-12-24-a` | `vps/writer.py` and the run unit are in effect; a sentence naming a producer moves in the delivery that changes it (inv. 50) |
-| The repository is not web-readable from the Architect session | CANON | the repository is read by `git clone` from a session with a shell, byte for byte; a session without one asks for the file |
-| The Architect's TZs have reached the Executor with defects it could have run | CANON, contract v33 | the Architect writes, runs and pins the code a TZ ships, and a TZ that has not survived the Executor's own run order is not deliverable |
-| The gate's hundred trades are out of reach of the presses | TZ-79, TZ-81, TZ-87, read 24.12.2026 | the exam that replaced them reads the book held's ledger — entries from 2026-10-21 under the owner's ceilings, R by `book.result_r()` on the exchange's funding prints — and every close reaches `analyst/score/held/` or `cards/` at the next press, written once (inv. 38) |
-| Two `press.py` defects reach the trader | TZ-99 | the BTC map's next level is the first zone past the cancel, on either side — 48 147 had stood under a cancel of 48 750 on 10.12 — and `press.py` with no mode prints its modes in place of a second record |
-| Every answer said the search was incomplete, for ALGO | methodology `2026-12-25-a` | `forum.algorand.org` stopped answering on 06.11.2026 and the forum is a read-only archive: ALGO's channel is its releases; a lane refused in two answers running is re-sourced at the next audit |
-| The hunt names no options expiry | methodology `2026-12-25-a` | the month's last Friday 08:00 UTC prints with no search; it is no mover — BTC's 24 hours after it 1.1 % in the median of 83, 1.4 % after any other Friday |
-| DefiLlama's unlock datasets are a second vesting source nobody has measured from the Executor's machine | methodology `2026-10-08-a`, read by every press since | one index read once a run, matched by `gecko_id`, parsed row by row: 52 MB where the whole document takes 108 |
-| The five declared perpetuals have no structural row | TZ-67, TZ-87 | the book cuts every coin's levels from its own perpetual's candles, read at the press: no row of the bot or of the journal stands behind a card |
-| BTC's open interest was counted in dollars | TZ-100, read 25.12.2026 | a sum or a comparison across venues names one unit and one series for both its sides, and its test holds two venues that differ in each; the answers of 03.12 to 24.12 had named closing positions where the coins grew or stood still |
-
-**Standing decisions.** The universe is closed at 30 and opens only on an owner
-decision — it was 28 from June 2026 to 03.09.2026 (inv. 2, 59) · the board reads the
-Binance USD-M perpetual for every price and level and ranks one coin on one side at most —
-the owner's decisions of 11.12.2026 (§3.14, inv. 30) · weights are never tuned ·
-the
-directional layer is closed at the current evidence level: the machine owns risk,
-sizing, honesty and geometry, the human owns direction via catalysts and REVIEW · the
-analytical engine is one system inside this repository: it gains roles, never a second engine or a
-second project, and it has exactly one decision-maker (owner's objective of 28.09.2026) · it places no
-order on the exchange until its gate opens (§10) · **nothing changes without proof — the owner's rules of 11.12 and 22.12.2026 (CANON, the proof gate): his own request or comment opens an investigation, never a change;** `vps/book.py`'s rule moves only on the four clauses of `ARCHITECT-PROOF.py try`, so the record measures one system; a false number or date that reached the owner is repaired; and work the day logs show changed no decision is removed on his order alone. **The build order of the audit of 12.11.2026 stops at step (2):** TZ-91 and `2026-12-03-b` failed their presses of 04.12 and 10.12. **His order of 22.12.2026 — the newest models, and whatever surely raises quality or trust or spares the weekly limit — is TZ-96, TZ-97 and methodology `2026-12-22-a`, in effect;** step (2) is read again on three presses (row «The run spends its account on reading»), and step (3), the paper lane for dated events, waits behind it. **Next, in order:** TZ-102; the audits of three complete answers, the exam's fifth check, each opened by `replay`; then row «The model session holds the key that writes `main`». **The system runs on his Claude Pro subscription alone, and a paid API key is never proposed (his decision of 24.12.2026).**
-**The tracked whales are the owner's** (his decision of 30.11.2026): WHALE #1 and WHALE #2, the only accounts
-meeting the copy-trading test's rule, a third sought by its rescans; nothing about them — the picks, the test — changes
-without his decision; every action of theirs reaches him through their own bot and none through the answer (his
-decisions of 02.12 and 03.12.2026, §10).
-**The owner's own rules are his statement of 21.11.2026 and nothing else:** a margin of 1 000 to 10 000 USDT and a leverage of 3× to 15× by his confidence (`analyst/owner.json` `card`); the engine cannot know what he holds (owner's decision of 24.09.2026) and sets him no loss limit of its own.
-
----
-
-## 11. Analytical engine — `analyst/**`
-
-**The Claude Code Executor carries two roles.** Role 1 implements an approved TZ;
-role 2 is the operational market-analysis engine. One process, one contract
-(`EXECUTOR-INSTRUCTIONS.md`), two roles, never both in one turn. The methodology —
-what is analysed, what is published, in what shape, under what data discipline — is
-`ANALYST-INSTRUCTIONS.md`, which stands to role 2 exactly as this map stands to role 1:
-binding text the Executor reads and never writes.
-
-**Since methodology `2026-10-09-a` role 2 runs as one session with subagents of its own** — the
-trader, the one decision-maker, launches the hunters after the freeze — two since `2026-11-27-b`, the list's and then
-the book's — and a sheriff after the book is composed, each reading only its own part of the methodology (methodology
-§15, contract v27), all in the foreground since `2026-10-09-b` (contract v28). None is a role of the contract: all run
-inside role 2's turn, and none commits.
-
-**This section states what the engine IS.** It carries no analytical rule, because a
-rule written here and in the methodology would eventually be written two ways.
-
-| Path | Written by | Retention |
-|---|---|---|
-| `analyst/live.json` | `vps/writer.py` at the start of each run; the Boss's Shortcut when he sends it | one copy, replaced |
-| `analyst/owner.json` | Architect → Boss upload | one copy, replaced |
-| `analyst/state.json` | role 2 | one copy, replaced |
-| `analyst/log/YYYY-MM-DD.md` | role 2 | **permanent, immutable** |
-| `analyst/log/YYYY-MM-DD.hunt.md`, `….book.hunt.md` | role 2 — the run's LIST and BOOK hunters (methodology §16) | **permanent, immutable** |
-| `analyst/paper/**` | `crypto-paper.service` — `vps/paper.py`, the copy-trading paper test (TZ-64, TZ-65); never an input to a run | **permanent, immutable** |
-| `analyst/live-gate.sh` | role 1, under a TZ | live |
-
-**The engine performs no network fetch for PRICES — its frozen prices are the payload's — and that is a measurement
-rather than a preference (TZ-16); since methodology `2026-10-21-a` its LEVELS rest on one market read, the book's.** Measured in the cloud sandbox, every market host was refused at
-CONNECT — `fapi.binance.com`, CoinGecko, `gist.githubusercontent.com`, and
-`data-api.binance.vision` **which inv. 24 permits from a runner**. The runner's egress and
-a session's egress are different networks and neither may be assumed from the other. **Since
-methodology `2026-09-30-b` one market read is in the method, since `2026-10-05-a` two, and since
-`2026-10-08-a` four, none a price behind a level:** item 90's move for the five declared perpetuals, from
-`fapi.binance.com`'s daily klines; item 109's move since a catalyst became public, from the
-same host's klines on the coin's own perpetual; each verdict's scale, from the daily klines of BTC and of the
-coins the verdicts name; and the exchange's listing state, `fapi/v1/exchangeInfo` (§10). **Since
-`2026-10-08-a` the run also reads one file outside its tree:** the announcement stream's record,
-`/var/lib/crypto-auto/announcements.jsonl`, written `0640` by `vps/announce.py` in a directory of the group the
-run unit joins. **Since `2026-10-22-a` a second, the ETF record** `/var/lib/crypto-auto/etf.json`, written `0640` hourly by `vps/etf.py` in the same directory and read by the press since `2026-11-27-b`. **Since TZ-88 a third, the liquidations' record** `/var/lib/crypto-auto/deriv.json`, written `0640` each minute by `vps/liq.py` there and summed by the press (§10). **Since `2026-10-09-a` a fifth class, read by the press since `2026-11-27-b`:** the exchange's positioning
-statistics — `futures/data/openInterestHist`, `topLongShortPositionRatio` and
-`globalLongShortAccountRatio` at four hours over thirty days, and `fapi/v1/fundingRate` — on the same host,
-none a price behind a level, each coin classed against its own month (§10, row «The positioning classes
-are unmeasured»). **Since `2026-10-16-a` a sixth, the trader's:** BTC's four-hour klines on the same host, `fapi/v1/klines?symbol=BTCUSDT&interval=4h&limit=181`, for the BTC map, and one hourly read from a dated print's hour for its reaction — neither a price behind an alt's level — and the hunter's ETF read, at most two searches and one page a run, figures taken as a publication naming its provider states them (§10, row «ETF flow figures have no reachable primary lane») — since `2026-10-22-a` only where TZ-69's record does not stand. **Since `2026-10-21-a` a seventh, the trader's, and the first behind a level:** `vps/book.py --live` on every symbol of `c` and on the methodology's outside-list rows — each perpetual's daily klines, `fapi/v1/klines?symbol=<S>&interval=1d&limit=400`, on the same host — whose states are every side, entry, stop and exit the answer prints (inv. 44), and each entry's forming day, read once more against its stop.
-
-**Since 2026-08-30 the engine runs on a Vultr VPS, and the egress was re-measured there
-rather than inherited (inv. 52).** The sandbox proxy is gone and the picture is different
-by host class, not uniformly better: `federalreserve.gov` open · `bls.gov` and
-`defillama.com` serve their APIs and refuse the rendered page with 403 · `farside.co.uk`
-answers a managed bot challenge · ETF issuer product pages refuse the VPS — BlackRock and
-ARK 403, Grayscale 429, Bitwise 200. **A 403 on a page whose API answers is not a closed
-lane**, which is why the methodology names the machine-readable endpoint as the primary
-artifact. **15.09.2026 added two readings of this machine, both carried in §10.** Every host
-TZ-45 probed for the coin horizon answered except one that does not resolve, and none refused
-— fifteen Discourse forums, `api.github.com`, `gitlab.com`, a Medium feed, `eth.blockscout.com`
-and Binance's announcement list — while the five Senate and `congress.gov` publishers the
-analysis run of the same date needed all refused it. **25.09.2026 added TZ-52's readings of this machine**
-— the Executor's, as its report describes it: Ubuntu 24.04.4, `curl 8.5.0`, no proxy and no curl
-configuration. Every protocol site it asked answered except where a managed challenge or
-`robots.txt` refused — every Medium publication page, `arbitrum.io`, LinkedIn, `forum.skyeco.com` —
-and four reporter feeds, Upbit's API, the Federal Register's API, SEC's search for a declared
-client only and `fapi.binance.com`'s klines on all five declared perpetuals answered (§10).
-
-**`tokenomist.ai` and `cryptorank.io` answer this machine and keep their data behind a key (TZ-22, §10).** An open
-lane is neither an extractable figure nor a permission: both pages are JS-hydrated, and `tokenomist.ai/robots.txt`
-addresses `ClaudeBot`, `Claude-SearchBot` and `anthropic-ai` in a group TZ-22 did not quote, so a methodology naming
-the host would admit it for an agent the host addresses by name.
-
-**TZ-24 closed both questions, and the answer is no.** Permission: `tokenomist.ai` grants
-`Allow: /` to a group naming `ClaudeBot`, `Claude-SearchBot`, `anthropic-ai` and `Claude-User`;
-`cryptorank.io` names no agent beyond `*`. Extractability: both pages DO carry a
-machine-locatable payload without JavaScript — an RSC flight stream of 352 138 B and a
-`__NEXT_DATA__` block of 43 757 B — **and neither payload contains the data a sweep needs.** The
-unlock-events page serves the boolean `isUnlockScheduleEmpty` and no tranche array, and nine
-schedule key names return zero occurrences across the whole document; a fund's rounds page serves
-dated round records whose element schema has no amount, valuation or investor key. The figures
-arrive client-side from the credentialed API that answered 401. **A lane can be open, permitted
-and parseable and still be closed**, and that is why the two verdicts were kept apart: a single
-`usable` label would have named both hosts in §6a and every sweep would have located a payload,
-found nothing in it, and reported an empty result indistinguishable from a quiet market.
-`ANALYST-INSTRUCTIONS.md` §6a recorded the closure so no run re-probed them.
-
-**25.09.2026 reopened one of the two, on a page TZ-24 did not probe.** The Architect's session —
-not this machine — requested the coin page `tokenomist.ai/<id>` for the thirty CoinGecko ids of
-`TOKENS`: the site carries 22 under exactly those ids, and its served HTML states each one's next
-cliff in one sentence, or that the coin is fully unlocked; the eight it does not carry answer 200
-with neither. `ANALYST-INSTRUCTIONS.md` `2026-09-30-c` reads that sentence per coin on every run at
-`reported` — a class that closes a side and opens none — and its first read on this machine,
-26.09.2026T08:31:33–08:32:01Z, answered 200 on all thirty and reproduced the Architect's reading to
-the coin; `2026-09-30-d` extends the same read to the book's candidates and to every book cliff a
-hit dates. `cryptorank.io` and the unlock-events page stay closed (§10). **07.10.2026 closed the coin page too, by the host's own policy:** every page and `robots.txt` answered 403 to the run of that evening, refusing automated access and naming the host's paid API, and `2026-10-08-a` moves the lane to DefiLlama's `emissionsIndex` (§10).
-
-A price reaches the engine as a file in its own tree: `analyst/live.json`, by the same calls whether `vps/writer.py`
-or the Boss's Shortcut writes it. Scraping a rendered Gist page was refused as a transport: a presentation detail with
-no compatibility promise fails by returning something rather than by erroring, and a price behind a stop may not depend
-on that.
-
-**Since 01.09 the payload carries two arrays, and the second one closed the outside-list
-lane the aggregators could not.** `c` is the coin universe plus BTC — 28 plus BTC when
-the Shortcut was written, 30 plus BTC since 03.09.2026, when the Boss updated the producer
-(§10) — validated row
-by row at the gate; `x` is the whole Binance USDⓈ-M perpetual book — 754 rows carrying
-symbol, last, 24-hour high and low, change and turnover. **Membership of `x` and
-tradability on a perpetual are the same fact**, so `ANALYST-INSTRUCTIONS.md` §3B now
-prices an outside-list candidate from it and the two-source web rule is retired: nothing
-is left for that rule to govern, because a coin absent from `x` was never publishable.
-The lane is filtered on the symbol and the turnover — USDT quote, no `_` (dated and
-COIN-M contracts), a nameable crypto underlying, and $10M of 24-hour turnover — and no
-name list is written into the methodology, because a typed list is a second universe
-(inv. 21). **The payload is read by command and never opened**: it is several hundred
-kilobytes, a run needs a handful of rows, and a reader that pulls the whole artifact in
-to reach thirty lines has taken the artifact instead of what it needed. The width is not
-free — each snapshot is a new ~280 KB blob in git history, which §10 carries as an
-archival question and never as a reason to narrow the payload.
-
-**The freshness window is two-sided:** `LIVE_SKEW_SEC = 120` s below, `LIVE_MAX_AGE_SEC
-= 900` s above, one declaration site each, both breaches sharing exit 3 and naming their
-side in stderr. The floor exists because the producer is a phone and the reader is not:
-a one-sided ceiling passes every payload stamped in the future, which is the failure the
-check exists to prevent arriving through the check itself (inv. 51).
-
-**That window is a GATE budget and was never a RUN budget, and the two were conflated
-until 31.08.** The gate reads a file once; a run reads state, freezes geometry, hunts
-catalysts, sweeps, composes, writes state and log, commits, and sends. Methodology §5
-measured price age at the moment of SENDING, so a run doing the second job honestly
-arrived at composition with the ceiling spent, and a run never pulls its price again.
-Since `ANALYST-INSTRUCTIONS.md` revision `2026-09-01-a` the stage order is binding and
-levels are FROZEN at gate step 4, before any search: the anchoring price is fixed with
-them, every later stage is subtractive, and an aged freeze demotes `СЕЙЧАС` to `ЖДАТЬ`
-instead of deleting the level. **Revision `2026-09-01-d` removed that demotion too, and
-the reason is inv. 57.** The demotion rested on no measurement: the engine cannot re-pull,
-so a later moment compares the same number against a longer wait and can only subtract.
-The `СЕЙЧАС`/`ЖДАТЬ` split is now decided once, at the freeze, and the row prints the
-frozen price beside the zone — a dated claim the Boss checks against his own screen in a
-second. **Nothing about the constant changed, in either revision.** What changed twice is
-the object it was applied to, and the second correction is what made the first one hold:
-after `-a` a thorough run still emptied its own best-trades section, because four sweeps,
-a catalyst hunt and composition do not fit in fifteen minutes and were never meant to.
-
-**The Boss's production trigger is a third spelling, not a third mode.** `ANALYZE
-TODAY'S CRYPTO MARKET AND DETERMINE THE STRATEGY FOR ENTERING ALTCOINS ON BINANCE
-FUTURES.` selects role 2 and runs methodology §2's skeleton identically to `Анализ
-крипторынка`. It lives in `EXECUTOR-INSTRUCTIONS.md` §4 and in the methodology's §0, and
-the pair moves together: §4 is the only place a role is selected, so a string present in
-one file and absent from the other is an unrecognised trigger that stops the run.
-
-**`analyst/live-gate.sh` is the blocking gate and returns an exit code** (inv. 29),
-one distinct class per failure: unreadable or unparseable 2 · stale 3 · `n ≠ len(c)` 4
-· a `tokens[]` symbol absent 5 · a price that does not cast to a finite positive 6 ·
-zero rows compared 7 (inv. 22) · `tokens[]` unreadable 8. A non-zero exit removes
-every price level from the answer and nothing else; the regime, the catalysts and the
-verdict are still produced. The universe is cut from `tokens[]` at run time and never
-typed (inv. 21), and the selftest's fixtures are generated from that same parse, so a
-change to `tokens[]` cannot leave the selftest behind.
-
-**The cast is explicit because `jq` is not safe on this payload.** Every value except
-top-level `n` is a JSON string, and `jq '.p|tonumber'` accepts `"Infinity"` and
-`"1e999"` as finite-looking positives while `"NaN"` passes a naive range check *by
-failing it*: `NaN > 0` and `NaN <= 0` are both false. The validator uses
-`float()` with `math.isfinite(x) and x > 0`, which rejects all four.
-
-**The gate is wired into `bench.yml` as step 13** (inv. 37) — `--selftest`, 14
-known-answer cases, 40 assertions, offline (12 failing × 3 + 2 passing × 2). That step, not a fingerprint entry, is why
-`live-gate.sh` is trustworthy after the session that wrote it ended; adding the script
-to the `## 0` table would put a hash in every TZ header for a file whose behaviour is
-already under a control. **`bench/backtest_guard_bench.py` is step 14 on the same argument**
-and is likewise absent from that table (§0).
-
-**The two workflows treat this tree differently, on purpose.** `main.yml` ignores
-`analyst/**` whole: no file here, script included, is a reason to start the bot, redraw 30
-coins through CoinGecko and rewrite the live Gist. Before TZ-17 it ignored none of them, so
-the engine saving its own state did exactly that, with a retry doubling the draw.
-`bench.yml` ignores FIVE paths in this tree and only three of them are the analyst's:
-`analyst/state.json`, `analyst/live.json`, `analyst/log/**`. `analyst/live-gate.sh` is
-deliberately absent because it is code whose control is step 13, and the wider form excluded
-the gate script from its own gate (inv. 53, measured on the runner: run `33254342462`, a push
-carrying only the script, which started nothing under the old filter). `analyst/README.md`
-needs no entry; `'**.md'` covers it.
-
-**The fourth path is `analyst/owner.json` and it breaks the rule the other three follow.**
-It is written by the Architect and pushed by the Boss, so it is neither the analyst's data nor
-a control — and every upload of it fired the whole gate. TZ-30 added it as an exact literal
-while opening the workflow for another reason (inv. 52), and **the proof inv. 53 demands was
-taken on the runner 06.09.2026**: a push carrying only that file started the Pages build and
-no `Bench gate`. The reading is what makes the entry a control; the literal alone was a
-reading of the pattern, which is the thing inv. 53 refuses.
-
-**The fifth path is `analyst/paper/**`, and it stands where the fourth does.** The paper-test recorder,
-`vps/paper.py` (TZ-64), pushes its records there several times a day; they are neither the analyst's data nor a
-control — no gate step reads them, and the recorder's own control is the selftest the deployer runs before it
-installs a `vps` tree. The entry is a mask because the path holds many records and no control (inv. 53's question),
-and **the proof inv. 53 demands was taken on the runner 16.10.2026 by TZ-64's C4:** the implementation's push
-`2ed13b2`, carrying `vps/**` and `bench.yml`, started `Bench gate` run `38956367050`, and `d6e0c59` and `843ba3f`,
-which added and removed only `analyst/paper/probe.json`, started none.
-
-**The sixth and seventh paths are `analyst/press/**` and `analyst/score/**` (TZ-87):** the run unit commits each
-press's record, brief and usage there, and the closed trades of the scorecard's two ledgers — data, whose control is the
-selftest the deployer runs; TZ-87's block C proves on the runner that a push carrying only them starts no `Bench gate`.
-
-**That narrowing creates a coupling and it is deliberate.** Any NEW file the analyst writes
-must be added to `bench.yml`'s list, or it starts a 14-step gate on every analysis run.
-Making the coupling mechanical would need the written set to exist as data that both the
-filter and a bench read, i.e. a second list of three paths — rejected as worse than the
-coupling it removes (inv. 20). The failure is loud and costs runner minutes, which is the
-direction to fail in.
-
-**Since TZ-23 `main.yml` filters `push` with a `paths` allow-list and no `paths-ignore`.**
-The two cannot coexist on one event, so adopting the list DELETED the exclusions rather
-than joining them — an allow-list needs none, because everything unnamed is already out.
-The list is two literal paths, `main.py` and `.github/workflows/main.yml`, derived from
-`main.py`'s source at execution time and never typed: the bot opens no file, imports no
-repository module and reaches CoinGecko and the Gist over HTTP only, so `catalysts.json`,
-`journal/**` and every future unnamed path now start nothing. `workflow_dispatch` is
-unfiltered, so the phone's 17 daily runs sit outside this filter entirely and no list
-written here can stop them — that is the whole safety argument and it is checked, not
-assumed. **The coupling now runs the other way and into the worse direction:** the list
-must GROW the first time the bot learns to read a repository file, and a forgotten entry
-withholds a run quietly while `coeffs.json` ages, where inv. 53's forgotten entry only
-burned runner minutes loudly. No bench can hold it — a control over a trigger would have
-to observe the trigger, and `main.yml`'s `push` filter is unreachable from any `claude/**`
-push — so the coupling is carried by the Russian comment beside the list and nowhere
-else.
-
-**`analyst/owner.json` is the owner's channel into the engine, and it exists because the
-Boss does not talk to the engine.** He addresses the Architect; the role table forbids
-making him relay a technical fact between the two systems. Methodology §11 nevertheless
-declared a position «on «вошёл в SOL ЛОНГ»» — a clause inherited from the chat-era engine,
-where such a sentence could actually be said. **With no channel, the relay was the only
-route the information had, and the Architect took it**, telling the Boss to inform the
-engine himself. A rule with no mechanism behind it is broken by whoever needs the
-information to move. The file is written by the Architect, uploaded by the Boss on the
-single existing channel, read at gate step 3 and never written by the engine (§13): an
-input a system can edit has stopped being an input. Its content has two
-opposite standings — the owner's own facts, `capital` and the `risk` policy he delegated on 30.09.2026,
-taken as given, and `vectors`, hypotheses with no authority at all, resolved against a primary or
-reported unresolved,
-because an owner's assertion is not a source (inv. 39) and the place that rule must hold
-hardest is the place it is least comfortable.
-
-**Two states are permanent and different.** `analyst/state.json` is the working set —
-one copy, replaced every run, carrying only what is currently true. `analyst/log/**`
-is evidence — written once, never reopened, in the standing of a journal record
-(inv. 38). Merging them would make the working set grow without bound and the evidence
-rewritable, which is the pairing §3.13 already uses.
-
-**The engine never writes `catalysts.json`** (inv. 39). That registry vetoes the
-board's verdict and its `confirmed` flag is the compensating control for an
-externalised file; an analysis run able to edit it would turn one file write into a
-silent change to production behaviour. A discovered event that deserves an entry is a
-line in the day log, and the Architect turns it into a TZ or does not.
-
-**The state was seeded empty, never imported.** The Gist copy written by the Shortcut
-from a printed chat block carries 211 pairs of typographic quotes and an abbreviated
-item schema; it fails `json.loads` at character 1, and an unparseable state file stops
-an analysis run outright. Importing it would have stopped every future run — a file
-that exists, looks right and is refused.
+```
+SHERIFF <stem>
+T1 KEEP
+T2 STRIKE <cause> — «<the field or line, copied>» — <one sentence: why a professional refuses it>
+T3 CUT <cause> — «<the field or line, copied>» — <one sentence>
+… one line per ticket, in ticket order …
+FINDING contradiction — «<the line to repair, copied>» — <one sentence: what it disagrees with>
+FINDING <what> — «<the line, copied>» — <one sentence>
+… or the one line: FINDINGS none
+```
