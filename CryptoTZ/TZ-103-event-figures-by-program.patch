@@ -1,0 +1,522 @@
+diff --git a/vps/press.py b/vps/press.py
+index d17f0d0..af59f85 100644
+--- a/vps/press.py
++++ b/vps/press.py
+@@ -74,7 +74,6 @@ CG_URL = ("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=
+ CG_ROWS = 100
+ CG_PREFIXES = ("1000000", "10000", "1000", "1M")
+ # Methodology section 15's hunter prompt.
+-MOVERS = 3
+ FORWARD_MAX = 3
+ # Methodology section 16, the positioning read.
+ POS_LIMIT, POS_K, POS_MIN, POS_DAY, POS_FUND_D, FUND_LOOKBACK_D = 180, 42, 84, 6, 14, 30
+@@ -82,7 +81,8 @@ POS_LIMIT, POS_K, POS_MIN, POS_DAY, POS_FUND_D, FUND_LOOKBACK_D = 180, 42, 84, 6
+ MAP_LIMIT, MAP_W, CORRIDOR_H = 181, 42, 48
+ HOURS_D = 90                  # the days of BTC's hours its volatility is read on, main.py's own window
+ TRIGGER_SD = 0.25             # a scenario line stands at least this much of a four-hour deviation from the price
+-SCALE_DAYS, CLASS_DAYS, CLASS_MIN = 30, 365, 4
++SCALE_DAYS = 30
++WINDOW_D = 7                  # the days ahead of the freeze whose events the answer prints
+ FUNDING_HOT = 0.0001           # 0.01 %
+ QQQ_BAND = 1.0                 # per cent
+ WORLD = ("BZUSDT", "XAUUSDT", "QQQUSDT", "SPYUSDT")
+@@ -125,8 +125,11 @@ REFUSAL_RU = {"forming-day": "\u0441\u0442\u043e\u043f \u0443\u0436\u0435 \u0437
+               "large": "\u043a\u0440\u0443\u043f\u043d\u044b\u0435 \u0438\u0433\u0440\u043e\u043a\u0438 \u043f\u0440\u043e\u0442\u0438\u0432"}
+ CROWD_WARN = {1: "\u0422\u043e\u043b\u043f\u0430 \u0443\u0436\u0435 \u0432 \u043b\u043e\u043d\u0433\u0435", -1: "\u0422\u043e\u043b\u043f\u0430 \u0443\u0436\u0435 \u0432 \u0448\u043e\u0440\u0442\u0435"}
+ LIQUIDITY_WARN = "\u041c\u0430\u043b\u043e \u043b\u0438\u043a\u0432\u0438\u0434\u043d\u043e\u0441\u0442\u0438"
++PAST = "\u2714\ufe0f \u0443\u0436\u0435 \u0431\u044b\u043b\u043e"
+ GATE_SENTENCE = "\u041d\u0443\u0436\u0435\u043d \u0441\u0432\u0435\u0436\u0438\u0439 \u0441\u043d\u0438\u043c\u043e\u043a \u2014 \u0437\u0430\u043f\u0443\u0441\u0442\u0438 LIVE SNAP."
+ ANSWER_MARK, APPENDIX_MARK = "## Answer as sent", "## Appendix"
++# A move the answer prints of a coin's two days: `XXX **\u00b1a%**` where the word is neutral, `XXX **\u2212a\u2026\u2212b%**` where it signs.
++MOVE = re.compile("([A-Z0-9]+) \\*\\*(?:\u2248 )?([\u00b1+\u2212])([0-9]+\\.[0-9])(?:\u2026[+\u2212]?([0-9]+\\.[0-9]))?%\\*\\*")
+ MODES = ("press", "brief", "final", "hunter", "state", "scale", "check")
+ BANNED = ("\u0438\u043d\u0442\u0435\u0440\u0435\u0441\u043d\u043e", "\u0441\u0442\u043e\u0438\u0442 \u0441\u043b\u0435\u0434\u0438\u0442\u044c", "\u043f\u043e\u0442\u0435\u043d\u0446\u0438\u0430\u043b\u044c\u043d\u044b\u0439 \u0441\u0435\u0442\u0430\u043f", "\u043c\u043e\u0436\u0435\u0442 \u0434\u0432\u0438\u043d\u0443\u0442\u044c\u0441\u044f", "\u043f\u043e\u0434\u043e\u0436\u0434\u0451\u043c \u0438 \u043f\u043e\u0441\u043c\u043e\u0442\u0440\u0438\u043c",
+           "\u0432\u043e\u0437\u043c\u043e\u0436\u043d\u043e \u0431\u044b\u0447\u0438\u0439")
+@@ -967,32 +970,15 @@ def closes(bars):
+     return [b[4] for b in bars]
+ 
+ 
+-def scale_of(bars, dates=None):
+-    """Section 4's measured scale on closed daily bars (oldest first, one a UTC day): `ordinary`, two-day's median
+-    and upper quartile over the thirty closed days, and with `dates` the class -- two-day of the UTC day after each
+-    dated instance in the 365 days before -- or two-day standing in under four instances. Per cent."""
++def scale_of(bars):
++    """Section 4a's scale on closed daily bars (oldest first, one a UTC day): `ordinary`, and two-day's median and
++    upper quartile, over the thirty closed days. Per cent."""
+     cl = closes(bars)
+     if len(cl) < SCALE_DAYS + 3:
+         return None
+     day = [abs(cl[i] / cl[i - 1] - 1) for i in range(len(cl) - SCALE_DAYS, len(cl))]
+     two = [abs(cl[i] / cl[i - 2] - 1) for i in range(len(cl) - SCALE_DAYS, len(cl))]
+-    out = dict(ordinary=median(day) * 100, two_med=median(two) * 100, two_q75=quartile(two, 0.75) * 100)
+-    cls = []
+-    if dates:
+-        index = {utc_day(b[0]): i for i, b in enumerate(bars)}
+-        last = utc_day(bars[-1][0])
+-        for d in dates:
+-            if not (last - timedelta(days=CLASS_DAYS) <= d <= last):
+-                continue
+-            i = index.get(d)
+-            if i is None or i < 1 or i + 1 >= len(cl):
+-                continue
+-            cls.append(abs(cl[i + 1] / cl[i - 1] - 1))
+-    if len(cls) >= CLASS_MIN:
+-        out.update(lo=median(cls) * 100, hi=quartile(cls, 0.75) * 100, n=len(cls), stand_in=False)
+-    else:
+-        out.update(lo=out["two_med"], hi=out["two_q75"], n=len(cls), stand_in=True)
+-    return out
++    return dict(ordinary=median(day) * 100, two_med=median(two) * 100, two_q75=quartile(two, 0.75) * 100)
+ 
+ 
+ def btc_map(p, payload_hl, daily_closed, bars4, vol, sigma_day, chase_sd):
+@@ -1357,7 +1343,9 @@ def press(tree, now=None, net=None, day_of=None, score_paths=(SCORE_JSON, SCORE_
+         except Exception as exc:
+             lanes["hours"] = "unread " + exc.__class__.__name__
+     rec["regime"] = reg
+-    scale = scale_of(btc_read[2]) if btc_read[2] else None
++    # What each coin moves in two days, the range the answer prints beside its events (section 4): TZ-103.
++    rec["scale"] = {s: sc for s, sc in ((s, scale_of(bars or [])) for s, (_, _, bars, _) in read.items()) if sc}
++    scale = rec["scale"].get("BTCUSDT")
+     rec["btc"]["scale"] = scale
+     if btc and reg and btc_read[2]:
+         try:
+@@ -1487,12 +1475,9 @@ def can_card(st):
+ 
+ 
+ def hunter_prompt(stem, freeze, c, x, outside, read, cards_list, book_rows, forward, turnover, etf_state):
+-    """Methodology section 15's hunter prompt, every line filled from the press. 'Turnover order' and 'Movers, list'
+-    name only the list coins whose book state can carry a card (methodology section 16, TZ-91)."""
+-    med = median([r["chg"] for r in c if r["chg"] is not None]) or 0.0
++    """Methodology section 15's hunter prompt, every line filled from the press. 'Turnover order' names only the list
++    coins whose book state can carry a card (methodology section 16, TZ-91)."""
+     search = [r for r in c if can_card(read.get(r["s"], ({},))[0])]
+-    movers = sorted((r for r in search if r["chg"] is not None), key=lambda r: -abs(r["chg"] - med))[:MOVERS]
+-    out_movers = sorted((r for r in outside if r["chg"] is not None), key=lambda r: -abs(r["chg"]))[:MOVERS]
+     signal = []
+     seen = set()
+     for cd in cards_list:
+@@ -1502,9 +1487,6 @@ def hunter_prompt(stem, freeze, c, x, outside, read, cards_list, book_rows, forw
+ 
+     def names(rows):
+         return " ".join(rows) if rows else "none"
+-
+-    def mv(rows):
+-        return ", ".join("%s %+.3f%%" % (r["s"], r["chg"]) for r in rows) if rows else "none"
+     read_outside = [r["s"] for r in outside if read.get(r["s"], ({},))[0].get("state") not in ("unread", None)]
+     return "\n".join([
+         "You are the HUNTER of analysis run %s, freeze %s, in the repository at the working" % (stem, iso_z(freeze)),
+@@ -1512,8 +1494,6 @@ def hunter_prompt(stem, freeze, c, x, outside, read, cards_list, book_rows, forw
+         "Read what it prints and do exactly what it says. Read nothing of that file it does not name.",
+         "List coins: " + names([r["s"] for r in c]),
+         "Turnover order: " + names([r["s"] for r in sorted(search, key=lambda r: -r["qv"])]),
+-        "Movers, list: " + mv(movers),
+-        "Movers, outside: " + mv(out_movers),
+         "Book rows, long lane: " + names(book_rows[1]),
+         "Book rows, short lane: " + names(book_rows[-1]),
+         "Outside rows: " + names(read_outside),
+@@ -1858,46 +1838,28 @@ def final(rec, rows, etf, owner, index_html):
+ # ------------------------------------------------------------------ scale: a verdict's range
+ 
+ def parse_item(text):
+-    m = re.fullmatch(r"([A-Z0-9]+)(?:@([0-9T:\-]+Z?))?(?::([0-9,\-]+))?", text)
++    m = re.fullmatch(r"([A-Z0-9]+)@([0-9T:\-]+Z?)", text)
+     if not m:
+         raise ValueError("item: %s" % text)
+-    dates = [date.fromisoformat(d) for d in m.group(3).split(",")] if m.group(3) else []
+-    at = datetime.fromisoformat(m.group(2).replace("Z", "+00:00")) if m.group(2) else None
+-    if at is not None and at.tzinfo is None:
+-        at = at.replace(tzinfo=timezone.utc)
+-    return m.group(1), at, dates, bool(m.group(2)) and "T" not in m.group(2)
++    at = datetime.fromisoformat(m.group(2).replace("Z", "+00:00"))
++    return m.group(1), at if at.tzinfo else at.replace(tzinfo=timezone.utc), "T" not in m.group(2)
+ 
+ 
+ def scale_lines(rec, items, net):
+-    """Per item: the range in per cent (section 4) and, with @ISO, the move since that publication -- the frozen
+-    price over the close of that hour -- and its age."""
+-    out = []
+-    freeze = datetime.fromisoformat(rec["freeze"].replace("Z", "+00:00"))
+-    fms = ms_of(freeze)
+-    prices = rec.get("prices") or {}
++    """Per SYM@ISO: the move since that publication -- the frozen price over the close of that hour -- and its age
++    (section 4)."""
++    out, freeze = [], datetime.fromisoformat(rec["freeze"].replace("Z", "+00:00"))
+     for text in items:
+-        sym, at, dates, day_only = parse_item(text)
+         try:
+-            rows = klines(net, sym, "1d", 400)
+-            sc = scale_of([r[:5] for r in rows if r[5] < fms], dates)
+-            if sc is None:
+-                out.append("%s: unread (short history)" % sym)
+-                continue
+-            line = "%s: \u2248 \u00b1%.1f%% \u00b7 range %.1f\u2026%.1f%% (%s) \u00b7 ordinary %.2f%% \u00b7 two-day %.2f%%/%.2f%%" % (
+-                sym, sc["lo"], sc["lo"], sc["hi"], ("two-day stands in, %d instances" % sc["n"]) if sc["stand_in"]
+-                else "%d instances" % sc["n"], sc["ordinary"], sc["two_med"], sc["two_q75"])
+-            p = prices.get(sym)
+-            if at is not None and p:
+-                h = (klines_at(net, sym, ms_of(at), "1d", 1) if day_only
+-                     else klines_at(net, sym, ms_of(at.replace(minute=0, second=0, microsecond=0))))
+-                if h:
+-                    age = (freeze - at).total_seconds()
+-                    line += " \u00b7 \u0441 \u043f\u0443\u0431\u043b\u0438\u043a\u0430\u0446\u0438\u0438 %s%% (%s)" % (
+-                        pct((p / h - 1) * 100), "%d \u0434\u043d." % (age // 86400) if age >= 86400 else
+-                        "%d \u0447" % (age // 3600) if age >= 3600 else "<1 \u0447")
+-            out.append(line)
++            sym, at, day_only = parse_item(text)
++            h = (klines_at(net, sym, ms_of(at), "1d", 1) if day_only
++                 else klines_at(net, sym, ms_of(at.replace(minute=0, second=0, microsecond=0))))
++            age = (freeze - at).total_seconds()
++            out.append("%s: \u0441 \u043f\u0443\u0431\u043b\u0438\u043a\u0430\u0446\u0438\u0438 %s%% (%s)" % (
++                sym, pct((rec["prices"][sym] / h - 1) * 100), "%d \u0434\u043d." % (age // 86400) if age >= 86400 else
++                "%d \u0447" % (age // 3600) if age >= 3600 else "<1 \u0447"))
+         except Exception as exc:
+-            out.append("%s: unread %s" % (sym, exc.__class__.__name__))
++            out.append("%s: unread %s" % (text, exc.__class__.__name__))
+     return out
+ 
+ 
+@@ -2032,6 +1994,34 @@ def check(rec, answer, log_text, state, owner, index_html):
+     printed = [l for l in lines if l.startswith("\U0001f30d **\u0420\u044b\u043d\u043e\u043a:**")]
+     c("the market word is the count's", bool(printed) and any(w.lower() in printed[0].lower() for w in words),
+       printed[0] if printed else "no \u00ab\U0001f30d \u0420\u044b\u043d\u043e\u043a:\u00bb line")
++    if rec.get("scale"):
++        # TZ-103: what a coin moves in two days, when an event falls and what the run covered are the press's figures.
++        when = [event_line(rec, h, at).rsplit(" \u00b7 ", 1)[0] for h, at, _ in window(state or {}, rec)]
++        days = [" ".join(x.split(" \u00b7 ")[:-1]) for x in when]
++        part, off, late = "", [], []
++        for l in lines:
++            part, said = l if l.startswith("# ") else part, None
++            if part.startswith("# \u20bf BTC") and "\u043e\u0431\u044b\u0447\u043d\u044b\u0439 \u0445\u043e\u0434" in l:
++                got = re.findall("\\*\\*[\u00b1+\u2212]([0-9.]+)%", l)
++                off += [] if got == two_days(rec, "BTC") else ["BTC " + "/".join(got)]
++            if l.startswith("\U0001f4c5 **\u0413\u043b\u0430\u0432\u043d\u043e\u0435 \u0441\u043e\u0431\u044b\u0442\u0438\u0435:**") and " \u00b7 " in l:
++                said = l.rsplit(" \u00b7 ", 1)[1]
++                said = None if "\u0447\u0435\u0440\u0435\u0437" in said else (said, days)
++            if part.startswith("# \U0001f4c5"):
++                head = re.fullmatch(r"\*\*\S+ ((?:%s) \d\d\.\d\d.*)\*\*" % "|".join(WEEKDAYS), l)
++                if head and PAST not in l:
++                    said = head[1].replace(" \u0422\u0431\u0438\u043b\u0438\u0441\u0438", ""), when
++                if l.startswith("\u2022 "):
++                    said = l[2:].split(" \u00b7 ")[0], days
++                if l.startswith(("\u0412\u043b\u0438\u044f\u043d\u0438\u0435:", "\u2022 ")):
++                    off += ["%s %s%s" % (name, a, "\u2026" + b if b else "") for name, sign, a, b in MOVE.findall(l)
++                            if bool(b) == (sign == "\u00b1") or ([a, b] if b else [a]) != (two_days(rec, name) or [])[:2 if b else 1]]
++            late += [said[0]] if said and said[0] not in said[1] else []
++        c("every two-day move is its coin's own", not off, ", ".join(off[:4]))
++        c("every event ahead prints the state's day, hour and distance", state is None or not late, ", ".join(late[:4]))
++        got = [l for l in lines if l.startswith("\U0001f50e")]
++        c("the coverage line is the press's", state is None or len(got) == 1 and (
++            got[0].startswith("\U0001f50e \u041f\u043e\u0438\u0441\u043a \u043a\u0430\u043d\u0434\u0438\u0434\u0430\u0442\u043e\u0432 \u043d\u0435\u043f\u043e\u043b\u043d\u044b\u0439: ") or got[0] == coverage_line(rec, state)), " | ".join(got) or "none")
+     if log_text is not None:
+         card_lines = [l for l in log_text.splitlines() if l.startswith("CARD|")]
+         c("one CARD line per card", len(card_lines) == len(cards), "%d/%d" % (len(card_lines), len(cards)))
+@@ -2078,17 +2068,65 @@ def state_write(state, rec, payload_c):
+     return state, deleted
+ 
+ 
++def two_days(rec, name):
++    """What a coin moves in two days as the answer prints it (section 4) -- its median and its upper quartile, or None."""
++    scale = rec.get("scale") or {}
++    sc = next((scale[p + name + "USDT"] for p in ("",) + CG_PREFIXES if p + name + "USDT" in scale), None)
++    return ["%.1f" % sc["two_med"], "%.1f" % sc["two_q75"]] if sc else None
++
++
++def window(state, rec):
++    """The horizon's entries inside section 2's window -- seven days from the freeze and the twenty-four hours before
++    it --, soonest first: (entry, its minute or None, whether it lies ahead). A day with no minute counts whole."""
++    freeze, out = datetime.fromisoformat(rec["freeze"].replace("Z", "+00:00")), []
++    lo, hi = freeze - timedelta(hours=24), freeze + timedelta(days=WINDOW_D)
++    for h in state.get("horizon") or []:
++        day, t = date.fromisoformat(str(h.get("d"))[:10]), str(h.get("t"))
++        at = (datetime.fromisoformat("%sT%s:00+00:00" % (day, t)) if re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", t)
++              else None)
++        if lo <= at <= hi if at else lo.date() <= day <= hi.date():
++            out.append((h, at, at >= freeze if at else day >= tbilisi(freeze).date()))
++    return sorted(out, key=lambda x: (str(x[0]["d"]), str(x[0].get("t") or "")))
++
++
++def event_line(rec, h, at):
++    """What the answer prints of an event (section 2): its day and hour in Tbilisi, how far ahead it lies, and what its
++    coin moves in two days, BTC where it names none -- the median, then the upper quartile (section 4)."""
++    freeze = datetime.fromisoformat(rec["freeze"].replace("Z", "+00:00"))
++    day, name = tbilisi(at) if at else date.fromisoformat(str(h["d"])[:10]), h.get("sym") or "BTC"
++    if at:
++        n = (at - freeze).total_seconds() / 3600
++        far = PAST if n < 0 else "\u0447\u0435\u0440\u0435\u0437 <1 \u0447" if n < 1 else "\u0447\u0435\u0440\u0435\u0437 %d \u0447" % whole(n) if n < 48 else "\u0447\u0435\u0440\u0435\u0437 %d \u0434\u043d." % whole(n / 24)
++    else:
++        n = (day - tbilisi(freeze).date()).days
++        far = PAST if n < 0 else "\u0447\u0435\u0440\u0435\u0437 %d \u0434\u043d." % n if n else "\u0441\u0435\u0433\u043e\u0434\u043d\u044f"
++    move = two_days(rec, name)
++    return "%s %s%s \u00b7 %s \u00b7 %s" % (
++        WEEKDAYS[day.weekday()], day.strftime("%d.%m"), day.strftime(" \u00b7 %H:%M") if at else "", far,
++        "%s \u00b1%s\u2026%s%%" % (name, *move) if move else "\u0445\u043e\u0434 \u043d\u0435 \u0438\u0437\u043c\u0435\u0440\u0435\u043d")
++
++
++def coverage_line(rec, state):
++    """Section 2's coverage line of a hunt that completed: the list coins the book read, the outside rows it read, and
++    the events of the next seven days some publisher or dated record stands behind."""
++    read = [s for s, st in rec["states"].items() if st.get("state") != "unread"]
++    n = sum(1 for s in read if s in rec["list"])
++    word = ("\u043c\u043e\u043d\u0435\u0442\u0430" if n % 10 == 1 and n % 100 != 11 else "\u043c\u043e\u043d\u0435\u0442\u044b" if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14)
++            else "\u043c\u043e\u043d\u0435\u0442")
++    return "\U0001f50e \u041f\u0440\u043e\u0432\u0435\u0440\u0435\u043d\u043e: %d %s \u0441\u043f\u0438\u0441\u043a\u0430 + %d \u0432\u043d\u0435 \u0441\u043f\u0438\u0441\u043a\u0430 \u00b7 \u0441\u043e\u0431\u044b\u0442\u0438\u0439 \u043d\u0430 %d \u0434\u043d\u0435\u0439: %d" % (
++        n, word, len(read) - n, WINDOW_D, sum(1 for h, _, ahead in window(state, rec) if ahead and h.get("dclass") != "none"))
++
++
+ def state_view(state, rec, sec6, search=None):
+     """What the trader checks against the file after the hunt (items 91, 99 and 104), in a few lines. With search, a
+     coin lane is named unread only for a coin of 'Turnover order' (methodology section 16, TZ-91)."""
+     freeze = datetime.fromisoformat(rec["freeze"].replace("Z", "+00:00"))
+-    lo, hi = (freeze - timedelta(hours=24)).date(), (freeze + timedelta(days=7)).date()
+     out = ["STATE v%s \u00b7 d %s \u00b7 ts %s \u00b7 sec6_md5 now %s" % (state.get("v"), state.get("d"), state.get("ts"), sec6)]
+-    hz = state.get("horizon") or []
+-    inside = [h for h in hz if lo <= date.fromisoformat(str(h.get("d"))[:10]) <= hi] if hz else []
+-    out.append("horizon %d \u00b7 in the window %d:" % (len(hz), len(inside)))
+-    out += ["  %s \u00b7 %s \u00b7 %s%s \u00b7 %s \u00b7 %s" % (h.get("id"), h.get("sym") or "\u2014", h.get("d"), " " + h["t"] if h.get("t") else "",
+-                                            h.get("dclass"), h.get("cls")) for h in sorted(inside, key=lambda h: str(h.get("d")))]
++    inside = window(state, rec)
++    out.append("horizon %d \u00b7 in the window %d, each with what the answer prints of it:" % (len(state.get("horizon") or []), len(inside)))
++    out += ["  %s \u00b7 %s \u00b7 %s%s \u00b7 %s \u00b7 %s \u2192 %s" % (
++        h.get("id"), h.get("sym") or "\u2014", h.get("d"), " " + h["t"] if h.get("t") else "", h.get("dclass"), h.get("cls"),
++        event_line(rec, h, at)) for h, at, _ in inside]
+     sw = state.get("sweeps") or {}
+ 
+     def age(d):
+@@ -2242,7 +2280,8 @@ def main(argv=None):
+         bases = [base_name(r["s"]) for r in rows if r["s"] != "BTCUSDT"]
+         search = [base_name(r["s"]) for r in rows if r["s"] != "BTCUSDT" and can_card((rec.get("states") or {}).get(r["s"]))]
+         print("\n".join(state_view(state, rec, sec6_md5(meth), set(search))
+-                        + ([] if a.write else state_items(state, rec, meth, bases, search))), flush=True)
++                        + ([] if a.write else state_items(state, rec, meth, bases, search) + [coverage_line(rec, state)])),
++              flush=True)
+         return 0
+     with open(a.answer, encoding="utf-8") as fh:
+         answer = fh.read()
+diff --git a/vps/selftest.py b/vps/selftest.py
+index 065d63c..9f9c473 100644
+--- a/vps/selftest.py
++++ b/vps/selftest.py
+@@ -5149,8 +5149,14 @@ def af_score(tmp):
+     return path, held
+ 
+ 
++# The week the composed answer prints: a print of the whole market, then a coin's unlock.
++AF_STATE = {"horizon": [dict(id="print", d=str(AF_FREEZE.date() + timedelta(days=1)), t="12:30", sym=None, dclass="primary", cls="B"),
++                        dict(id="cliff", d=str(AF_FREEZE.date() + timedelta(days=3)), sym="AAA", dclass="reported", cls="A")]}
++
++
+ def af_answer(rec, final_lines, cards, warned=()):
+     """An answer composed from the press's own lines, as the methodology's skeleton prints them."""
++    (day, hour, far, _), (cliff, _, _) = [press.event_line(rec, h, at).split(" · ") for h, at, _ in press.window(AF_STATE, rec)]
+     by = {(press.base_name(cd["sym"]), cd["side"]): cd for cd in rec["cards"]}
+     money = {}
+     cur = None
+@@ -5166,7 +5172,8 @@ def af_answer(rec, final_lines, cards, warned=()):
+     out = ["# 📊 АНАЛИЗ РЫНКА · Binance Futures"] + rec["head"] + ["", "# 🧭 ГЛАВНОЕ — ЧТО ДЕЛАТЬ",
+                                                                   "⚡ **Войти сейчас:** " + now,
+                                                                   "⏳ **Ждать сигнала:** " + wait,
+-                                                                  "🌍 **Рынок:** ⚪ %s · перевеса нет" % word, "",
++                                                                  "🌍 **Рынок:** ⚪ %s · перевеса нет" % word,
++                                                                  "📅 **Главное событие:** отчёт о занятости · %s %s" % (day, hour), "",
+                                                                   "# 🏆 ЛУЧШИЕ СДЕЛКИ"]
+     for rank, (coin, side, kind) in enumerate(cards, 1):
+         cd = by[(coin, side)]
+@@ -5185,12 +5192,19 @@ def af_answer(rec, final_lines, cards, warned=()):
+                     "**Цель:** ≈ $`%s` (%s%%)" % (press.px(cd["target"], p), press.pct(cd["pct_target"]))]
+         out += money[rank] + (["⚠️ %s — риск уменьшен вдвое" % " · ".join(cd["warn"] or ["Толпа уже в шорте"])]
+                               if coin in warned else []) + [""]
+-    mp = rec["btc"]["map"]
+-    out += [press.BREAK, "# ₿ BTC — ПРОГНОЗ НА 24–48 ЧАСОВ", "```", " %s ◄ ЦЕНА СЕЙЧАС" % press.usd(mp["p"]), "```",
++    mp, two = rec["btc"]["map"], {s: (sc["two_med"], sc["two_q75"]) for s, sc in rec["scale"].items()}
++    out += [press.coverage_line(rec, AF_STATE), press.BREAK, "# ₿ BTC — ПРОГНОЗ НА 24–48 ЧАСОВ",
++            "⚪ **НЕЙТРАЛЬНО** · обычный ход **±%.1f%%** · каждый 4-й раз больше **±%.1f%%**" % two["BTCUSDT"],
++            "```", " %s ◄ ЦЕНА СЕЙЧАС" % press.usd(mp["p"]), "```",
+             "**Коридор:** $%s – $%s" % (press.usd(mp["corridor"][0]), press.usd(mp["corridor"][1])),
+             "🔴 **Падение:** 4-часовая свеча закроется ниже $%s" % press.usd(mp["bull"]), "", "# 🌍 РЫНОК"]
+     out += rec["blocks"]["world"] + ["", "# 📈 ДЕРИВАТИВЫ BTC"] + rec["blocks"]["deriv"] + ["", "# 👥 ПОЗИЦИИ НА BINANCE"]
+-    out += rec["blocks"]["positions"] + ["", "# 💵 ПОТОКИ В ETF США · млн $"] + rec["blocks"]["etf"]
++    out += rec["blocks"]["positions"] + ["", "# 📅 СОБЫТИЯ — 7 ДНЕЙ", "**🔥 %s · %s Тбилиси · %s**" % (day, hour, far),
++                                         "**Отчёт о занятости за 11.26**",
++                                         "Влияние: ⚪ нейтрально · BTC **±%.1f%%** · обычное движение" % two["BTCUSDT"][0],
++                                         "• %s · AAA: разлок — 🔴 медвежье, AAA **−%.1f…−%.1f%%** — лонг закрыт" % (
++                                             cliff, *two["AAAUSDT"])]
++    out += ["", "# 💵 ПОТОКИ В ETF США · млн $"] + rec["blocks"]["etf"]
+     out += [press.BREAK, "конец"]
+     return "\n".join(out) + "\n"
+ 
+@@ -5299,8 +5313,7 @@ def section_af(s):
+                                  "stands").splitlines()
+         s.check("Turnover order: a hold and an exit are no search coin, the rest by turnover",
+                 "Turnover order: PDUE PFLAT" in hp)
+-        s.check("Movers, list: the furthest from the list's median among the search coins alone",
+-                "Movers, list: PFLAT +1.000%, PDUE +2.000%" in hp)
++        s.check("the hunter's prompt names no mover: no answer ever used one (TZ-103)", not any("Movers" in l for l in hp))
+         s.check("can_card: flat and an entry due carry a card; a hold, an exit and no state carry none",
+                 press.can_card({"state": "flat"}) and press.can_card({"state": "short", "entry_due": True})
+                 and not press.can_card({"state": "long"}) and not press.can_card({"state": "short", "exit_due": True})
+@@ -5379,10 +5392,15 @@ def section_af(s):
+         s.check("map: the cancel prices bracket P", m and m["bull"] <= m["p"] <= m["bear"])
+         sc = rec["btc"]["scale"]
+         s.check("scale: ordinary, two-day median and q75 of thirty closed days", sc and sc["two_q75"] >= sc["two_med"] > 0)
+-        s.check("scale: under four instances two-day stands in", sc and sc["stand_in"])
+-        bars = AF_BARS["BTCUSDT"][0]
+-        days4 = [press.utc_day(b[0]) for b in bars[-60:-20:10]]
+-        s.check("scale: four dated instances make the class", not press.scale_of(bars, days4)["stand_in"])
++        # TZ-103: every coin the press read carries its own measure, and no dated instance enters it.
++        s.check("scale: BTC, the list and the outside rows, each on its own bars, BTC's the record's own",
++                set(rec["scale"]) == set(rec["states"]) and rec["scale"]["BTCUSDT"] == sc
++                and all(rec["scale"][x] == press.scale_of(AF_BARS[x][0]) for x in rec["scale"]))
++        steps = [100.0] * 40 + [100.0 * 1.01 ** (k // 2) for k in range(1, 31)]      # a day of +1 %, a day of nothing
++        got = press.scale_of([(k, p, p, p, p) for k, p in enumerate(steps)])
++        s.check("scale: two days of the staircase move 1 %, a day half the time nothing; the last thirty days alone count",
++                abs(got["two_med"] - 1) < 1e-9 and abs(got["two_q75"] - 1) < 1e-9 and abs(got["ordinary"] - 0.5) < 1e-9
++                and press.scale_of([(k, p, p, p, p) for k, p in enumerate(steps[-32:])]) is None)
+         s.check("market: ten indicators", len(rec["market"]["ind"]) == 10)
+         s.check("market: the week, two weeks and the stocks' week are the hours' own", abs(rec["market"]["figures"][2] + 6) < 1e-3
+                 and abs(rec["market"]["figures"][1] + 12) < 1e-3 and abs(rec["market"]["figures"][10] - 2) < 1e-9
+@@ -5460,7 +5478,7 @@ def section_af(s):
+                 len(head) == 1 and ("portfolio margin %s USDT" % want_m) in head[0] and head[0].endswith("cards 2 (STRONG 0)")
+                 and "book holds long 0 · short 1" in head[0])
+         answer = af_answer(rec, fl, [("AAA", 1, "now"), ("BBB", -1, "wait")], warned=("BBB",))
+-        ok, bad = press.check(rec, answer, None, {"horizon": []}, owner, html)
++        ok, bad = press.check(rec, answer, None, AF_STATE, owner, html)
+         s.check("check: the answer composed from the press passes every check", bad == [] and len(ok) >= 10)
+         mutations = (
+             ("a stop moved", lambda a: a.replace(press.px(aaa["stop"], aaa["places"]) + "`", "1.0`", 1)),
+@@ -5478,10 +5496,29 @@ def section_af(s):
+             ("a world row altered", lambda a: a.replace(rec["blocks"]["world"][2], rec["blocks"]["world"][2] + "0", 1)),
+             ("the market word moved", lambda a: a.replace(
+                 "🌍 **Рынок:** ⚪ " + press.VERDICT_RU[rec["market"]["word"]].lower(),
+-                "🌍 **Рынок:** ⚪ " + ("бычий" if rec["market"]["word"] != "bull" else "медвежий"), 1)))
++                "🌍 **Рынок:** ⚪ " + ("бычий" if rec["market"]["word"] != "bull" else "медвежий"), 1)),
++            ("an event's move of another measure", lambda a: a.replace("нейтрально · BTC **±", "нейтрально · BTC **±1", 1)),
++            ("a signed move without its upper quartile", lambda a: re.sub(r"…−[0-9.]+(%\*\* — лонг закрыт)", r"\1", a)),
++            ("a neutral move with one", lambda a: re.sub(r"(нейтрально · BTC \*\*±[0-9.]+)", r"\1…9.9", a)),
++            ("a move of a coin nobody measured", lambda a: a.replace(", AAA **−", ", ZZZ **−", 1)),
++            ("BTC's ordinary move altered", lambda a: a.replace("обычный ход **±", "обычный ход **±1", 1)),
++            ("an event's distance rounded another way", lambda a: re.sub(
++                r"(Тбилиси · через )(\d+)", lambda x: x[1] + str(int(x[2]) - 1), a, count=1)),
++            ("an event's hour in another zone", lambda a: a.replace("16:30 Тбилиси", "12:30 Тбилиси", 1)),
++            ("an event nobody dated", lambda a: re.sub(r"• \S+ \d\d\.\d\d · AAA", "• пн 01.01 · AAA", a, count=1)),
++            ("the main event on another hour", lambda a: re.sub(r"(Главное событие.* )16:30", r"\g<1>17:30", a, count=1)),
++            ("a coverage line counted by hand", lambda a: a.replace("🔎 Проверено: 7 монет", "🔎 Проверено: 6 монет", 1)),
++            ("a second coverage line", lambda a: a + "\n" + press.coverage_line(rec, AF_STATE) + "\n"),
++            ("no coverage line", lambda a: a.replace("🔎", "", 1)))
+         for label, mut in mutations:
+-            ok2, bad2 = press.check(rec, mut(answer), None, {"horizon": []}, owner, html)
++            ok2, bad2 = press.check(rec, mut(answer), None, AF_STATE, owner, html)
+             s.check("check: %s fails" % label, len(bad2) > 0)
++        s.check("check: a past item, a main event beyond the week and an answer without one pass", all(press.check(
++            rec, re.sub(a, b, answer, count=1), None, AF_STATE, owner, html)[1] == [] for a, b in (
++                (r"\*\*🔥 .*\*\*", "**📅 пн 01.01 · 10:00 Тбилиси · ✔️ уже было**"), (r"занятости · .*", "занятости · ср 27.01 23:00 — через 30 дн."),
++                (r"отчёт о занятости · .*", "нет"))))
++        s.check("check: a search that did not complete says what it lacks instead of the count", press.check(rec, answer.replace(
++            press.coverage_line(rec, AF_STATE), "🔎 Поиск кандидатов неполный: события AAA"), None, AF_STATE, owner, html)[1] == [])
+         log = "\n".join(l for l in fl if l.startswith("CARD|")) + "\nVERDICT|MARKET|7d|x\n"
+         ok3, bad3 = press.check(rec, answer, log, {"horizon": [{"id": "old", "d": "1970-01-01"}], "cards": []},
+                                 owner, html)
+@@ -5490,7 +5527,7 @@ def section_af(s):
+         with open(day_log, "w", encoding="utf-8") as fh:
+             fh.write("# Analysis run %s\n\n## Answer as sent\n\n%s\n## Appendix\n\n%s" % (rec["stem"], answer, log))
+         with open(os.path.join(tree, "analyst", "state.json"), "w") as fh:
+-            json.dump({"horizon": []}, fh)
++            json.dump(AF_STATE, fh)
+         with contextlib.redirect_stdout(io.StringIO()) as out_c:
+             code_c = press.main(["check", "--tree", tree, rec["stem"], day_log])
+         s.check("check: a day log alone, its answer and its lines read from the one file: exit 0",
+@@ -5532,6 +5569,53 @@ def section_af(s):
+                 rec2["lanes"]["hours"].startswith("unread ") and "hours unread" in text.splitlines()[1]
+                 and rec2["regime"] is None and "map" not in rec2["btc"] and rec2["market"]["ind"][:2] == ["unread"] * 2
+                 and "regime ДИАПАЗОН (BTC's hours unread)" in text)
++        # TZ-103: what the answer prints beside an event, on the week of 27.12.2026. Derived by hand: the freeze is
++        # 16:14 in Tbilisi, the window ends 03.01 12:14:30Z, and the Congress of 03.01 17:00Z lies past it.
++        wk = dict(freeze="2026-12-27T12:14:30Z", list=["C%dUSDT" % k for k in range(31)], scale={
++            k: dict(two_med=a, two_q75=b) for k, a, b in (("BTCUSDT", 2.94, 6.04), ("HBARUSDT", 3.14, 4.71), ("1000PEPEUSDT", 5.0, 9.0))})
++        wk["states"] = dict({k: dict(state="flat") for k in wk["list"]}, OUTUSDT=dict(state="short"), GONEUSDT=dict(state="unread"))
++        week = (("2026-12-26", "12:14", None, None), ("2026-12-26", "12:15", None, "сб 26.12 · 16:15 · ✔️ уже было · BTC ±2.9…6.0%"),
++                ("2026-12-26", None, None, "сб 26.12 · ✔️ уже было · BTC ±2.9…6.0%"),
++                ("2026-12-27", None, "HBAR", "вс 27.12 · сегодня · HBAR ±3.1…4.7%"),
++                ("2026-12-27", "12:50", "PEPE", "вс 27.12 · 16:50 · через <1 ч · PEPE ±5.0…9.0%"),
++                ("2026-12-27", "23:50", None, "пн 28.12 · 03:50 · через 12 ч · BTC ±2.9…6.0%"),
++                ("2026-12-29", "11:50", None, "вт 29.12 · 15:50 · через 48 ч · BTC ±2.9…6.0%"),
++                ("2026-12-29", "18:00", "HBAR", "вт 29.12 · 22:00 · через 2 дн. · HBAR ±3.1…4.7%"),
++                ("2026-12-30", None, "LIT", "ср 30.12 · через 3 дн. · ход не измерен"),
++                ("2027-01-03", None, None, "вс 03.01 · через 7 дн. · BTC ±2.9…6.0%"),
++                ("2027-01-03", "12:14", None, "вс 03.01 · 16:14 · через 7 дн. · BTC ±2.9…6.0%"),
++                ("2027-01-03", "12:15", None, None), ("2027-01-03", "17:00", None, None), ("2027-01-04", None, None, None))
++        hz = dict(horizon=[dict(id="e%d" % k, d=d, t=at, sym=sym, dclass="reported") for k, (d, at, sym, _) in enumerate(week)])
++        got = {h["id"]: press.event_line(wk, h, at) for h, at, _ in press.window(hz, wk)}
++        for k, (d, at, sym, want) in enumerate(week):
++            s.check("event %s %s %s: %s" % (d, at or "", sym or "", want or "outside the window"), got.get("e%d" % k) == want)
++        s.check("the coverage line: the coins the book read, the rows it read, the events still ahead",
++                press.coverage_line(wk, hz) == "🔎 Проверено: 31 монета списка + 1 вне списка · событий на 7 дней: 8")
++        hz["horizon"][5]["dclass"] = "none"
++        s.check("the coverage line: a date nobody stands behind is no event", press.coverage_line(wk, hz).endswith(": 7"))
++        s.check("the coverage line: its noun follows the count", all(
++            (" %d %s списка" % (k, word)) in press.coverage_line(dict(wk, list=list(range(k)), states={
++                n: dict(state="flat") for n in range(k)}), {}) for k, word in (
++                    (1, "монета"), (2, "монеты"), (5, "монет"), (11, "монет"), (12, "монет"), (21, "монета"), (24, "монеты"), (30, "монет"))))
++        night = dict(wk, freeze="2026-12-26T22:00:00Z")
++        s.check("a day that is today in Tbilisi and tomorrow in London is today",
++                press.event_line(night, dict(d="2026-12-27"), None).startswith("вс 27.12 · сегодня"))
++        s.check("a day over in Tbilisi and not in London is past, and the coverage line does not count it",
++                press.event_line(night, dict(d="2026-12-26"), None).startswith("сб 26.12 · ✔️ уже было")
++                and press.coverage_line(night, dict(horizon=[dict(d="2026-12-26"), dict(d="2026-12-27")])).endswith(": 1"))
++
++        class Rows:
++            @staticmethod
++            def json(url):
++                return [["0", "100", "0", "0", "90"]] if "AAA" in url else []
++        moved = press.scale_lines(dict(freeze="2026-12-27T12:14:30Z", prices=dict(AAAUSDT=99.0, BBBUSDT=1.0)),
++                                  ["AAAUSDT@2026-12-24T21:03:53Z", "AAAUSDT@2026-12-24", "AAAUSDT@2026-12-27T07:00Z",
++                                   "AAAUSDT@2026-12-27T12:00:00", "BBBUSDT@2026-12-24", "AAAUSDT", "AAAUSDT:2026-09-29,2026-10-16"], Rows)
++        s.check("scale: the move since a publication, from its hour's close or its day's open, and its age", moved[:4] == [
++            "AAAUSDT: с публикации +10.0% (2 дн.)", "AAAUSDT: с публикации −1.0% (3 дн.)", "AAAUSDT: с публикации +10.0% (5 ч)",
++            "AAAUSDT: с публикации +10.0% (<1 ч)"])
++        s.check("scale: no price, no moment, or a list of dates is unread and never a figure",
++                [": unread " in l and "%" not in l for l in moved[4:]] == [True] * 3)
+         # The state, never opened by the trader: the lifecycle and the view (methodology section 11).
+         st0 = {"v": 2, "k": "state", "d": "1970-01-01", "ts": "x",
+                "horizon": [{"id": "gone", "sym": "AAA", "d": str(AF_FREEZE.date() - timedelta(days=1)), "dclass": "primary", "cls": "A"},
+@@ -5550,8 +5634,9 @@ def section_af(s):
+                 st1["regime"]["cond_dn"] == round(m["bull"], 2) and st1["regime"]["cond_up"] == round(m["bear"], 2)
+                 and st1["regime"]["btc"] == rec["btc"]["p"])
+         view = press.state_view(st1, rec, "now")
+-        s.check("state view: the window holds one entry", any(l.startswith("horizon 2 · in the window 1:") for l in view)
+-                and any(l.strip().startswith("soon ·") for l in view) and not any("far ·" in l for l in view))
++        s.check("state view: the window holds one entry, with what the answer prints of it",
++                any(l.startswith("horizon 2 · in the window 1, ") for l in view) and not any("far ·" in l for l in view)
++                and [l.endswith("→ " + press.event_line(rec, st1["horizon"][0], None)) for l in view if l.startswith("  soon ·")] == [True])
+         s.check("state view: a lane read under another text is named", any("not: AAA(,md5)" in l for l in view))
+         s.check("state view: unlock statuses and a read older than this run",
+                 any("next AAA x 2.0% Team" in l and "refused BBB" in l and "read before this run: BBB" in l for l in view))
+@@ -5574,12 +5659,20 @@ def section_af(s):
+                 "lanes read under another text: BBB \u00b7" in items_b[2] and "discovery search: BBB" in items_b[2]
+                 and items_b[1] == items[1])
+         view_b = press.state_view(st1, rec, "now", {"BBB"})
++        with open(os.path.join(tree, "analyst", "state.json"), "w", encoding="utf-8") as fh:
++            json.dump(st2, fh)
++        with contextlib.redirect_stdout(io.StringIO()) as out_wr:
++            press.main(["state", "--tree", tree, rec["stem"], "--write"])
++        hunt_first = "\U0001f50e" in out_wr.getvalue()
+         with open(os.path.join(tree, "analyst", "state.json"), "w", encoding="utf-8") as fh:
+             json.dump(st2, fh)
+         with contextlib.redirect_stdout(io.StringIO()) as out_st:
+             press.main(["state", "--tree", tree, rec["stem"]])
+         s.check("state: item 91 names the coins of «Turnover order» alone -- CCC, the hold, is no shortfall",
+                 "Turnover order coins without this run's discovery search: BBB DDD III JJJ \u00b7" in out_st.getvalue())
++        s.check("state: after the hunt its last line is the coverage line, and before it none is printed",
++                out_st.getvalue().splitlines()[-1] == press.coverage_line(rec, st2)
++                and out_st.getvalue().count("\U0001f50e") == 1 and not hunt_first)
+         s.check("the alert's score line counts the closed trades and names no target of theirs",
+                 "\u0437\u0430\u043a\u0440\u044b\u0442\u043e **3** \u00b7 **+0.00 R**" in score.T_SCORE.format(since="x", n=3, total="+0.00", wins=0) and not hasattr(score, "GATE_N"))
+         s.check("state view: a coin lane outside «Turnover order» is not named unread",
+@@ -5598,7 +5691,7 @@ def section_af(s):
+         s.check("brief: a record of another payload is not", press.newest_press(tree, AF_FREEZE + timedelta(minutes=5)) is None)
+         meth = open(os.path.join(REPO, "ANALYST-INSTRUCTIONS.md"), encoding="utf-8").read()
+         for text in ("$10M", "per_page=100", "`1000000` or `1M`", "limit=181", "42 rows", "84 rows",
+-                     "fourteen days", "0.01 %", "−1 %", "thirty closed days", "365 days", "four instances",
++                     "fourteen days", "0.01 %", "−1 %", "thirty closed days", "seven days from the freeze",
+                      "two hours", "four days, New York's holidays uncounted", "0.01 BTC", "limit=25", "U+00A0"):
+             s.check("the methodology still states %s, which the press restates" % text, text in meth)
+     finally:
