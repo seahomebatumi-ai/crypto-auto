@@ -74,7 +74,6 @@ CG_URL = ("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=
 CG_ROWS = 100
 CG_PREFIXES = ("1000000", "10000", "1000", "1M")
 # Methodology section 15's hunter prompt.
-MOVERS = 3
 FORWARD_MAX = 3
 # Methodology section 16, the positioning read.
 POS_LIMIT, POS_K, POS_MIN, POS_DAY, POS_FUND_D, FUND_LOOKBACK_D = 180, 42, 84, 6, 14, 30
@@ -82,7 +81,8 @@ POS_LIMIT, POS_K, POS_MIN, POS_DAY, POS_FUND_D, FUND_LOOKBACK_D = 180, 42, 84, 6
 MAP_LIMIT, MAP_W, CORRIDOR_H = 181, 42, 48
 HOURS_D = 90                  # the days of BTC's hours its volatility is read on, main.py's own window
 TRIGGER_SD = 0.25             # a scenario line stands at least this much of a four-hour deviation from the price
-SCALE_DAYS, CLASS_DAYS, CLASS_MIN = 30, 365, 4
+SCALE_DAYS = 30
+WINDOW_D = 7                  # the days ahead of the freeze whose events the answer prints
 FUNDING_HOT = 0.0001           # 0.01 %
 QQQ_BAND = 1.0                 # per cent
 WORLD = ("BZUSDT", "XAUUSDT", "QQQUSDT", "SPYUSDT")
@@ -125,8 +125,11 @@ REFUSAL_RU = {"forming-day": "\u0441\u0442\u043e\u043f \u0443\u0436\u0435 \u0437
               "large": "\u043a\u0440\u0443\u043f\u043d\u044b\u0435 \u0438\u0433\u0440\u043e\u043a\u0438 \u043f\u0440\u043e\u0442\u0438\u0432"}
 CROWD_WARN = {1: "\u0422\u043e\u043b\u043f\u0430 \u0443\u0436\u0435 \u0432 \u043b\u043e\u043d\u0433\u0435", -1: "\u0422\u043e\u043b\u043f\u0430 \u0443\u0436\u0435 \u0432 \u0448\u043e\u0440\u0442\u0435"}
 LIQUIDITY_WARN = "\u041c\u0430\u043b\u043e \u043b\u0438\u043a\u0432\u0438\u0434\u043d\u043e\u0441\u0442\u0438"
+PAST = "\u2714\ufe0f \u0443\u0436\u0435 \u0431\u044b\u043b\u043e"
 GATE_SENTENCE = "\u041d\u0443\u0436\u0435\u043d \u0441\u0432\u0435\u0436\u0438\u0439 \u0441\u043d\u0438\u043c\u043e\u043a \u2014 \u0437\u0430\u043f\u0443\u0441\u0442\u0438 LIVE SNAP."
 ANSWER_MARK, APPENDIX_MARK = "## Answer as sent", "## Appendix"
+# A move the answer prints of a coin's two days: `XXX **\u00b1a%**` where the word is neutral, `XXX **\u2212a\u2026\u2212b%**` where it signs.
+MOVE = re.compile("([A-Z0-9]+) \\*\\*(?:\u2248 )?([\u00b1+\u2212])([0-9]+\\.[0-9])(?:\u2026[+\u2212]?([0-9]+\\.[0-9]))?%\\*\\*")
 MODES = ("press", "brief", "final", "hunter", "state", "scale", "check")
 BANNED = ("\u0438\u043d\u0442\u0435\u0440\u0435\u0441\u043d\u043e", "\u0441\u0442\u043e\u0438\u0442 \u0441\u043b\u0435\u0434\u0438\u0442\u044c", "\u043f\u043e\u0442\u0435\u043d\u0446\u0438\u0430\u043b\u044c\u043d\u044b\u0439 \u0441\u0435\u0442\u0430\u043f", "\u043c\u043e\u0436\u0435\u0442 \u0434\u0432\u0438\u043d\u0443\u0442\u044c\u0441\u044f", "\u043f\u043e\u0434\u043e\u0436\u0434\u0451\u043c \u0438 \u043f\u043e\u0441\u043c\u043e\u0442\u0440\u0438\u043c",
           "\u0432\u043e\u0437\u043c\u043e\u0436\u043d\u043e \u0431\u044b\u0447\u0438\u0439")
@@ -967,32 +970,15 @@ def closes(bars):
     return [b[4] for b in bars]
 
 
-def scale_of(bars, dates=None):
-    """Section 4's measured scale on closed daily bars (oldest first, one a UTC day): `ordinary`, two-day's median
-    and upper quartile over the thirty closed days, and with `dates` the class -- two-day of the UTC day after each
-    dated instance in the 365 days before -- or two-day standing in under four instances. Per cent."""
+def scale_of(bars):
+    """Section 4a's scale on closed daily bars (oldest first, one a UTC day): `ordinary`, and two-day's median and
+    upper quartile, over the thirty closed days. Per cent."""
     cl = closes(bars)
     if len(cl) < SCALE_DAYS + 3:
         return None
     day = [abs(cl[i] / cl[i - 1] - 1) for i in range(len(cl) - SCALE_DAYS, len(cl))]
     two = [abs(cl[i] / cl[i - 2] - 1) for i in range(len(cl) - SCALE_DAYS, len(cl))]
-    out = dict(ordinary=median(day) * 100, two_med=median(two) * 100, two_q75=quartile(two, 0.75) * 100)
-    cls = []
-    if dates:
-        index = {utc_day(b[0]): i for i, b in enumerate(bars)}
-        last = utc_day(bars[-1][0])
-        for d in dates:
-            if not (last - timedelta(days=CLASS_DAYS) <= d <= last):
-                continue
-            i = index.get(d)
-            if i is None or i < 1 or i + 1 >= len(cl):
-                continue
-            cls.append(abs(cl[i + 1] / cl[i - 1] - 1))
-    if len(cls) >= CLASS_MIN:
-        out.update(lo=median(cls) * 100, hi=quartile(cls, 0.75) * 100, n=len(cls), stand_in=False)
-    else:
-        out.update(lo=out["two_med"], hi=out["two_q75"], n=len(cls), stand_in=True)
-    return out
+    return dict(ordinary=median(day) * 100, two_med=median(two) * 100, two_q75=quartile(two, 0.75) * 100)
 
 
 def btc_map(p, payload_hl, daily_closed, bars4, vol, sigma_day, chase_sd):
@@ -1357,7 +1343,9 @@ def press(tree, now=None, net=None, day_of=None, score_paths=(SCORE_JSON, SCORE_
         except Exception as exc:
             lanes["hours"] = "unread " + exc.__class__.__name__
     rec["regime"] = reg
-    scale = scale_of(btc_read[2]) if btc_read[2] else None
+    # What each coin moves in two days, the range the answer prints beside its events (section 4): TZ-103.
+    rec["scale"] = {s: sc for s, sc in ((s, scale_of(bars or [])) for s, (_, _, bars, _) in read.items()) if sc}
+    scale = rec["scale"].get("BTCUSDT")
     rec["btc"]["scale"] = scale
     if btc and reg and btc_read[2]:
         try:
@@ -1487,12 +1475,9 @@ def can_card(st):
 
 
 def hunter_prompt(stem, freeze, c, x, outside, read, cards_list, book_rows, forward, turnover, etf_state):
-    """Methodology section 15's hunter prompt, every line filled from the press. 'Turnover order' and 'Movers, list'
-    name only the list coins whose book state can carry a card (methodology section 16, TZ-91)."""
-    med = median([r["chg"] for r in c if r["chg"] is not None]) or 0.0
+    """Methodology section 15's hunter prompt, every line filled from the press. 'Turnover order' names only the list
+    coins whose book state can carry a card (methodology section 16, TZ-91)."""
     search = [r for r in c if can_card(read.get(r["s"], ({},))[0])]
-    movers = sorted((r for r in search if r["chg"] is not None), key=lambda r: -abs(r["chg"] - med))[:MOVERS]
-    out_movers = sorted((r for r in outside if r["chg"] is not None), key=lambda r: -abs(r["chg"]))[:MOVERS]
     signal = []
     seen = set()
     for cd in cards_list:
@@ -1502,9 +1487,6 @@ def hunter_prompt(stem, freeze, c, x, outside, read, cards_list, book_rows, forw
 
     def names(rows):
         return " ".join(rows) if rows else "none"
-
-    def mv(rows):
-        return ", ".join("%s %+.3f%%" % (r["s"], r["chg"]) for r in rows) if rows else "none"
     read_outside = [r["s"] for r in outside if read.get(r["s"], ({},))[0].get("state") not in ("unread", None)]
     return "\n".join([
         "You are the HUNTER of analysis run %s, freeze %s, in the repository at the working" % (stem, iso_z(freeze)),
@@ -1512,8 +1494,6 @@ def hunter_prompt(stem, freeze, c, x, outside, read, cards_list, book_rows, forw
         "Read what it prints and do exactly what it says. Read nothing of that file it does not name.",
         "List coins: " + names([r["s"] for r in c]),
         "Turnover order: " + names([r["s"] for r in sorted(search, key=lambda r: -r["qv"])]),
-        "Movers, list: " + mv(movers),
-        "Movers, outside: " + mv(out_movers),
         "Book rows, long lane: " + names(book_rows[1]),
         "Book rows, short lane: " + names(book_rows[-1]),
         "Outside rows: " + names(read_outside),
@@ -1858,46 +1838,28 @@ def final(rec, rows, etf, owner, index_html):
 # ------------------------------------------------------------------ scale: a verdict's range
 
 def parse_item(text):
-    m = re.fullmatch(r"([A-Z0-9]+)(?:@([0-9T:\-]+Z?))?(?::([0-9,\-]+))?", text)
+    m = re.fullmatch(r"([A-Z0-9]+)@([0-9T:\-]+Z?)", text)
     if not m:
         raise ValueError("item: %s" % text)
-    dates = [date.fromisoformat(d) for d in m.group(3).split(",")] if m.group(3) else []
-    at = datetime.fromisoformat(m.group(2).replace("Z", "+00:00")) if m.group(2) else None
-    if at is not None and at.tzinfo is None:
-        at = at.replace(tzinfo=timezone.utc)
-    return m.group(1), at, dates, bool(m.group(2)) and "T" not in m.group(2)
+    at = datetime.fromisoformat(m.group(2).replace("Z", "+00:00"))
+    return m.group(1), at if at.tzinfo else at.replace(tzinfo=timezone.utc), "T" not in m.group(2)
 
 
 def scale_lines(rec, items, net):
-    """Per item: the range in per cent (section 4) and, with @ISO, the move since that publication -- the frozen
-    price over the close of that hour -- and its age."""
-    out = []
-    freeze = datetime.fromisoformat(rec["freeze"].replace("Z", "+00:00"))
-    fms = ms_of(freeze)
-    prices = rec.get("prices") or {}
+    """Per SYM@ISO: the move since that publication -- the frozen price over the close of that hour -- and its age
+    (section 4)."""
+    out, freeze = [], datetime.fromisoformat(rec["freeze"].replace("Z", "+00:00"))
     for text in items:
-        sym, at, dates, day_only = parse_item(text)
         try:
-            rows = klines(net, sym, "1d", 400)
-            sc = scale_of([r[:5] for r in rows if r[5] < fms], dates)
-            if sc is None:
-                out.append("%s: unread (short history)" % sym)
-                continue
-            line = "%s: \u2248 \u00b1%.1f%% \u00b7 range %.1f\u2026%.1f%% (%s) \u00b7 ordinary %.2f%% \u00b7 two-day %.2f%%/%.2f%%" % (
-                sym, sc["lo"], sc["lo"], sc["hi"], ("two-day stands in, %d instances" % sc["n"]) if sc["stand_in"]
-                else "%d instances" % sc["n"], sc["ordinary"], sc["two_med"], sc["two_q75"])
-            p = prices.get(sym)
-            if at is not None and p:
-                h = (klines_at(net, sym, ms_of(at), "1d", 1) if day_only
-                     else klines_at(net, sym, ms_of(at.replace(minute=0, second=0, microsecond=0))))
-                if h:
-                    age = (freeze - at).total_seconds()
-                    line += " \u00b7 \u0441 \u043f\u0443\u0431\u043b\u0438\u043a\u0430\u0446\u0438\u0438 %s%% (%s)" % (
-                        pct((p / h - 1) * 100), "%d \u0434\u043d." % (age // 86400) if age >= 86400 else
-                        "%d \u0447" % (age // 3600) if age >= 3600 else "<1 \u0447")
-            out.append(line)
+            sym, at, day_only = parse_item(text)
+            h = (klines_at(net, sym, ms_of(at), "1d", 1) if day_only
+                 else klines_at(net, sym, ms_of(at.replace(minute=0, second=0, microsecond=0))))
+            age = (freeze - at).total_seconds()
+            out.append("%s: \u0441 \u043f\u0443\u0431\u043b\u0438\u043a\u0430\u0446\u0438\u0438 %s%% (%s)" % (
+                sym, pct((rec["prices"][sym] / h - 1) * 100), "%d \u0434\u043d." % (age // 86400) if age >= 86400 else
+                "%d \u0447" % (age // 3600) if age >= 3600 else "<1 \u0447"))
         except Exception as exc:
-            out.append("%s: unread %s" % (sym, exc.__class__.__name__))
+            out.append("%s: unread %s" % (text, exc.__class__.__name__))
     return out
 
 
@@ -2032,6 +1994,34 @@ def check(rec, answer, log_text, state, owner, index_html):
     printed = [l for l in lines if l.startswith("\U0001f30d **\u0420\u044b\u043d\u043e\u043a:**")]
     c("the market word is the count's", bool(printed) and any(w.lower() in printed[0].lower() for w in words),
       printed[0] if printed else "no \u00ab\U0001f30d \u0420\u044b\u043d\u043e\u043a:\u00bb line")
+    if rec.get("scale"):
+        # TZ-103: what a coin moves in two days, when an event falls and what the run covered are the press's figures.
+        when = [event_line(rec, h, at).rsplit(" \u00b7 ", 1)[0] for h, at, _ in window(state or {}, rec)]
+        days = [" ".join(x.split(" \u00b7 ")[:-1]) for x in when]
+        part, off, late = "", [], []
+        for l in lines:
+            part, said = l if l.startswith("# ") else part, None
+            if part.startswith("# \u20bf BTC") and "\u043e\u0431\u044b\u0447\u043d\u044b\u0439 \u0445\u043e\u0434" in l:
+                got = re.findall("\\*\\*[\u00b1+\u2212]([0-9.]+)%", l)
+                off += [] if got == two_days(rec, "BTC") else ["BTC " + "/".join(got)]
+            if l.startswith("\U0001f4c5 **\u0413\u043b\u0430\u0432\u043d\u043e\u0435 \u0441\u043e\u0431\u044b\u0442\u0438\u0435:**") and " \u00b7 " in l:
+                said = l.rsplit(" \u00b7 ", 1)[1]
+                said = None if "\u0447\u0435\u0440\u0435\u0437" in said else (said, days)
+            if part.startswith("# \U0001f4c5"):
+                head = re.fullmatch(r"\*\*\S+ ((?:%s) \d\d\.\d\d.*)\*\*" % "|".join(WEEKDAYS), l)
+                if head and PAST not in l:
+                    said = head[1].replace(" \u0422\u0431\u0438\u043b\u0438\u0441\u0438", ""), when
+                if l.startswith("\u2022 "):
+                    said = l[2:].split(" \u00b7 ")[0], days
+                if l.startswith(("\u0412\u043b\u0438\u044f\u043d\u0438\u0435:", "\u2022 ")):
+                    off += ["%s %s%s" % (name, a, "\u2026" + b if b else "") for name, sign, a, b in MOVE.findall(l)
+                            if bool(b) == (sign == "\u00b1") or ([a, b] if b else [a]) != (two_days(rec, name) or [])[:2 if b else 1]]
+            late += [said[0]] if said and said[0] not in said[1] else []
+        c("every two-day move is its coin's own", not off, ", ".join(off[:4]))
+        c("every event ahead prints the state's day, hour and distance", state is None or not late, ", ".join(late[:4]))
+        got = [l for l in lines if l.startswith("\U0001f50e")]
+        c("the coverage line is the press's", state is None or len(got) == 1 and (
+            got[0].startswith("\U0001f50e \u041f\u043e\u0438\u0441\u043a \u043a\u0430\u043d\u0434\u0438\u0434\u0430\u0442\u043e\u0432 \u043d\u0435\u043f\u043e\u043b\u043d\u044b\u0439: ") or got[0] == coverage_line(rec, state)), " | ".join(got) or "none")
     if log_text is not None:
         card_lines = [l for l in log_text.splitlines() if l.startswith("CARD|")]
         c("one CARD line per card", len(card_lines) == len(cards), "%d/%d" % (len(card_lines), len(cards)))
@@ -2078,17 +2068,65 @@ def state_write(state, rec, payload_c):
     return state, deleted
 
 
+def two_days(rec, name):
+    """What a coin moves in two days as the answer prints it (section 4) -- its median and its upper quartile, or None."""
+    scale = rec.get("scale") or {}
+    sc = next((scale[p + name + "USDT"] for p in ("",) + CG_PREFIXES if p + name + "USDT" in scale), None)
+    return ["%.1f" % sc["two_med"], "%.1f" % sc["two_q75"]] if sc else None
+
+
+def window(state, rec):
+    """The horizon's entries inside section 2's window -- seven days from the freeze and the twenty-four hours before
+    it --, soonest first: (entry, its minute or None, whether it lies ahead). A day with no minute counts whole."""
+    freeze, out = datetime.fromisoformat(rec["freeze"].replace("Z", "+00:00")), []
+    lo, hi = freeze - timedelta(hours=24), freeze + timedelta(days=WINDOW_D)
+    for h in state.get("horizon") or []:
+        day, t = date.fromisoformat(str(h.get("d"))[:10]), str(h.get("t"))
+        at = (datetime.fromisoformat("%sT%s:00+00:00" % (day, t)) if re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", t)
+              else None)
+        if lo <= at <= hi if at else lo.date() <= day <= hi.date():
+            out.append((h, at, at >= freeze if at else day >= tbilisi(freeze).date()))
+    return sorted(out, key=lambda x: (str(x[0]["d"]), str(x[0].get("t") or "")))
+
+
+def event_line(rec, h, at):
+    """What the answer prints of an event (section 2): its day and hour in Tbilisi, how far ahead it lies, and what its
+    coin moves in two days, BTC where it names none -- the median, then the upper quartile (section 4)."""
+    freeze = datetime.fromisoformat(rec["freeze"].replace("Z", "+00:00"))
+    day, name = tbilisi(at) if at else date.fromisoformat(str(h["d"])[:10]), h.get("sym") or "BTC"
+    if at:
+        n = (at - freeze).total_seconds() / 3600
+        far = PAST if n < 0 else "\u0447\u0435\u0440\u0435\u0437 <1 \u0447" if n < 1 else "\u0447\u0435\u0440\u0435\u0437 %d \u0447" % whole(n) if n < 48 else "\u0447\u0435\u0440\u0435\u0437 %d \u0434\u043d." % whole(n / 24)
+    else:
+        n = (day - tbilisi(freeze).date()).days
+        far = PAST if n < 0 else "\u0447\u0435\u0440\u0435\u0437 %d \u0434\u043d." % n if n else "\u0441\u0435\u0433\u043e\u0434\u043d\u044f"
+    move = two_days(rec, name)
+    return "%s %s%s \u00b7 %s \u00b7 %s" % (
+        WEEKDAYS[day.weekday()], day.strftime("%d.%m"), day.strftime(" \u00b7 %H:%M") if at else "", far,
+        "%s \u00b1%s\u2026%s%%" % (name, *move) if move else "\u0445\u043e\u0434 \u043d\u0435 \u0438\u0437\u043c\u0435\u0440\u0435\u043d")
+
+
+def coverage_line(rec, state):
+    """Section 2's coverage line of a hunt that completed: the list coins the book read, the outside rows it read, and
+    the events of the next seven days some publisher or dated record stands behind."""
+    read = [s for s, st in rec["states"].items() if st.get("state") != "unread"]
+    n = sum(1 for s in read if s in rec["list"])
+    word = ("\u043c\u043e\u043d\u0435\u0442\u0430" if n % 10 == 1 and n % 100 != 11 else "\u043c\u043e\u043d\u0435\u0442\u044b" if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14)
+            else "\u043c\u043e\u043d\u0435\u0442")
+    return "\U0001f50e \u041f\u0440\u043e\u0432\u0435\u0440\u0435\u043d\u043e: %d %s \u0441\u043f\u0438\u0441\u043a\u0430 + %d \u0432\u043d\u0435 \u0441\u043f\u0438\u0441\u043a\u0430 \u00b7 \u0441\u043e\u0431\u044b\u0442\u0438\u0439 \u043d\u0430 %d \u0434\u043d\u0435\u0439: %d" % (
+        n, word, len(read) - n, WINDOW_D, sum(1 for h, _, ahead in window(state, rec) if ahead and h.get("dclass") != "none"))
+
+
 def state_view(state, rec, sec6, search=None):
     """What the trader checks against the file after the hunt (items 91, 99 and 104), in a few lines. With search, a
     coin lane is named unread only for a coin of 'Turnover order' (methodology section 16, TZ-91)."""
     freeze = datetime.fromisoformat(rec["freeze"].replace("Z", "+00:00"))
-    lo, hi = (freeze - timedelta(hours=24)).date(), (freeze + timedelta(days=7)).date()
     out = ["STATE v%s \u00b7 d %s \u00b7 ts %s \u00b7 sec6_md5 now %s" % (state.get("v"), state.get("d"), state.get("ts"), sec6)]
-    hz = state.get("horizon") or []
-    inside = [h for h in hz if lo <= date.fromisoformat(str(h.get("d"))[:10]) <= hi] if hz else []
-    out.append("horizon %d \u00b7 in the window %d:" % (len(hz), len(inside)))
-    out += ["  %s \u00b7 %s \u00b7 %s%s \u00b7 %s \u00b7 %s" % (h.get("id"), h.get("sym") or "\u2014", h.get("d"), " " + h["t"] if h.get("t") else "",
-                                            h.get("dclass"), h.get("cls")) for h in sorted(inside, key=lambda h: str(h.get("d")))]
+    inside = window(state, rec)
+    out.append("horizon %d \u00b7 in the window %d, each with what the answer prints of it:" % (len(state.get("horizon") or []), len(inside)))
+    out += ["  %s \u00b7 %s \u00b7 %s%s \u00b7 %s \u00b7 %s \u2192 %s" % (
+        h.get("id"), h.get("sym") or "\u2014", h.get("d"), " " + h["t"] if h.get("t") else "", h.get("dclass"), h.get("cls"),
+        event_line(rec, h, at)) for h, at, _ in inside]
     sw = state.get("sweeps") or {}
 
     def age(d):
@@ -2242,7 +2280,8 @@ def main(argv=None):
         bases = [base_name(r["s"]) for r in rows if r["s"] != "BTCUSDT"]
         search = [base_name(r["s"]) for r in rows if r["s"] != "BTCUSDT" and can_card((rec.get("states") or {}).get(r["s"]))]
         print("\n".join(state_view(state, rec, sec6_md5(meth), set(search))
-                        + ([] if a.write else state_items(state, rec, meth, bases, search))), flush=True)
+                        + ([] if a.write else state_items(state, rec, meth, bases, search) + [coverage_line(rec, state)])),
+              flush=True)
         return 0
     with open(a.answer, encoding="utf-8") as fh:
         answer = fh.read()
