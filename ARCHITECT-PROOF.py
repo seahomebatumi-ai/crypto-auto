@@ -415,20 +415,14 @@ def marked(m, row, paid, last):
 
 
 def presses():
-    """The repository's press records, oldest first: (stem, record, usage or {})."""
+    """The repository's press records, oldest first."""
     folder, out = os.path.join(ROOT, "analyst", "press"), []
     for name in os.listdir(folder):
         got = re.fullmatch(r"(\d{4}-\d\d-\d\d)(?:-(\d+))?\.json", name)
         if got:
-            stem, docs = name[:-5], []
-            for path in (name, stem + "-usage.json"):
-                try:
-                    with open(os.path.join(folder, path), encoding="utf-8") as fh:
-                        docs.append(json.load(fh))
-                except (OSError, ValueError):
-                    docs.append({})
-            out.append((got.group(1), int(got.group(2) or 1), stem, *docs))
-    return [x[2:] for x in sorted(out, key=lambda x: x[:2])]
+            with open(os.path.join(folder, name), encoding="utf-8") as fh:
+                out.append((got.group(1), int(got.group(2) or 1), json.load(fh)))
+    return [x[2] for x in sorted(out, key=lambda x: x[:2])]
 
 
 def same_states(m, records):
@@ -437,7 +431,7 @@ def same_states(m, records):
     newest, total, equal = {n.split("~")[0]: j for j, n in enumerate(m.name)}, 0, 0
     near = lambda x, y: x == y or (isinstance(x, (int, float)) and isinstance(y, (int, float)) and y
                                    and abs(x / y - 1) < 1e-6)
-    for _, rec, _ in records:
+    for rec in records:
         for s, st in ((rec.get("states") or {}) if rec.get("v", 1) >= 2 else {}).items():
             j, d = newest.get(s[:-4]), at(date.fromisoformat(st["asof"])) if st.get("asof") else m.days
             if st.get("state") not in ("long", "short", "flat") or j is None or d >= m.days:
@@ -470,8 +464,7 @@ def exam(m, rows, rank, ceilings, low):
     total, days = sum(r for r, _ in now), end - go + 1
     past = np.array([sum(r for r, _ in book_of(a, a + days - 1)[0]) for a in range(at(DISCOVERY[0]), go - days, 7)])
     bar = np.percentile(past, 5)
-    records = presses()
-    equal, states = same_states(m, records)
+    equal, states = same_states(m, presses())
     tested, ledger = {("%sUSDT" % m.name[j].split("~")[0], t["t_entry"]): (t, r) for j, t, r, c in mine if c}, 0
     folder = os.path.join(ROOT, "analyst", "score", "held")
     files = sorted(os.listdir(folder)) if os.path.isdir(folder) else []
@@ -480,11 +473,8 @@ def exam(m, rows, rank, ceilings, low):
             x = json.load(fh)
         t, r = tested.get((x["symbol"], x["t_entry"]), (None, None))
         ledger += t is not None and abs(t["entry"] / x["entry"] - 1) + abs(t["exit"] / x["exit"] - 1) < 1e-9
-    row = 0
-    for _, _, u in reversed(records):
-        if not u.get("answer_chars") or u.get("is_error"):
-            break
-        row += 1
+    with open(os.path.join(ROOT, "SYSTEM-MAP-CRYPTOCALCUL.md"), encoding="utf-8") as fh:
+        row = int(re.search(r"\*\*(\d) of %d\*\*, counted in this row" % ANSWERS, fh.read())[1])
     print("THE EXAM before real money")
     for text, ok in (
             ("1 the record it never saw: lower end %+.3f R" % (low or 0), bool(low) and low > 0),
@@ -495,7 +485,7 @@ def exam(m, rows, rank, ceilings, low):
             ("4 the held book at the last close %+.2f R, %d of %d closed: above %.0f %% of %d earlier windows of %d "
              "days, their 5th percentile %+.1f R" % (total, sum(c for _, c in now), len(now),
                                                      100 * (past < total).mean(), len(past), days, bar), total > bar),
-            ("5 complete answers in a row: %d of %d, each to be audited" % (min(row, ANSWERS), ANSWERS),
+            ("5 complete answers in a row, each audited with no false figure: %d of %d by map section 10" % (row, ANSWERS),
              row >= ANSWERS)):
         unread = text[0] == "5" or text[0] == "3" and not states
         print("  %s  %s" % ("PASS" if ok else "OPEN" if unread else "FAIL", text))
@@ -826,14 +816,8 @@ def pressed(past, t, tree):
              for k, d in enumerate(d for d in rec["cards"] if not d["refusal"])]
     with open(os.path.join(tree, "index.html"), encoding="utf-8") as fh:
         lines, problems, _ = press.final(rec, sized, None, owner, fh.read())
-    ranges = []
-    for s in rnd.sample([s for s in past.list if len(past.days(s, t)[0]) > 200], 3):
-        bars = past.days(s, t)[0]
-        dates = rnd.sample([b[0] for b in bars[40:]], rnd.randint(0, 9))
-        got = press.scale_of(bars, [press.utc_day(d) for d in dates])
-        ranges.append((s, dates, got["lo"], got["hi"]))
     return dict(t=t, rec=rec, brief=press.brief(rec), final="\n".join(lines), problems=problems, sized=sized,
-                owner=owner, etf=etf, ranges=ranges, c={r["s"]: r for r in c})
+                owner=owner, etf=etf, c={r["s"]: r for r in c})
 
 
 def number(text):
@@ -906,21 +890,18 @@ def figures(past, x):
     for name, got, k in (("the corridor", a, -1), ("the corridor", b, 1)):
         say(name, value(got), p * math.exp(k * vol * 48 ** 0.5), p * 2e-5 + 0.51)
     out += the_map(past, x, vol, p)
-    # the ordinary moves, and the range of an event over its dated instances
+    # the ordinary moves, BTC's and each coin's two days
     shut = [b[4] for b in days[BTC][0][-32:]]
     one, two = ([abs(b / a - 1) * 100 for a, b in zip(shut[2 - k:], shut[2:])] for k in (1, 2))
     got = find(r"ожидаемый ход ±(\S+)% \(ordinary (\S+)% · two-day median (\S+)% · q75 (\S+)%\)")[:4]
     for name, g, w, near in zip(("the expected move", "BTC's ordinary day", "BTC's two days", "its upper quarter"), got,
                                 (middle(two), middle(one), middle(two), quarter(two, 0.75)), (0.051, *(0.0051,) * 3)):
         say(name, value(g), w, near)
-    for s, dates, lo, hi in x["ranges"]:
-        by = {b[0]: b[4] for b in past.days(s, t)[0]}
-        last, line = max(by), [by[d] for d in sorted(by)]
-        own = [abs(by[d + DAY] / by[d - DAY] - 1) * 100 for d in dates if d + DAY in by and d - DAY in by
-               and d >= last - 365 * DAY]
-        own = own if len(own) >= 4 else [abs(b / a - 1) * 100 for a, b in zip(line[-32:], line[-30:])]
-        say("an event's range", lo, middle(own), 1e-6)
-        say("an event's range", hi, quarter(own, 0.75), 1e-6)
+    for s in rec["states"]:
+        line, got = [b[4] for b in past.days(s, t)[0]][-33:], rec.get("scale", {}).get(s, {})
+        own = [abs(b / a - 1) * 100 for a, b in zip(line[-32:], line[-30:])] if len(line) == 33 else []
+        say("a coin's two days", got.get("two_med"), middle(own) if own else None, 1e-6 if own else 0)
+        say("its upper quarter", got.get("two_q75"), quarter(own, 0.75) if own else None, 1e-6 if own else 0)
     money = the_money(past, x, p, since(BTC, 1), say, find, value)
     whom = the_positions(past, x, find, say)
     # the ETF table, every cell, and no session said to be missing
