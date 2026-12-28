@@ -876,7 +876,7 @@ def deriv_block(dv):
     if dv["cls"] in facts:
         fact = facts[dv["cls"]]
         if liq and liq["counted"] and liq["long"] != liq["short"]:
-            fact += ", \u043b\u043e\u043d\u0433\u0438 \u043b\u0438\u043a\u0432\u0438\u0434\u0438\u0440\u0443\u044e\u0442 \u0447\u0430\u0449\u0435" if liq["long"] > liq["short"] else ", \u0448\u043e\u0440\u0442\u044b \u043b\u0438\u043a\u0432\u0438\u0434\u0438\u0440\u0443\u044e\u0442 \u0447\u0430\u0449\u0435"
+            fact += ", \u043b\u043e\u043d\u0433\u043e\u0432 \u043b\u0438\u043a\u0432\u0438\u0434\u0438\u0440\u043e\u0432\u0430\u043d\u043e \u043d\u0430 \u0431\u043e\u043b\u044c\u0448\u0443\u044e \u0441\u0443\u043c\u043c\u0443" if liq["long"] > liq["short"] else ", \u0448\u043e\u0440\u0442\u043e\u0432 \u043b\u0438\u043a\u0432\u0438\u0434\u0438\u0440\u043e\u0432\u0430\u043d\u043e \u043d\u0430 \u0431\u043e\u043b\u044c\u0448\u0443\u044e \u0441\u0443\u043c\u043c\u0443"
         lines.append(fact)
     six = {"\u043d\u043e\u0432\u044b\u0445 \u0448\u043e\u0440\u0442\u043e\u0432": "red", "\u043d\u043e\u0432\u044b\u0445 \u043b\u043e\u043d\u0433\u043e\u0432": "green"}.get(dv["cls"], "white" if dv["cls"] else "unread")
     seven = ("unread" if dv["funding"] is None else "red" if dv["funding"] > FUNDING_HOT
@@ -2096,7 +2096,7 @@ def event_line(rec, h, at):
     day, name = tbilisi(at) if at else date.fromisoformat(str(h["d"])[:10]), h.get("sym") or "BTC"
     if at:
         n = (at - freeze).total_seconds() / 3600
-        far = PAST if n < 0 else "\u0447\u0435\u0440\u0435\u0437 <1 \u0447" if n < 1 else "\u0447\u0435\u0440\u0435\u0437 %d \u0447" % whole(n) if n < 48 else "\u0447\u0435\u0440\u0435\u0437 %d \u0434\u043d." % whole(n / 24)
+        far = PAST if n < 0 else "\u0447\u0435\u0440\u0435\u0437 <1 \u0447" if n < 1 else "\u0447\u0435\u0440\u0435\u0437 %d \u0447" % whole(n) if n < 48 else "\u0447\u0435\u0440\u0435\u0437 %d \u0434\u043d." % (day.date() - tbilisi(freeze).date()).days
     else:
         n = (day - tbilisi(freeze).date()).days
         far = PAST if n < 0 else "\u0447\u0435\u0440\u0435\u0437 %d \u0434\u043d." % n if n else "\u0441\u0435\u0433\u043e\u0434\u043d\u044f"
