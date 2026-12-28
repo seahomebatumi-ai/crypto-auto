@@ -1,14 +1,13 @@
 # ANALYST INSTRUCTIONS — Crypto Market Analysis Engine
 
-**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-12-28-c.**
+**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-12-28-d.**
 
 **Authority.** Authoritative in GitHub and read there alone, written by the Architect and uploaded whole by the Boss;
 the analyst never edits it (`EXECUTOR-INSTRUCTIONS.md` §7 item 14). A rule not here is not in force, a rule here is
 repeated nowhere else, and where it and the contract touch the contract wins. English; Russian labels («…») verbatim.
 
-**`2026-12-28-c`: the day's news keeps the cause its move began with and its next date, unlocks are searched by the month's
-calendar (§16) and print their issuer's terms (§2, §15), the sheriff leaves the skeleton's own words alone (§17) — the
-audit of `2026-12-28-2`.**
+**`2026-12-28-d`: a coin, systemic or book search stands for its UTC day, and an event's text says what was decided and
+not the procedure alone (§16) — the audit of `2026-12-28-4`.**
 
 **Who reads what:** the trader §15, then its one command (§15); each hunter §16 and what it names; the sheriff §17
 alone; §4a is the press's, read by code and the Architect and by no model.
@@ -244,7 +243,7 @@ two-day median and «каждый 4-й раз больше» its upper quartile,
 **`# РЫНОК`.** The brief's verdict, gauge, regime word and BTC and list lines — «Альткоины списка» the median
 24-hour change of the list's coins without BTC; the quote one line per indicator in
 the brief's order and colour, a figure only where the answer prints it nowhere else, ETF and futures money in their own
-sections' words — the run of days, the block's class; the world table as the brief
+sections' words — the run of days, the block's class, closings being no new bet; the world table as the brief
 prints it. «Главное:» carries at most two of the hunt's `WORLD` lines, each one Russian sentence with outlet and
 date, and is omitted on `WORLD none`. The verdict, the regime word and the world lines are context: they add, move
 and gate nothing.
@@ -253,8 +252,8 @@ and gate nothing.
 and fact line, or its one line where no venue answered, its liquidations by venue and stamp check going to the
 appendix; BTC's two classes, the crowd's breadth over the list's coins without BTC with each side's coins in brackets,
 and every coin a side the large players build, by turnover, unless the positioning read was refused whole; with no
-line the section drops. **The tracked whales print nowhere in the answer** — their own bot carries every action
-within seconds, so the brief's `КИТЫ` lines are neither printed nor summarised.
+line the section drops. **The tracked whales print nowhere in the answer:** the brief's `КИТЫ` lines are neither
+printed nor summarised.
 
 **`# СОБЫТИЯ — 7 ДНЕЙ`.** An item prints only where it names BTC or a list coin, acts on the whole market — a print, a
 proceeding, a venue's rule, a central bank, a mega-cap report, the options expiry — or names a coin that carries a card;
@@ -315,7 +314,7 @@ one clause; a past item prints as a full item or not at all. «⚠️
 hunt's `ETF` line fills it — newest session first, `—` where an asset has none, «За 3 дня» each column's sum — the
 record's days kept where it stands; «: торги дн ДД.ММ ещё идут» while a US session is open, «⚠️ Данные устарели: нет
 сессии дн ДД.ММ» per closed session missing, «⚠️ Потоков нет: данные не получены» alone on `ETF none`. The fact line
-names BTC's run of same-sign sessions and whether it grows.
+opens with the circle of «РЫНОК»'s ETF line and names BTC's run of same-sign sessions and whether it grows.
 
 **Numbers.** An order number on a card — entry, stop, target, trigger, `Остаток`'s level, quantity, margin, leverage —
 is a code span, its `$` and unit outside and no separator inside. Every other number of four or more digits groups its
@@ -1402,13 +1401,11 @@ trader's checks are §14's.
     of, in the appendix, by name.
 22. **No catalyst prints on a reading older than this run** (§6) — except a primary-established
     date inside 48 hours, which prints as a date — and the source class that answered is recorded
-    per item in the log. No status word appears but `НЕ ПОДТВЕРЖДЕНО` on a `reported` date (§2).
+    per item in the log.
 24. **Every horizon entry dated inside the holding window was re-read this run where a change to its date would
     appear (§16 step 3) and prints, or the appendix names why it does not** (§6, §11) — at `dclass:none` it never
     prints, and an entry a named issuer scheduled is not at `none` while two sources that are not aggregators of one
-    another carry its date, whatever its own host answered (§6a). **An item whose
-    coin carries no row in this answer also carries the price that would give it one** (§2), its book
-    trigger on the item's side (§4), or states in the same clause that the book holds the coin or could not read it.
+    another carry its date, whatever its own host answered (§6a).
 31. **Every owner vector is reported with a named host or a named source** (§11).
     «Not acted on» is not one of its three states.
 32. **No lane's `sec6_md5` was written by a run that did not read the lane** (§6a), and
@@ -1419,15 +1416,14 @@ trader's checks are §14's.
     reason and the lane that is short. A lane whose `host` is not that row's `Answers from` was
     read from no established channel and fails this item, and a coin served on some of its lanes
     fails it on the others rather than passing on the first.
-72. **Every coin of «Turnover order», the book lane and every systemic lane carries THIS run's
-    discovery search** (§6) — query and count in the appendix and in `sweeps.discovery` — and every
+72. **Every coin of «Turnover order», the book lane and every systemic lane carries a discovery
+    search of this UTC day** (§16) — query and count in `sweeps.discovery` — and every
     dated hit inside the holding window was followed to its publisher and classed, or discarded by a
-    named reason. A run without a discovery search has not hunted, whatever its lanes returned, and a
-    search an earlier run made is not this run's.
+    named reason.
 91. **`# СОБЫТИЯ` ends with «⚠️ Поиск событий неполный: …» exactly when `analyst/state.json`, as this run
     wrote it, shows a lane stale by date or by `sec6_md5` — the two exchange lanes by their `ts` and the
     unlock lane by each coin's `d` (§6a) — or a coin of «Turnover order», the book or a systemic lane without this
-    run's discovery search** (§2), **and the line names what is short:** the coins, at most six and «и ещё N», and
+    day's discovery search** (§2), **and the line names what is short:** the coins, at most six and «и ещё N», and
     «часть монет вне списка» for a book or forward row.
 99. **The exchange's two reads were taken THIS run, first — the stream record and `exchangeInfo` — and every line
     published since that lane's last read — every line, for a coin new to the prompt — that names a symbol of `c` or of
@@ -1439,7 +1435,7 @@ trader's checks are §14's.
 100. **The hunt ran in §5 step 5's order, each hunter its own part** — every step completed, or named as the step
     the hunter stopped in — and the LIST hunter read nothing of a later step while an earlier one was incomplete.
     A forum or a stale lane read before every discovery search of «Turnover order», and a vector read before its
-    stale lanes, fail this item; the BOOK hunter starts once the LIST hunter has returned.
+    stale lanes, fail this item.
 102. **`sec6_md5` was computed by §6a's own command**, and the log carries the command verbatim
     beside its output.
 104. **Every coin of `tokens[]`, every outside-list row published and every book coin the hunt
@@ -1761,6 +1757,13 @@ one before it is complete, and the BOOK hunter starts once the LIST hunter has r
 **A search is the dearest read of the hunt, so every search your
 part names is run, once, and beyond them you search only for a publisher, a minute or a class a hit still lacks:** two
 or three at a time, each answer read before the next, never for a fact the state, your prompt or this hunt already holds.
+**A search stands for its UTC day**, whose levels are one close's: where §6 or an item says «per RUN», read «per day».
+One this command prints is not run again and is this run's reading, its dated hits being in the store; your record calls
+it standing. S, D, the two feeds, the exchange's reads, the unlock index and step 3's page reads are every press's own.
+
+```
+python3 -c 'import json,sys;[print(k,"|",v["q"]) for k,v in json.load(open("analyst/state.json"))["sweeps"]["discovery"].items() if v["d"][:10]==sys.argv[1]]' <the freeze's UTC day>
+```
 
 **The steps:**
 
@@ -1784,9 +1787,9 @@ or three at a time, each answer read before the next, never for a fact the state
   **Your macro search names no event it expects:** its query is «economic calendar <D Month> – <D Month YYYY> central
   bank rate decisions», the window's first and last days, never a list of what the store already holds (item 125).
   **Your book search reads the month's calendar:** its query is «token unlock calendar by day <Month YYYY>», with the
-  next month's where the window reaches it, and one hit whose own days cover the window is read whole: a list answers for
-  no day it does not print. A list coin it dates is an `ITEMS` line, looked up at its issuer's own report, a forecast
-  for a quarter called one.
+  next month's where the window reaches it, and one hit whose own days cover the window is read whole, two pages at
+  most: a list answers for no day it does not print. A list coin it dates is an `ITEMS` line, looked up at its issuer's
+  own report, a forecast for a quarter called one.
   **The options expiry of §6 is an `ITEMS` line where it falls in the window**, a quarter's end with Binance's
   quarterly settlement of that hour in the same line. **Every rate decision of the
   Federal Reserve, the ECB, the Bank of Japan and the Bank of England dated inside the window is an `ITEMS` line, each
@@ -1806,7 +1809,9 @@ curl -sS -L -m 20 <feed> | python3 -I -c 'import sys,re,datetime as D,email.util
   statement, a hack, a venue's failure —, each a sentence a non-specialist reads, with outlet and time; never an
   opinion, a forecast or a personal-finance item. **Two causes stand in the one sentence, the earlier first: a later
   shock joins the cause the move began with and never replaces it**; two items on one story are one cause. **A cause's
-  own dated step ahead — a law's first day, a deadline — is an `ITEMS` line too, class C.** A feed with no item is
+  own dated step ahead — a law's first day, a deadline — is an `ITEMS` line too, class C, and an event's text, here and
+  in the store, says what was decided about it, never the procedure alone: an entry that tells only the procedure is
+  completed by one search.** A feed with no item is
   refused (§6): its lane searches «global markets <D Month YYYY> stocks oil dollar Treasury yields» or «bitcoin crypto
   market news <D Month YYYY>», the freeze's UTC day and the day before, taking only a named wire, financial daily or
   broadcaster.
@@ -1897,7 +1902,7 @@ verdict — «н/п» and the reason where one does not apply — and:
 - every §6a channel that landed on another host or whose page stopped short of its previous read
 - the ETF read (§16 D): the prompt's record line, and where a search stood in, the queries and the hits read; per
   asset the figures and their trading days, the provider, the host and the publication time
-- the macro, earnings, world and crypto reads (§16): each query or feed, the hits taken with host and publication time
+- the two feeds: the items taken, with their publication time
 - every discovery search (§6), per coin, per book lane and per systemic lane: query, moment,
   and each hit taken with host, date, one line and class
 - the unlock lane (§6a): the request, landing host, status and bytes of the index read; per coin
@@ -1908,7 +1913,6 @@ verdict — «н/п» and the reason where one does not apply — and:
   publishDate, the minute its body gives or that it gives none, its class and where it went; and
   every listing or delivery date of such a symbol inside the window
 - the sec6_md5 this run computed, with §6a's command verbatim
-- every event found beyond the holding window, as written to the horizon store
 - the book rows' lookups (§16): per row its filter-3 lookup and its unlock read or search, in slot order
 - the STRONG sweep (§16): per coin the query, its moment and every hit taken with host, date and class
 - every venue fact: the record or hit, its host, its publication time and what it says
@@ -1939,7 +1943,7 @@ of `next`, `no cliff`, `not covered` and `refused`, and for `next` the cliff's d
 supply the dataset counts as circulating `rel` and the share `pct`; a book coin read this run is recorded under its base
 symbol and leaves on the first run that does not read it. **`discovery`** holds the last discovery search per coin,
 per book lane and per systemic lane — `d`, its query `q`
-and its count of dated hits `n` — for the audit, exempting nothing: every run searches again.
+and its count of dated hits `n`; one of the freeze's UTC day stands (above).
 
 ### The HUNT REPORT — your final message, in this form and no other
 
