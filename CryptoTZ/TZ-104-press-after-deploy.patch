@@ -1,0 +1,225 @@
+diff --git a/vps/common.py b/vps/common.py
+index b2e3ef7..faad954 100644
+--- a/vps/common.py
++++ b/vps/common.py
+@@ -128,6 +128,10 @@ S28 = "\u0412\u0445\u043e\u0434 \u043d\u0435 \u043e\u0431\u043d\u043e\u0432\u043
+ S29 = ("\U0001f511 \u0412\u0445\u043e\u0434 Claude \u043d\u0430 \u0441\u0435\u0440\u0432\u0435\u0440\u0435 \u0431\u043e\u043b\u044c\u0448\u0435 \u043d\u0435 \u0434\u0435\u0439\u0441\u0442\u0432\u0443\u0435\u0442 \u2014 \u0430\u043d\u0430\u043b\u0438\u0437 \u043d\u0435 \u0437\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u0441\u044f. \u041e\u0442\u043f\u0440\u0430\u0432\u044c \u0412\u0425\u041e\u0414: "
+        "\u043e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u0435 \u0437\u0430\u0439\u043c\u0451\u0442 \u043c\u0438\u043d\u0443\u0442\u0443.")
+ S30 = "\u042d\u0442\u0430 \u0441\u0441\u044b\u043b\u043a\u0430 \u0443\u0436\u0435 \u043d\u0435 \u0434\u0435\u0439\u0441\u0442\u0432\u0443\u0435\u0442. \u041e\u0442\u043f\u0440\u0430\u0432\u044c \u0412\u0425\u041e\u0414 \u2014 \u043f\u0440\u0438\u0448\u043b\u044e \u043d\u043e\u0432\u0443\u044e."
++# TZ-104: a merge the server has not taken yet -- the press waits, for an older program answering under a newer
++# methodology prints wrong figures.
++S31 = ("\u0410\u043d\u0430\u043b\u0438\u0437 \u043d\u0435 \u0437\u0430\u043f\u0443\u0449\u0435\u043d: \u043f\u043e\u0441\u043b\u0435 \u0441\u043b\u0438\u044f\u043d\u0438\u044f \u0441\u0435\u0440\u0432\u0435\u0440 \u0435\u0449\u0451 \u043d\u0435 \u043e\u0431\u043d\u043e\u0432\u0438\u043b\u0441\u044f. \u041d\u0430\u0436\u043c\u0438 \u0435\u0449\u0451 \u0440\u0430\u0437 \u0447\u0435\u0440\u0435\u0437 "
++       "5 \u043c\u0438\u043d\u0443\u0442; \u0435\u0441\u043b\u0438 \u043f\u043e\u0432\u0442\u043e\u0440\u0438\u0442\u0441\u044f, \u043f\u0435\u0440\u0435\u0448\u043b\u0438 \u044d\u0442\u043e \u0410\u0440\u0445\u0438\u0442\u0435\u043a\u0442\u043e\u0440\u0443.")
+ # Alert templates: TZ-54 §12.1's placeholders (the Tbilisi time, the date, SYMBOL, OLD,
+ # NEW, catalogName and title) are the format fields below.
+ A1 = ("\u26a1 Binance \u00b7 {hhmm} \u0422\u0431\u0438\u043b\u0438\u0441\u0438 \u00b7 "
+diff --git a/vps/press.py b/vps/press.py
+index af59f85..530b7a1 100644
+--- a/vps/press.py
++++ b/vps/press.py
+@@ -876,7 +876,7 @@ def deriv_block(dv):
+     if dv["cls"] in facts:
+         fact = facts[dv["cls"]]
+         if liq and liq["counted"] and liq["long"] != liq["short"]:
+-            fact += ", \u043b\u043e\u043d\u0433\u0438 \u043b\u0438\u043a\u0432\u0438\u0434\u0438\u0440\u0443\u044e\u0442 \u0447\u0430\u0449\u0435" if liq["long"] > liq["short"] else ", \u0448\u043e\u0440\u0442\u044b \u043b\u0438\u043a\u0432\u0438\u0434\u0438\u0440\u0443\u044e\u0442 \u0447\u0430\u0449\u0435"
++            fact += ", \u043b\u043e\u043d\u0433\u043e\u0432 \u043b\u0438\u043a\u0432\u0438\u0434\u0438\u0440\u043e\u0432\u0430\u043d\u043e \u043d\u0430 \u0431\u043e\u043b\u044c\u0448\u0443\u044e \u0441\u0443\u043c\u043c\u0443" if liq["long"] > liq["short"] else ", \u0448\u043e\u0440\u0442\u043e\u0432 \u043b\u0438\u043a\u0432\u0438\u0434\u0438\u0440\u043e\u0432\u0430\u043d\u043e \u043d\u0430 \u0431\u043e\u043b\u044c\u0448\u0443\u044e \u0441\u0443\u043c\u043c\u0443"
+         lines.append(fact)
+     six = {"\u043d\u043e\u0432\u044b\u0445 \u0448\u043e\u0440\u0442\u043e\u0432": "red", "\u043d\u043e\u0432\u044b\u0445 \u043b\u043e\u043d\u0433\u043e\u0432": "green"}.get(dv["cls"], "white" if dv["cls"] else "unread")
+     seven = ("unread" if dv["funding"] is None else "red" if dv["funding"] > FUNDING_HOT
+@@ -2096,7 +2096,7 @@ def event_line(rec, h, at):
+     day, name = tbilisi(at) if at else date.fromisoformat(str(h["d"])[:10]), h.get("sym") or "BTC"
+     if at:
+         n = (at - freeze).total_seconds() / 3600
+-        far = PAST if n < 0 else "\u0447\u0435\u0440\u0435\u0437 <1 \u0447" if n < 1 else "\u0447\u0435\u0440\u0435\u0437 %d \u0447" % whole(n) if n < 48 else "\u0447\u0435\u0440\u0435\u0437 %d \u0434\u043d." % whole(n / 24)
++        far = PAST if n < 0 else "\u0447\u0435\u0440\u0435\u0437 <1 \u0447" if n < 1 else "\u0447\u0435\u0440\u0435\u0437 %d \u0447" % whole(n) if n < 48 else "\u0447\u0435\u0440\u0435\u0437 %d \u0434\u043d." % (day.date() - tbilisi(freeze).date()).days
+     else:
+         n = (day - tbilisi(freeze).date()).days
+         far = PAST if n < 0 else "\u0447\u0435\u0440\u0435\u0437 %d \u0434\u043d." % n if n else "\u0441\u0435\u0433\u043e\u0434\u043d\u044f"
+diff --git a/vps/run.py b/vps/run.py
+index 59bbf6c..b8bf97f 100644
+--- a/vps/run.py
++++ b/vps/run.py
+@@ -14,7 +14,7 @@ The run's own Claude login is read from $CREDENTIALS_DIRECTORY and placed in the
+ environment of the claude child alone. Never prints the answer. Exit 0 answer
+ handed to the outbox · 1 no session answered: one notice names the cause, a refused login asks
+ crypto-login.service for a new one, and the press's own numbers follow (TZ-99)
+-· 75 not admitted (notice S6; SuccessExitStatus=75). A SIGTERM while
++· 75 not admitted (notice S6; SuccessExitStatus=75), or main's vps not installed (notice S31, TZ-104). A SIGTERM while
+ crypto-stop.service runs is the owner's stop (TZ-60 B3): logged, and no notice S7. An
+ answer whose day log did not reach origin/main is followed by notice S16 (TZ-84): its
+ cards are ones the card ledger never scores. TZ-87: the press (vps/press.py) writes the run's numbers into
+@@ -47,6 +47,8 @@ WRITER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "writer.py")
+ PRESS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "press.py")
+ PRESS_TIMEOUT_S = 600
+ PRESS_DIR = "analyst/press"
++# TZ-104: the tree the deployer last installed, written by deploy.sh once install.sh has passed.
++INSTALLED_TREE = os.path.join(common.STATE_DIR, "deployed-vps-tree")
+ # TZ-87: the two ledgers the gate reads (map section 10), each closed trade a file written once, copied as it is.
+ LEDGERS = (("score-cards", "analyst/score/cards"), ("score-held", "analyst/score/held"))
+ LOGIN_CREDENTIAL = "claude-oauth-token"   # TZ-55 B2.3: the run's own Claude login
+@@ -248,6 +250,20 @@ def prepare_tree(tree):
+     git(tree, "clean", "-q", "-fdx")
+ 
+ 
++def not_installed(tree):
++    """main's vps tree where the deployer has not installed it -- its five-minute timer not yet run, or the tree
++    refused unsigned or red -- else None (TZ-104). The press runs from the deployer's clone, the session from main:
++    a press now would put an older program, or a refused one, under the newer text."""
++    want = git(tree, "rev-parse", "-q", "--verify", "origin/main:vps", capture=True).strip()
++    if not want:
++        return None
++    try:
++        with open(INSTALLED_TREE, encoding="utf-8") as fh:
++            return None if fh.read().strip() == want else want
++    except OSError:
++        return want
++
++
+ def day_logs(tree):
+     """The day logs origin/main carries in the clone tree (ANALYST-INSTRUCTIONS.md section 12, TZ-84): the names
+     under analyst/log/ ending in .md and not in .hunt.md."""
+@@ -532,6 +548,12 @@ def main(argv=None):
+         return EXIT_NOT_ADMITTED
+ 
+     prepare_tree(tree)
++    behind = not_installed(tree)
++    if behind:
++        common.log("crypto-run: vps tree %s is not installed, no press and no session" % behind)
++        common.write_outbox("notice", common.S31)
++        summary()
++        return EXIT_NOT_ADMITTED
+     logs_before = day_logs(tree)
+     line["writer_exit"] = subprocess.run([sys.executable, WRITER, "--tree", tree], env=writer_env()).returncode
+     line["press_exit"], stem, press_s = run_press(tree)
+diff --git a/vps/selftest.py b/vps/selftest.py
+index 9f9c473..2e116a3 100644
+--- a/vps/selftest.py
++++ b/vps/selftest.py
+@@ -5603,6 +5603,15 @@ def section_af(s):
+         s.check("a day over in Tbilisi and not in London is past, and the coverage line does not count it",
+                 press.event_line(night, dict(d="2026-12-26"), None).startswith("сб 26.12 · ✔️ уже было")
+                 and press.coverage_line(night, dict(horizon=[dict(d="2026-12-26"), dict(d="2026-12-27")])).endswith(": 1"))
++        # TZ-104: from 48 hours the distance is calendar days in Tbilisi, as for a day without an hour -- the run of
++        # 28.12 at 03:27 printed «через 3 дн.» beside 30.12 23:00 and «через 2 дн.» beside 30.12 without an hour; the
++        # second pair is where hours over 24 rounds down.
++        for freeze, d, at, want in (("2026-12-27T23:27:09Z", "2026-12-30", "19:00", "ср 30.12 · 23:00 · через 2 дн. · "),
++                                    ("2026-12-28T19:00:00Z", "2026-12-30", "20:30", "чт 31.12 · 00:30 · через 3 дн. · ")):
++            run_ = dict(wk, freeze=freeze)
++            (h, moment_, _), = press.window(dict(horizon=[dict(id="x", d=d, t=at, dclass="reported")]), run_)
++            s.check("an hour and a day without one count the same days: %s" % want,
++                    press.event_line(run_, h, moment_).startswith(want))
+ 
+         class Rows:
+             @staticmethod
+@@ -7879,6 +7888,11 @@ def section_an(s):
+             and any(l.startswith("\u0420\u043e\u0441\u0442 OI \u0437\u0430 \u0441\u0447\u0451\u0442:") and l.endswith("\u043d\u043e\u0432\u044b\u0445 \u0448\u043e\u0440\u0442\u043e\u0432") for l in press.deriv_block(grew)[0]))
+     s.check("the same growth, buyers ahead: new longs, green", read(-4.3, binance=(103.0, 103.0, 100.0, 51.2, 48.8))["cls"]
+             == "\u043d\u043e\u0432\u044b\u0445 \u043b\u043e\u043d\u0433\u043e\u0432" and press.deriv_block(read(-4.3, binance=(103.0, 103.0, 100.0, 51.2, 48.8)))[1] == "green")
++    # TZ-104: the liquidations are sums in dollars, so the fact line compares dollars and counts nothing.
++    for longs, shorts, words in ((2e6, 1e6, "лонгов ликвидировано на большую сумму"),
++                                 (1e6, 2e6, "шортов ликвидировано на большую сумму")):
++        said = press.deriv_block(dict(grew, liq=dict(counted=["okx"], long=longs, short=shorts)))[0][-1]
++        s.check("the fact line compares the dollars: %s" % words, said.endswith(", " + words))
+     s.check("growth and takers level: no class, read as no data", read(1.0, binance=(103.0, 103.0, 100.0, 5.0, 5.0))["cls"] is None)
+     fell = read(-4.3, binance=(97.0, 97.0, 100.0, 60.0, 40.0))
+     s.check("positions fallen beyond an ordinary day with the price: longs leaving, indicator 6 white",
+@@ -8086,6 +8100,89 @@ def section_ao(s):
+         s.check("the methodology states what the press reads: %s" % want, want in " ".join(meth.split()))
+ 
+ 
++# --- AP: no press while main's vps tree is not installed (TZ-104) ------------------------------------------------
++def section_ap(s):
++    """A merge the deployer has not installed leaves the older press beside the newer methodology: the run of 28.12
++    at 03:27, three minutes after PR #88, printed «ход не измерен» for eight events whose moves the newer program
++    knows. Such a press now spends nothing and the owner is told to press again."""
++    with open(os.path.join(REPO, "vps", "deploy.sh"), encoding="utf-8") as fh:
++        s.check("the marker read is the one deploy.sh writes", "MARKER=%s\n" % run.INSTALLED_TREE in fh.read())
++    tmp = tempfile.mkdtemp(prefix="vps-selftest-ap.")
++    env_keys = ("PATH", "CREDENTIALS_DIRECTORY", "RUNTIME_DIRECTORY", "SELFTEST_O_CLAUDE_SAW",
++                "SELFTEST_O_WRITER_SAW", "SELFTEST_O_RESULT")
++    saved_env = {k: os.environ.get(k) for k in env_keys}
++    patched = [(common, "OUTBOX_DIR"), (common, "REQUESTS_DIR"), (run, "WRITER"), (run, "PRESS"),
++               (run, "INSTALLED_TREE"), (run, "own_memory_max"), (run, "own_swap_max"), (run, "CLAUDE")]
++    saved_attrs = [(mod, name, getattr(mod, name)) for mod, name in patched]
++    saved_term = signal.getsignal(signal.SIGTERM)
++    try:
++        paths, tree, _ = o_fixtures(tmp, STUB_CLAUDE, "sk-ant-oat01-selftest-planted-" + os.urandom(6).hex())
++        s.check("main with no vps tree: nothing to install", run.not_installed(tree) is None)
++        claude_saw, marker = os.path.join(tmp, "claude-saw"), os.path.join(tmp, "deployed-vps-tree")
++        os.environ.update({"PATH": paths["bin"] + os.pathsep + (saved_env["PATH"] or ""),
++                           "CREDENTIALS_DIRECTORY": paths["creds"], "RUNTIME_DIRECTORY": paths["runtime"],
++                           "SELFTEST_O_CLAUDE_SAW": claude_saw, "SELFTEST_O_WRITER_SAW": os.path.join(tmp, "writer-saw"),
++                           "SELFTEST_O_RESULT": run.ANSWER_HEAD + " SELFTEST-AP-RESULT"})
++        common.OUTBOX_DIR, common.REQUESTS_DIR = paths["outbox"], paths["requests"]
++        run.WRITER, run.INSTALLED_TREE = os.path.join(paths["bin"], "writer-stub.py"), marker
++        run.PRESS = os.path.join(paths["bin"], "press-stub.py")
++        with open(run.PRESS, "w") as fh:
++            fh.write("")
++        run.CLAUDE = stub_cli(paths)
++        run.own_memory_max = run.own_swap_max = lambda: None
++        os.makedirs(os.path.join(tree, "vps"))
++
++        def merged(text):
++            with open(os.path.join(tree, "vps", "press.py"), "w") as fh:
++                fh.write(text)
++            _git(tree, "add", "vps")
++            _git(tree, "commit", "-q", "-m", text)
++            _git(tree, "push", "-q", "origin", "main")
++            return subprocess.run(["git", "-C", tree, "rev-parse", "HEAD:vps"], capture_output=True,
++                                  text=True).stdout.strip()
++
++        def pressed():
++            if os.path.exists(claude_saw):
++                os.remove(claude_saw)
++            before = set(os.listdir(paths["outbox"]))
++            with contextlib.redirect_stdout(io.StringIO()) as out:
++                code = run.main(["--tree", tree])
++            told = [json.load(open(os.path.join(paths["outbox"], n), encoding="utf-8"))
++                    for n in set(os.listdir(paths["outbox"])) - before]
++            return code, [(t["kind"], t["text"]) for t in told if t["kind"] == "notice"], out.getvalue()
++
++        def install(tree_id):
++            with open(marker, "w") as fh:
++                fh.write(tree_id)
++
++        first = merged("x = 1\n")
++        code, told, out = pressed()
++        s.check("no marker: exit 75, one notice S31 and no session",
++                code == run.EXIT_NOT_ADMITTED and told == [("notice", common.S31)] and not os.path.exists(claude_saw))
++        s.check("the log names the tree not installed", "vps tree %s is not installed" % first in out)
++        install(first)
++        code, told, out = pressed()
++        s.check("main's tree installed: the session runs and answers", code == 0 and os.path.exists(claude_saw))
++        second = merged("x = 2\n")
++        code, told, out = pressed()
++        s.check("a merge not yet installed: exit 75, notice S31, no press, no session",
++                code == run.EXIT_NOT_ADMITTED and told == [("notice", common.S31)]
++                and not os.path.exists(claude_saw) and " press_exit=- " in out and second in out)
++        install(second)
++        code, told, out = pressed()
++        s.check("the merge installed: the session runs again", code == 0 and os.path.exists(claude_saw))
++    finally:
++        signal.signal(signal.SIGTERM, saved_term)
++        for mod, name, value in saved_attrs:
++            setattr(mod, name, value)
++        for k, v in saved_env.items():
++            if v is None:
++                os.environ.pop(k, None)
++            else:
++                os.environ[k] = v
++        shutil.rmtree(tmp, ignore_errors=True)
++
++
+ SECTIONS = (("A", section_a), ("B", section_b), ("C", section_c), ("D", section_d), ("E", section_e),
+             ("F", section_f), ("G", section_g), ("H", section_h), ("I", section_i), ("J", section_j),
+             ("K", section_k), ("L", section_l), ("M", section_m), ("N", section_n), ("O", section_o),
+@@ -8094,7 +8191,8 @@ SECTIONS = (("A", section_a), ("B", section_b), ("C", section_c), ("D", section_
+             ("Y", section_y), ("Z", section_z), ("AA", section_aa), ("AB", section_ab), ("AC", section_ac),
+             ("AD", section_ad), ("AE", section_ae), ("AF", section_af), ("AG", section_ag), ("AH", section_ah),
+             ("AI", section_ai), ("AJ", section_aj), ("AK", section_ak), ("AL", section_al),
+-            ("AM", section_am), ("AN", section_an), ("AO", section_ao))
++            ("AM", section_am), ("AN", section_an), ("AO", section_ao),
++            ("AP", section_ap))
+ 
+ 
+ def main():
