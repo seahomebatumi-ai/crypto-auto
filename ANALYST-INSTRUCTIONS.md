@@ -1,14 +1,13 @@
 # ANALYST INSTRUCTIONS — Crypto Market Analysis Engine
 
-**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-12-28-a.**
+**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-12-28-b.**
 
 **Authority.** Authoritative in GitHub and read there alone, written by the Architect and uploaded whole by the Boss;
 the analyst never edits it (`EXECUTOR-INSTRUCTIONS.md` §7 item 14). A rule not here is not in force, a rule here is
 repeated nowhere else, and where it and the contract touch the contract wins. English; Russian labels («…») verbatim.
 
-**`2026-12-28-a`: an event's hour, its distance, its coin's move and the coverage line are the program's (§2, §4), and no
-move is taken from past instances of an event's kind. The hunt drops the searches no answer ever used (§6, §16):
-`sec6_md5` moves once, and every lane is read anew once.**
+**`2026-12-28-b`: the world and crypto lanes read two publishers' feeds (§16), and a delisting signs a word only before
+its trading halt (§8) — the audit of `2026-12-28`.**
 
 **Who reads what:** the trader §15, then its one command (§15); each hunter §16 and what it names; the sheriff §17
 alone; §4a is the press's, read by code and the Architect and by no model.
@@ -378,8 +377,7 @@ stored; **the move since and the age** — whole days, or hours under one day, �
 moves in two days, the median and the upper quartile of its last thirty, and `press.py state <stem>` prints it beside
 every item of the window («ZEC ±8.0…12.4%»): a neutral word takes the median, «±a%», a direction signs both, «+a…+b%»,
 «−a…−b%», and an item with none prints «ход не измерен» in place of the range and the movement word. **No past instance
-of an event's kind is looked up:** over 313 rate decisions, minutes and US prints of 2021–2026 BTC's own last month told
-the size of its move better than the kind's own past did, four instances or more of the 365 days before (map §10).
+of an event's kind is looked up** (map §10).
 
 **Every card is sized by the owner's ladder** — `analyst/owner.json` `card` (§11) — through `press.py final`: its tier,
 its rank in its group and a halving where ⚠️ prints or the sheriff CUT it (§4a). No budget and no cap, no line sums the
@@ -397,8 +395,7 @@ away.
 
 **Read by code and the Architect, never by a model.** The press runs in the run unit after the writer and before the
 session, and writes `analyst/press/<stem>.json`, its record, and `<stem>.md`, the brief the trader reads; a run with no
-brief of its payload presses in its own read (§15). Each rule below is implemented once, in that program under its
-selftest, which pins every value it restates against this text (inv. 21, 38); a lane that fails is `unread` in the
+brief of its payload presses in its own read (§15). A lane that fails is `unread` in the
 record and never stops the press.
 
 **The book** is `vps/book.py` on every symbol of `c` and every outside row passing filters 1, 2 and 4 (§3B), under the plan
@@ -550,11 +547,8 @@ share = Σ `buyVol` / Σ (`buyVol` + `sellVol`) over the newest six rows of `tak
 `taker` rows is `unread` for the flow and keeps its classes. The flow is reported on `FLOW` and is no class: it
 carries no band of its own, and the trader alone reads it, against §8.
 
-**No numeral here is a threshold on the answer** (map inv. 49): every band is the coin's own month, computed
-in this run from these reads, a zero is a sign and no band, and the quartile is the cut §4 already measures
-a verdict's range with. **What a class is WORTH is measured on the exchange's own archive of the same
-series** (`data.binance.vision`'s daily `metrics` files), and until that reading exists no class claims an edge (map
-§10, inv. 32).
+**No numeral here is a threshold on the answer** (map inv. 49): every band is the coin's own month, a zero
+a sign and no band. No class claims an edge until measured (map §10, inv. 32).
 
 **The derivatives read of BTC — the owner's request of 18.11.2026**, each request once, keyless, a refusal recorded once
 and never retried (§6):
@@ -1460,7 +1454,7 @@ trader's checks are §14's.
     query, and that it found no dated cliff inside the window.
 105. **Every event the answer carries that this run reached through this file's own text rather
     than through its hunt is named so in the appendix** (§12): what it reads there is usable, never the hunt's find.
-125. **The hunt's macro search named no event it expected, its earnings and world searches ran, and every rate
+125. **The hunt's macro search named no event it expected, its earnings search and both feed reads ran, and every rate
     decision of the four central banks and every US payrolls, CPI, PCE or GDP print dated inside the window is an
     `ITEMS` line naming the outcome or consensus the market prices, or «priced outcome not found»** (§16).
 **A number this list no longer carries is retired, or is one of §14's checks.**
@@ -1481,8 +1475,8 @@ hold at the freeze:**
    dated inside the holding window or in the 72 hours before the freeze, read at its publisher this run, `dclass`
    `primary` or `archive`, and of a powerful kind: for a long, a partnership or integration with a named counterparty,
    a listing on a major exchange, a mainnet or major upgrade — never a numbered maintenance release —, an ETF filing or a regulator's approval naming the coin,
-   a burn or buyback; for a short, a cliff at or above `UNLOCK_MATERIAL`, a delisting, an exploit, a regulator's action
-   naming the coin.
+   a burn or buyback; for a short, a cliff at or above `UNLOCK_MATERIAL`, a delisting whose trading halt is still
+   ahead — a later deposit or withdrawal deadline is none —, an exploit, a regulator's action naming the coin.
 3. **Money** — the coin's `FLOW`: `oi24` above zero and the takers leaning to the side — a buy share above 50 % for a
    long, below 50 % for a short.
 4. **No exceptional risk** — no ⚠️ cause, a leverage production gives (§4), and the sheriff's `KEEP`.
@@ -1790,16 +1784,22 @@ or three at a time, each answer read before the next, never for a fact the state
   **The options expiry of §6 is an `ITEMS` line where it falls in the window**, a quarter's end with Binance's
   quarterly settlement of that hour in the same line. **Every rate decision of the
   Federal Reserve, the ECB, the Bank of Japan and the Bank of England dated inside the window is an `ITEMS` line, each
-  naming its priced outcome.** **Two searches follow §6's systemic three, each recorded in `sweeps.discovery` like them
+  naming its priced outcome.** **One search and two feeds follow §6's systemic three, each recorded in `sweeps.discovery` like them
   and a systemic lane for items 72 and 91:** `sys|earnings` — «earnings date <D Month> – <D Month YYYY> Nvidia Microsoft Apple
   Alphabet Amazon Meta Tesla», every report of the seven dated inside the window an `ITEMS` line of class B, read on the
-  company's own investor-relations page where it answers; and `sys|world` — «global markets <D Month YYYY> stocks oil
-  dollar Treasury yields», once for the freeze's UTC day and once for the day before it, whose hits are your `WORLD`
-  lines: the one or two facts that moved markets in the 24 hours before the freeze, each in a sentence a non-specialist
-  reads, from an outlet named on its own page — a wire service, a financial daily or a broadcaster — with the hit's
-  publication time; never an aggregator, a blog, an opinion or a forecast, and never a fact published after the freeze.
-  **`sys|crypto` — «bitcoin crypto market news <D Month YYYY>», for the same two days — gives `WORLD` lines by the same
-  rules:** what moved crypto as a whole — an agency's or a government's statement, a hack, a venue's failure (map §10).
+  company's own investor-relations page where it answers; `sys|world` — the Dow Jones markets feed,
+  `https://feeds.content.dowjones.io/public/rss/RSSMarketsMain` — and `sys|crypto` — Cointelegraph's,
+  `https://cointelegraph.com/rss` — each the items of the 24 hours before the freeze, by this one command:
+
+```
+curl -sS -L -m 20 <feed> | python3 -I -c 'import sys,re,datetime as D,email.utils as U,xml.etree.ElementTree as E; f=D.datetime.fromisoformat(sys.argv[1].replace("Z","+00:00")); [print(t.strftime("%d.%m %H:%M"),i.findtext("title"),"|",re.sub("<[^>]+>","",i.findtext("description") or "").strip()[:160]) for i in E.fromstring(sys.stdin.buffer.read()).iter("item") if i.findtext("pubDate") for t in [U.parsedate_to_datetime(i.findtext("pubDate")).astimezone(D.timezone.utc)] if f-D.timedelta(hours=24)<=t<=f]' <freeze>
+```
+
+  Their items give your `WORLD` lines: the one or two facts that moved markets, or crypto as a whole — a government's or
+  an agency's statement, a hack, a venue's failure —, each a sentence a non-specialist reads, with outlet and time; never
+  an opinion, a forecast or a personal-finance item. A feed with no item is refused (§6): its lane then searches «global
+  markets <D Month YYYY> stocks oil dollar Treasury yields» or «bitcoin crypto market news <D Month YYYY>», the freeze's
+  UTC day and the day before, taking only a named wire, financial daily or broadcaster (map §10).
 - **S — the STRONG sweep — the owner's decision of 18.11.2026.** For every coin of your part — the list's «Signal
   coins» for the LIST hunter; the book and forward rows and the other «Signal coins» for the BOOK hunter — the coins a
   STRONG card can stand on (§8) — one search «<project> partnership OR integration OR listing OR mainnet OR upgrade»
@@ -1889,7 +1889,7 @@ verdict — «н/п» and the reason where one does not apply — and:
 - every §6a channel that landed on another host or whose page stopped short of its previous read
 - the ETF read (§16 D): the prompt's record line, and where a search stood in, the queries and the hits read; per
   asset the figures and their trading days, the provider, the host and the publication time
-- the macro, earnings and world searches (§16): each query, the hits taken with host and publication time
+- the macro, earnings, world and crypto reads (§16): each query or feed, the hits taken with host and publication time
 - every discovery search (§6), per coin, per book lane and per systemic lane: query, moment,
   and each hit taken with host, date, one line and class
 - the unlock lane (§6a): the request, landing host, status and bytes of the index read; per coin
