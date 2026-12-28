@@ -14,7 +14,7 @@ The run's own Claude login is read from $CREDENTIALS_DIRECTORY and placed in the
 environment of the claude child alone. Never prints the answer. Exit 0 answer
 handed to the outbox · 1 no session answered: one notice names the cause, a refused login asks
 crypto-login.service for a new one, and the press's own numbers follow (TZ-99)
-· 75 not admitted (notice S6; SuccessExitStatus=75). A SIGTERM while
+· 75 not admitted (notice S6; SuccessExitStatus=75), or main's vps not installed (notice S31, TZ-104). A SIGTERM while
 crypto-stop.service runs is the owner's stop (TZ-60 B3): logged, and no notice S7. An
 answer whose day log did not reach origin/main is followed by notice S16 (TZ-84): its
 cards are ones the card ledger never scores. TZ-87: the press (vps/press.py) writes the run's numbers into
@@ -47,6 +47,8 @@ WRITER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "writer.py")
 PRESS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "press.py")
 PRESS_TIMEOUT_S = 600
 PRESS_DIR = "analyst/press"
+# TZ-104: the tree the deployer last installed, written by deploy.sh once install.sh has passed.
+INSTALLED_TREE = os.path.join(common.STATE_DIR, "deployed-vps-tree")
 # TZ-87: the two ledgers the gate reads (map section 10), each closed trade a file written once, copied as it is.
 LEDGERS = (("score-cards", "analyst/score/cards"), ("score-held", "analyst/score/held"))
 LOGIN_CREDENTIAL = "claude-oauth-token"   # TZ-55 B2.3: the run's own Claude login
@@ -246,6 +248,20 @@ def prepare_tree(tree):
         common.log("crypto-run: commit absent from origin/main:", subject)
     git(tree, "reset", "-q", "--hard", "origin/main")
     git(tree, "clean", "-q", "-fdx")
+
+
+def not_installed(tree):
+    """main's vps tree where the deployer has not installed it -- its five-minute timer not yet run, or the tree
+    refused unsigned or red -- else None (TZ-104). The press runs from the deployer's clone, the session from main:
+    a press now would put an older program, or a refused one, under the newer text."""
+    want = git(tree, "rev-parse", "-q", "--verify", "origin/main:vps", capture=True).strip()
+    if not want:
+        return None
+    try:
+        with open(INSTALLED_TREE, encoding="utf-8") as fh:
+            return None if fh.read().strip() == want else want
+    except OSError:
+        return want
 
 
 def day_logs(tree):
@@ -532,6 +548,12 @@ def main(argv=None):
         return EXIT_NOT_ADMITTED
 
     prepare_tree(tree)
+    behind = not_installed(tree)
+    if behind:
+        common.log("crypto-run: vps tree %s is not installed, no press and no session" % behind)
+        common.write_outbox("notice", common.S31)
+        summary()
+        return EXIT_NOT_ADMITTED
     logs_before = day_logs(tree)
     line["writer_exit"] = subprocess.run([sys.executable, WRITER, "--tree", tree], env=writer_env()).returncode
     line["press_exit"], stem, press_s = run_press(tree)
