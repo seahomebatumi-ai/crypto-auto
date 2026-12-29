@@ -427,14 +427,18 @@ def presses():
 
 def same_states(m, records):
     """How many states the server printed under the plan (records of v 2, TZ-101) equal the archive's: side, day, entry,
-    stops, target, exit level, ATR; and a position today has closed, the one that stood and what closed it."""
-    newest, total, equal = {n.split("~")[0]: j for j, n in enumerate(m.name)}, 0, 0
+    stops, target, exit level, ATR; and a position today has closed, the one that stood and what closed it. A day the
+    archive has not published for a coin is unread, never unequal (map inv. 70)."""
+    newest, total, equal, unread = {n.split("~")[0]: j for j, n in enumerate(m.name)}, 0, 0, 0
     near = lambda x, y: x == y or (isinstance(x, (int, float)) and isinstance(y, (int, float)) and y
                                    and abs(x / y - 1) < 1e-6)
     for rec in records:
         for s, st in ((rec.get("states") or {}) if rec.get("v", 1) >= 2 else {}).items():
             j, d = newest.get(s[:-4]), at(date.fromisoformat(st["asof"])) if st.get("asof") else m.days
             if st.get("state") not in ("long", "short", "flat") or j is None or d >= m.days:
+                continue
+            if not m.alive[d, j]:
+                unread += 1
                 continue
             bars = [(T0 + k * DAY, m.open[k, j], m.high[k, j], m.low[k, j], m.close[k, j])
                     for k in range(max(m.first[j], d - 398), d + 1)]
@@ -447,7 +451,7 @@ def same_states(m, records):
                 continue
             equal += all(near(st.get(k), mine.get(k)) for k in ("state", "entry_date", "entry", "stop", "stop_now",
                                                                  "target", "exit_level", "atr20"))
-    return equal, total
+    return equal, total, unread
 
 
 def exam(m, rows, rank, ceilings, low):
@@ -464,7 +468,7 @@ def exam(m, rows, rank, ceilings, low):
     total, days = sum(r for r, _ in now), end - go + 1
     past = np.array([sum(r for r, _ in book_of(a, a + days - 1)[0]) for a in range(at(DISCOVERY[0]), go - days, 7)])
     bar = np.percentile(past, 5)
-    equal, states = same_states(m, presses())
+    equal, states, unread = same_states(m, presses())
     tested, ledger = {("%sUSDT" % m.name[j].split("~")[0], t["t_entry"]): (t, r) for j, t, r, c in mine if c}, 0
     folder = os.path.join(ROOT, "analyst", "score", "held")
     files = sorted(os.listdir(folder)) if os.path.isdir(folder) else []
@@ -480,8 +484,9 @@ def exam(m, rows, rank, ceilings, low):
             ("1 the record it never saw: lower end %+.3f R" % (low or 0), bool(low) and low > 0),
             ("2 the same rule outside crypto: 18 434 trades, lower end +0.084 R -- a closed archive, read 24.12.2026 "
              "(`markets`)", True),
-            ("3 the server's book is the tested plan: %d of %d states printed since TZ-101, %d of %d closed trades"
-             % (equal, states, ledger, len(files)), states and equal == states and ledger == len(files)),
+            ("3 the server's book is the tested plan: %d of %d states printed since TZ-101, %d of %d closed trades%s"
+             % (equal, states, ledger, len(files), "; %d on a day the archive has not published" % unread if unread
+                else ""), states and equal == states and ledger == len(files)),
             ("4 the held book at the last close %+.2f R, %d of %d closed: above %.0f %% of %d earlier windows of %d "
              "days, their 5th percentile %+.1f R" % (total, sum(c for _, c in now), len(now),
                                                      100 * (past < total).mean(), len(past), days, bar), total > bar),
@@ -657,6 +662,10 @@ class Past:
         with concurrent.futures.ThreadPoolExecutor(48) as pool:
             absent = [x for x in pool.map(lambda k: keep(web, k, os.path.join(own, os.path.basename(k))), keys) if x]
         print("%d coins; %d files of hours, minutes and positions, %d absent" % (len(coins), len(keys), len(absent)))
+        late = sorted(os.path.basename(x).split("-")[0] for x in absent if x.endswith("%s.zip" % to))
+        if late:
+            self.end -= DAY
+            print("%s is not whole in the archive yet (%s): read to the day before" % (to, " ".join(late)))
         table = lambda: collections.defaultdict(dict)
         self.day, self.hour, self.minute, self.read, self.paid = table(), table(), table(), table(), table()
         for s in coins:
