@@ -11,6 +11,8 @@ into the folder it is given and calls the repository's own rule (vps/book.py), n
     replay DIR [--per N]          the proof of the program itself, after `fetch`: vps/press.py of this tree at N random
                                   minutes of each day of the last eight weeks, every figure it prints against the
                                   archive; a clone of another commit with this file laid in it reads that commit
+    watch DIR                     vps/alarm.py itself on the last month of the two sources it reads: every alert, its
+                                  minutes after the line and where the coin went in the four hours after
     chain                         the monthly audit's first command: every part of the chain by what it left behind
 
 The universe is point in time: on each day the 30 coins with the largest median turnover of the 30 days BEFORE it,
@@ -1195,6 +1197,76 @@ def replay(folder, to, per):
     return 1 if wrong else 0
 
 
+# ---------------------------------------------------------------- the incident watch on its sources' last month
+
+def watch(folder, to):
+    """The 31 days up to `to` through vps/alarm.py: the stream's own history and the channel's own pages, every line at its
+    second, the prices of the archive's minutes and hours. Only the network's edges are replaced; what is told, and when,
+    is the program's. Whether an alert named a true incident is the reader's to mark: map section 12 keeps the count."""
+    import alarm
+    import common
+    import radar
+    own, web, end = os.path.join(folder, "watch"), session(), stamp(to) + DAY
+    os.makedirs(own, exist_ok=True)
+    items, before = {}, end
+    while before > end - 31 * DAY:
+        r = web.get(alarm.HISTORY.split("?")[0], params={"limit": 5000, "before": before}, timeout=90,
+                    headers={"User-Agent": "curl/8"})
+        r.raise_for_status()
+        page = [x for x in r.json() if x["time"] < before]
+        if not page:
+            break
+        items.update((x["_id"], x) for x in page)
+        before = min(x["time"] for x in page)
+    page, first = [], None
+    while first is None or page and page[0]["time"] > end - 31 * DAY:
+        r = web.get(alarm.CHANNEL, params=first and {"before": first}, timeout=90)
+        r.raise_for_status()
+        page = alarm.posts(r.text)
+        items.update((x["_id"], x) for x in page if x["time"] < end)
+        first = page[0]["_id"][2:] if page else ""
+    items = sorted((x for x in items.values() if x["time"] >= end - 31 * DAY), key=lambda x: x["time"])
+    held_, clock, told = {}, [0], []
+
+    def closes(s, kind, lo, hi):
+        out, step = {}, MIN if kind == "1m" else HOUR
+        for t in range(lo // DAY * DAY, min(hi, clock[0]) + 1, DAY):
+            name = "%s-%s-%s.zip" % (s, kind, moment(t).date())
+            if name not in held_:
+                path = os.path.join(own, name)
+                gone = keep(web, "data/futures/um/daily/klines/%s/%s/%s" % (s, kind, name), path)
+                held_[name] = {} if gone else {int(x[0]): float(x[4]) for x in Past.lines(path)}
+            out.update((k, v) for k, v in held_[name].items() if lo <= k <= hi and k + step <= clock[0] + MIN)
+        return out
+
+    def after(s, t):
+        clock[0], b = t + 5 * HOUR, "BTCUSDT"
+        a, c = closes(s, "1m", t, t + 4 * HOUR), closes(b, "1m", t, t + 4 * HOUR) if s != b else None
+        x = [math.log(a[k] / (c[k] if c else 1)) for k in sorted(a) if not c or k in c]
+        clock[0] = t
+        return "worst %+.1f%% end %+.1f%%" % ((min(x) - x[0]) * 100, (x[-1] - x[0]) * 100) if x else "no price"
+    alarm.closes, radar.heat, common.log = closes, lambda s, t: None, lambda *x: None
+    with tempfile.TemporaryDirectory() as tmp:
+        w = alarm.Watch(tmp)
+        w.save = lambda t: None
+        common.write_outbox = lambda kind, text, box=None: told.append((clock[0], text.split("\n")))
+        for x in items:
+            while w.waiting and clock[0] + alarm.CHECK_S * 1000 < x["time"]:
+                clock[0] += alarm.CHECK_S * 1000
+                w.check(clock[0])
+            clock[0] = x["time"]
+            w.take(x, clock[0])
+        rows = [r for r in w.rows if r["told"]]
+    for r in rows:
+        print("%s  +%d min  %-7s %-8s %s  4 h after: %s | %s: %s" % (
+            moment(r["ms"]).strftime("%d.%m %H:%M"), (r["told"] - r["ms"]) // MIN, r["sym"], r["kind"],
+            "%+.1f%%" % (r["fall"] * 100) if r["fall"] is not None else "no price",
+            after(w.symbols.get(r["sym"], "BTCUSDT"), r["told"]), r["who"][:24], r["text"][:100]))
+    count = collections.Counter((r["kind"], r["why"]) for r in w.rows)
+    print("%d lines from %s to %s, %d alerts in %d messages; %s" % (len(items), moment(items[0]["time"]).date(), to, len(rows),
+          len(told), " · ".join("%s %s %d" % (*k, n) for k, n in sorted(count.items()))))
+
+
 # ---------------------------------------------------------------- the whole chain, by what each part left behind
 
 def chain():
@@ -1402,7 +1474,7 @@ def attempt(folder, path, holdout, to):
 
 def main():
     ap = argparse.ArgumentParser(description="the proof bench")
-    ap.add_argument("mode", choices=("fetch", "rule", "markets", "try", "replay", "chain"))
+    ap.add_argument("mode", choices=("fetch", "rule", "markets", "try", "replay", "watch", "chain"))
     ap.add_argument("folder", nargs="?")
     ap.add_argument("file", nargs="?")
     ap.add_argument("--to", type=date.fromisoformat, default=datetime.now(timezone.utc).date() - timedelta(2))
@@ -1421,6 +1493,8 @@ def main():
         markets(a.folder)
     elif a.mode == "replay":
         sys.exit(replay(a.folder, a.to, a.per))
+    elif a.mode == "watch":
+        watch(a.folder, a.to)
     elif a.file:
         attempt(a.folder, a.file, a.holdout, a.to)
     else:
