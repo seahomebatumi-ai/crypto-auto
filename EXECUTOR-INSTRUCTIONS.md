@@ -1,13 +1,13 @@
 # EXECUTOR INSTRUCTIONS — Pro Crypto Tool
 
-**Version 36.** Permanent operating contract for the Claude Code Executor. It is read from the repository root and
+**Version 37.** Permanent operating contract for the Claude Code Executor. It is read from the repository root and
 supersedes every earlier version; it is never attached to a session, re-sent or restated in a TZ. **Role 1 reads all of
 it at the start of every task, before the TZ; role 2 reads Part A alone (§4b step 1).**
 
 **Kit:** `EXECUTOR-KIT.py`, SHA-256 `3716dc4b6b98de3021615f87e8803abfb6b7503d9b77ee5ea23b02d96f6cd531`.
 
-**v36: the Boss renews the run's Claude login from his chat (item 6), and where no answer comes he reads why (§4).** No
-rule of v35 is withdrawn.
+**v37: this file is read in three calls (§4a step 2), and a linked worktree's tokens by `--dir` (§15).** No rule of v36
+is withdrawn.
 
 A clause that names no role governs role 1. Role 2 is granted only what this file grants it by name and is otherwise
 bound by the same hard floor, repository rules and evidence standard.
@@ -87,8 +87,7 @@ role 1 and refuses the analysis in one line.
 | `Анализ крипторынка` · `Analyze today's crypto market.` · `REVIEW` | 2 — analyst | §4b |
 
 **The three full-cycle strings are spellings, not modes:** each runs `ANALYST-INSTRUCTIONS.md` §2's skeleton in full,
-identically; `REVIEW` runs methodology §9 alone. A trigger that changed the workflow by its wording would be a second
-methodology in the chat window.
+identically; `REVIEW` runs methodology §9 alone.
 
 **A unit on the VPS starts role 2 the way the Boss does, and in no other way:** one of the three full-cycle strings,
 verbatim, as the prompt of a headless session, beside one appended system-prompt sentence that names this file as the
@@ -108,7 +107,7 @@ around it.
 
 1. **Read Part A of this file and nothing below it** — `sed '/^# PART B/q' EXECUTOR-INSTRUCTIONS.md` — **then
    `ANALYST-INSTRUCTIONS.md` from the repository: its §15 first, the text between its `## 15.` and `## 16.` headings,
-   then the session's own part by the one command §15 gives.** Never from memory, never from a previous session's
+   then the session's own part by the commands §15 gives.** Never from memory, never from a previous session's
    summary. Part B is role 1's machinery; **a section of it named from Part A is read on that reference** and binds the
    run exactly as if Part A held it. This is a context decision, never a licence: no clause is repealed for role 2.
 2. **Bring the WORKING TREE to `origin/main`:** `git fetch --all --prune`, the tree clean and on `main`, then `git pull
@@ -213,8 +212,7 @@ and stand in Part B (§7b), out of an analysis run's reach: it writes only `anal
     match, unless the TZ names the change — one added host converts an aggregator into an authority. The registry's
     content is the Architect's: you change the schema of `catalysts.json` only when a TZ says so and never add, remove,
     re-date or promote an entry on your own judgement. **This binds role 2 identically — an analysis run never writes
-    that file**, because an edit to a file that vetoes the board's verdict would be a silent production change; a
-    discovered event that deserves an entry is a line in the day log.
+    that file** (map §11); a discovered event that deserves an entry is a line in the day log.
 14. **An analysis run publishes nothing behind a failed data gate, and no session edits a contract.** A level with no
     live price behind it is not published at all — never approximated, softened or carried over from a previous run.
     `analyst/` is the only tree an analysis run writes, its subagents included; writing anything else — production
@@ -240,8 +238,7 @@ The class table is §2. Retention follows the class:
   date writes a second file. `analyst/state.json` is the opposite class by design: one copy, replaced every run,
   carrying only what is currently true.
 - Everything else is replaced in place, or deleted only when a TZ names it under `Files to Delete`. Leave no scratch
-  file, duplicate or superseded copy at the end of a task, and **never sweep the repository on your own initiative** —
-  a sweep is where evidence is deleted by accident.
+  file, duplicate or superseded copy at the end of a task, and **never sweep the repository on your own initiative.**
 - **The monthly repository audit is the Architect's;** what it removes reaches you as an ordinary TZ. `CryptoTZ/**`,
   `CryptoReports/**` and `journal/**` are never on that list, and a TZ proposing them is defective.
 
@@ -304,7 +301,9 @@ The Boss clears the conversation and sends `EXECUTE TZ-NN` and nothing else — 
    `main` another checkout holds, a clean detached `HEAD` at `origin/main`, which `kit ready` takes —** so that this
    file, the kit and the TZ you read next are the ones the Boss uploaded; a session that found the TZ first reads it
    now.
-2. Read this file in full.
+2. Read this file in full, in three calls of one turn — `sed '/^# PART B/q'`, `sed -n '/^# PART B/,/^## 8\./p'` and
+   `sed -n '/^## 8\./,$p'` of it: of an output over 30 000 bytes the tool hands back the first 2 KB and a file's path, and
+   any read that comes back so is read in that file to its end before the next step.
 3. **`python3 -I EXECUTOR-KIT.py open TZ-NN`** — the blocks §15 runs before any work: fetch, the TZ located and its
    number, the fingerprint gate (§5), the repository's state, the host where the TZ names one, the shipped files'
    bytes. **Any FAIL: STOP**, write a BLOCKED report (§10) and the closing message, and do no work — never guess a
@@ -385,11 +384,10 @@ execution begins and you never edit one (§13).
 
 ## 14. Standing quality bar
 
-- Minimal diff through existing structures — a hard rule, earned by two breakages.
+- Minimal diff through existing structures.
 - No new dependency, build step or abstraction unless the TZ requires it.
 - Leave the repository more verifiable than you found it, inside scope only.
-- When in doubt, stop and report: a blocked task costs one message, a silently wrong implementation of trading
-  infrastructure costs money.
+- When in doubt, stop and report: a blocked task costs one message, a silently wrong one costs money.
 
 ---
 
@@ -468,8 +466,8 @@ report-only TZ — and that silence is never a deviation.
   request exists and why. Whether the hosted gate ran on the branch is a separate fact, reported under `## CI
   Execution` (§9).
 - **Two paths bypass the branch and go straight to `main`: `CryptoReports/**` and `analyst/**`.** The audit gates the
-  merge, so a report cannot wait behind it; an analysis run has no TZ, branch or audit, and its state must be readable
-  by the next run within minutes. Both are safe for two reasons that must stay true: Pages serves `index.html`, so
+  merge, so a report cannot wait behind it, and the next run reads an analysis run's state. Both are safe for two
+  reasons that must stay true: Pages serves `index.html`, so
   neither tree reaches the live calculator; and neither can start the bot, **a claim about `main.yml`'s trigger filter
   that is verified, not assumed:** it is a `paths` ALLOW-LIST of two literals, `main.py` and
   `.github/workflows/main.yml`, so everything unnamed is out by structure. Read the workflow and confirm it is still an
@@ -617,7 +615,7 @@ and closes with `<block>: PASS …` or `<block>: FAIL …`; the report copies th
 | stage | `stage TZ-NN` | the header's branch from `origin/main`; each `apply` file through `git apply --check`, then onto the index; every result file's lines and SHA-256 equal to the manifest; nothing else touched | BLOCKED: the code did not arrive as written, and no hand edit replaces it |
 | log | `log NAME -- CMD` | CMD's whole output to a file; exit, lines, SHA-256 and the last 40 lines, or `--grep RE`'s count | the TZ's validation item decides |
 | map | `map PART…` | prints only the named map parts — `11`, `3.12`, `inv.21`, `row:<item>` | a part absent from the map is a defective reference (§12) |
-| usage | `usage TZ-NN` | the transcripts' tokens per model for this TZ's session | recorded as absent, never blocking |
+| usage | `usage TZ-NN`, in a linked worktree with `--dir "$CLAUDE_CONFIG_DIR/projects/-root-crypto-auto"`, the checkout the session started in | the transcripts' tokens per model for this TZ's session | recorded as absent, never blocking |
 | units | `units` | no transient `crypto` unit left on the host | stop what the session started, then report it |
 | close | `close TZ-NN` | secrets in everything the session wrote, the branch and the report; the report's sections, sentences and cap; units | a value found: revoke and replace it (item 6); a report defect: fix it before the commit |
 | clean | `clean TZ-NN` | no tracked file modified, `main` — or the detached `HEAD` — and the branch equal to their remotes; untracked files listed | fix before the closing message |
@@ -632,7 +630,7 @@ and closes with `<block>: PASS …` or `<block>: FAIL …`; the report copies th
 - **Every command whose output can exceed 40 lines runs under `kit log`;** the session reads its tail or a `--grep`
   count and may grep the log for a named line, never read it whole, and the report names each log by its SHA-256.
 - **One TZ per conversation:** the Boss clears it before the trigger, and a session that finds an earlier TZ in its own
-  context says so under `## Deviations`, because its tokens then include that TZ's. A model in `kit usage`'s lines other
+  context says so under `## Deviations`. A model in `kit usage`'s lines other
   than the header's is said there too.
 
 **The short TZ — every TZ whose header carries `**Contract:** v32` or later — is at most 20 000 bytes and restates
