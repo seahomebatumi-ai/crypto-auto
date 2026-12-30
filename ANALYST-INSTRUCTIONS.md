@@ -1,15 +1,15 @@
 # ANALYST INSTRUCTIONS — Crypto Market Analysis Engine
 
-**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-12-30-b.**
+**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-12-30-c.**
 
 **Authority.** Authoritative in GitHub and read there alone, written by the Architect and uploaded whole by the Boss;
 the analyst never edits it (`EXECUTOR-INSTRUCTIONS.md` §7 item 14). A rule not here is not in force, a rule here is
 repeated nowhere else, and where it and the contract touch the contract wins. English; Russian labels («…») verbatim.
 
-**`2026-12-30-b`: every table and separator stands on one line of the owner's phone (§2, TZ-106) — no word, figure or
-rule of the answer moves.**
+**`2026-12-30-c`: every role's read fits the tool, which hands back no output over 30 000 bytes (§15, §16) — no word,
+figure or rule of the answer moves.**
 
-**Who reads what:** the trader §15, then its one command (§15); each hunter §16 and what it names; the sheriff §17
+**Who reads what:** the trader §15, then its commands (§15); each hunter §16 and what it names; the sheriff §17
 alone; §4a is the press's, read by code and the Architect and by no model.
 
 ---
@@ -62,8 +62,8 @@ name a heading without its emoji.
 
 ## 2. Output — the skeleton
 
-**Three Telegram messages, each a group of whole sections** — the layout the owner approved on 18.11.2026, changed
-by the Architect alone, where a day log proves it better (his order of 29.12.2026). A message ends at the break line: one line holding U+2063 and nothing else.
+**Three Telegram messages, each a group of whole sections** — the layout the owner approved, changed by the
+Architect alone, where a day log proves it better. A message ends at the break line: one line holding U+2063 and nothing else.
 «⭐ STRONG» is the one English label. A section with nothing to print is omitted unless a rule gives it a status line;
 `[…]` marks a line printed only where its bracket says, and brackets never print.
 
@@ -363,7 +363,7 @@ trader prints it as the brief gives it, sizes the cards it ranks with `press.py 
 the press's commands do not carry is a number the answer does not print.
 
 **The brief's cards are the book's states at the frozen price:** ⚡ an entry due today, ⏳ a trigger within the week's
-reach. **A hold gives no card** — the late card lost on the archive replay of 26.11.2026. **One coin, one side — the book's;** no word, week or view moves a side, level or status. **A dated event naming
+reach. **A hold gives no card. One coin, one side — the book's;** no word, week or view moves a side, level or status. **A dated event naming
 a side makes a flat coin a forward ⏳ card at its book trigger on that side** — an outside row only from the brief's
 forward rows; the event nominates, the book prices, and no figure the event carries moves a level. **The press's
 refusals stand:** the forming day's stop, the half-way and liquidation tests, and the large players against an entry.
@@ -398,7 +398,7 @@ away.
 
 ## 4a. The press — what `vps/press.py` computes before the model starts
 
-**Read by code and the Architect, never by a model.** The press runs in the run unit after the writer and before the
+The press runs in the run unit after the writer and before the
 session, and writes `analyst/press/<stem>.json`, its record, and `<stem>.md`, the brief the trader reads; a run with no
 brief of its payload presses in its own read (§15). A lane that fails is `unread` in the
 record and never stops the press.
@@ -497,7 +497,6 @@ verdict     МЕДВЕЖИЙ where 🔴 ≥ 5 and 🔴 − 🟢 ≥ 3; БЫЧИ�
 confidence  the count of the verdict's colour, «N/10»; НЕЙТРАЛЬНЫЙ prints «перевеса нет»
 ```
 
-
 **The world table** reads `BZUSDT`, `XAUUSDT`, `QQQUSDT` and `SPYUSDT` from `x` — `lastPrice`, two decimals under 1 000
 and the whole unit above, `priceChangePercent`, and the week as `lastPrice` over the open of the same minute seven days
 before; a symbol absent from `x` drops its row.
@@ -514,11 +513,10 @@ reads     per coin, its perpetual's symbol <S>, each curl -sS -L -m 20, keyless,
 fields    oi: timestamp, sumOpenInterest — the open interest in coins; large and crowd: timestamp,
           longShortRatio; funding: fundingTime, fundingRate. Every value arrives as a string: cast and
           finite, and above zero but for fundingRate, or the row is dropped
-shape     a document whose rows lack those keys has CHANGED SHAPE: the read is refused for the run and
-          named, never recorded as coins classed none (map inv. 22)
-series    each sorted by its time field, oldest first, a row stamped after the freeze dropped — the read is
-          the market of the freeze, as every read of the run is. A coin is `unread` where oi, large or crowd holds
-          fewer than 84 rows — fourteen days — or its fundings reach back fewer than fourteen days
+shape     a document whose rows lack those keys is refused for the run and named (map inv. 22)
+series    each sorted by its time field, oldest first, a row stamped after the freeze dropped. A coin is
+          `unread` where oi, large or crowd holds fewer than 84 rows — fourteen days — or its fundings reach
+          back fewer than fourteen days
 k         42 rows, seven days of four-hour rows
 change    at every row t ≥ k:   dL(t) = ln(large[t] / large[t−k])
                                 dC(t) = ln(crowd[t] / crowd[t−k])
@@ -544,8 +542,7 @@ class and at most one crowd class — or none — and `unread` where a read refu
 `oi(now) / oi(now − 6) − 1` in per cent, six four-hour rows being the 24 hours before the freeze, and the taker buy
 share = Σ `buyVol` / Σ (`buyVol` + `sellVol`) over the newest six rows of `taker` (fields `timestamp`, `buyVol`,
 `sellVol`, cast and finite, a row stamped after the freeze dropped). A coin with fewer than seven `oi` rows or six
-`taker` rows is `unread` for the flow and keeps its classes. The flow is no class: it
-carries no band of its own.
+`taker` rows is `unread` for the flow and keeps its classes.
 
 No class claims an edge until measured (map §10, inv. 32, 49).
 
@@ -571,8 +568,7 @@ liq      per venue vps/liq.py's record /var/lib/crypto-auto/deriv.json over the 
 ```
 
 **Per venue that answered:** its perpetual's open interest in USD; its change over the 24 hours before the freeze,
-counted in coins between two rows of that perpetual's own series 21 to 27 hours apart — a dollar count moves with the
-price, and one contract against a venue's every contract counts nothing; its funding; its takers' buy and sell
+counted in coins between two rows of that perpetual's own series 21 to 27 hours apart; its funding; its takers' buy and sell
 volume over those 24 hours in USD, coins at the mark. **The block:** the open interest is the venues' sum; its change
 the venues' changes laid on it; the funding the open-interest-weighted average; the buy share Σ buy over Σ (buy + sell);
 the class — `без изменений` where the change is no more than the median 24-hour change of BTC's own month, the
@@ -580,7 +576,7 @@ positioning read's rows, and beyond it `новых шортов` where it grew a
 where it grew and the buy share is above, `закрытия лонгов` where it fell with BTC's 24-hour change at or below
 zero, `закрытия шортов` where it fell with BTC rising; the liquidations long and short in USD of the venues whose
 covered hours print 24.0, named where fewer than three count — Binance's stream a snapshot, its sum a floor. A row
-stamped after the freeze is dropped: the read is the market of the freeze.
+stamped after the freeze is dropped.
 
 **The tracked whales** are read into the record and the brief alone (§2).
 
@@ -1486,7 +1482,7 @@ analyst never proposes additions.
 
 ## 11. Persistent state — a file the analyst owns
 
-`analyst/state.json` is read at §5 step 3 and rewritten before the answer: one copy, seeded empty, never imported.
+`analyst/state.json` is read at §5 step 3 and rewritten before the answer: one copy.
 **Schema v2 holds what has a current analytical purpose** — what is coming, which channels were read, and the one
 reading that needs a predecessor — and never a recommendation, zone, status, fill or closed item (§0).
 
@@ -1554,8 +1550,7 @@ VERDICT|MARKET|7d|<word>|—|—|<N/10>|<frozen BTC price> @ <freeze>
 
 One `CARD|` line per card in rank order; one `MOVED|` line per list coin of «ДВИЖЕНИЕ», its figure the brief's; one
 `VERDICT|` line per verdict, its reference the frozen price and minute
-for 48h and the event's UTC day otherwise; the market line is scored on BTC's close seven days on. **A record that does
-not beat its own coin flip is re-derived, never defended.**
+for 48h and the event's UTC day otherwise; the market line is scored on BTC's close seven days on.
 
 ---
 
@@ -1598,13 +1593,17 @@ HUNTER and then the BOOK HUNTER after the freeze — they supply, write the stat
 records, and decide nothing the Boss reads — and the SHERIFF after the book is composed — it writes nothing and may
 only take away.
 
-**The trader's read** — after this section and the contract's Part A, this one command: the tree, the moment and
-the gate (contract §4b steps 2–4), then the trader's part of this file and the brief; no other line of §3B's filters,
-§4a, §6, §7, §11, §16 or §17 is the trader's:
+**The trader's read** — after this section and the contract's Part A, these three commands, each a call of its own, all
+in one turn: the tree, the moment and the gate (contract §4b steps 2–4) with the trader's part of this file but §2; §2;
+the brief. No other line of this file is the trader's:
 
 ```
-git fetch --all --prune -q && git pull --ff-only -q && git status --porcelain && date -u && { bash analyst/live-gate.sh >/dev/null 2>&1; echo "gate exit $?"; }; sed -e '/^\*\*The four filters, in this order/,/^\*\*Filters 1, 2 and 4 are the press/{/^\*\*Filters 1, 2/!d;}' -e '/^## 4a\./,/^## 5\./{/^## 5\./!d;}' -e '/^## 6\./,/^## 8\./{/^## 8\./!d;}' -e '/^## 11\./,/^## 12\./{/^## 12\./!d;}' -e '/^## 15\./,$d' ANALYST-INSTRUCTIONS.md && python3 vps/press.py brief
+git fetch --all --prune -q && git pull --ff-only -q && git status --porcelain && date -u && { bash analyst/live-gate.sh >/dev/null 2>&1; echo "gate exit $?"; }; sed -e '/^## 2\./,/^## 3\./{/^## 3\./!d;}' -e '/^\*\*The four filters, in this order/,/^\*\*Filters 1, 2 and 4 are the press/{/^\*\*Filters 1, 2/!d;}' -e '/^## 4a\./,/^## 5\./{/^## 5\./!d;}' -e '/^## 6\./,/^## 8\./{/^## 8\./!d;}' -e '/^## 11\./,/^## 12\./{/^## 12\./!d;}' -e '/^## 15\./,$d' ANALYST-INSTRUCTIONS.md
+sed -n '/^## 2\./,/^## 3\./p' ANALYST-INSTRUCTIONS.md
+python3 vps/press.py brief
 ```
+
+**An output over 30 000 bytes comes back as its first 2 KB and a file's path: read that file whole before anything else.**
 
 **The run is ONE turn of at most fifteen tool turns, and its last message is the answer** (contract §4): no status,
 progress line, plan or English line at any point, the turn never ends to wait, and reads that can run together run in
@@ -1621,9 +1620,10 @@ one turn.
 
    ```
    You are the <PART> HUNTER of analysis run <stem>, freeze <ISO-8601Z>, in the repository at the working directory.
-   Run: sed -n '/^## 16\./,/^## 17\./p' ANALYST-INSTRUCTIONS.md && python3 vps/press.py hunter <stem>
-   Read what it prints and do exactly what it says for your part; its last lines are your prompt's. Read nothing of
-   that file it does not name. Return the HUNT REPORT of that section as your final message.
+   Run two commands, each a call of its own, in one turn: sed -n '/^## 16\./,/^## 17\./p' ANALYST-INSTRUCTIONS.md
+   and python3 vps/press.py hunter <stem> — the section, and the rest of your prompt.
+   Read what they print and do exactly what the section says for your part. Read nothing of that file it does not
+   name. Return the HUNT REPORT of that section as your final message.
    ```
    **Each call's result is its report;** one without its `HUNT REPORT` line is a failed hunt of that part, and the trader
    goes on at once under the failure rule below.
@@ -1705,13 +1705,18 @@ find what is coming and what has happened, write what the hunt writes and return
 reads — no level, side, verdict word, grade, size or line of the answer; positioning, flow, derivatives and the ETF record
 are the press's (§4a).
 
-**Your reading, and nothing else of this file** — each by its command, in this order:
+**Your reading, and nothing else of this file** — each command a call of its own, all in one turn. An output over 30 000
+bytes comes back as its first 2 KB and a file's path: read that file whole before anything else.
 
 ```
 # §3B's four filters
 sed -n '/^\*\*The four filters, in this order:\*\*/,/^\*\*Filters 1, 2 and 4 are the press/p' ANALYST-INSTRUCTIONS.md
-# §6 and §6a
-sed -n '/^## 6\./,/^## 7\./p' ANALYST-INSTRUCTIONS.md
+# §6
+sed -n '/^## 6\./,/^### 6a\./p' ANALYST-INSTRUCTIONS.md
+# §6a up to its unlock lane
+sed -n '/^### 6a\./,/^\*\*The unlock lane reads the next cliff/p' ANALYST-INSTRUCTIONS.md
+# §6a from it
+sed -n '/^\*\*The unlock lane reads the next cliff/,/^## 7\./p' ANALYST-INSTRUCTIONS.md
 # §11, the state you write
 sed -n '/^## 11\./,/^## 12\./p' ANALYST-INSTRUCTIONS.md
 # §12, the log you write part of
@@ -1869,8 +1874,7 @@ answered, or refused and named — and each hunter's record records each step of
 7. **the owner's vectors** (§11), the LIST hunter's straight after step 5, **then the stale type lanes**, the BOOK
    hunter's.
 
-**§6 and §6a keep their bytes until their next rule edit,** because a
-byte moved there re-opens every lane (`sec6_md5`). **A run sees what was published before its freeze and nothing after it:**
+**§6 and §6a keep their bytes between rule edits** (`sec6_md5`). **A run sees what was published before its freeze and nothing after it:**
 an announcement published later reaches the NEXT run.
 
 **The owner's vector on UNI** (§11) is the LIST hunter's: open, with the host you read, while the claim is about
