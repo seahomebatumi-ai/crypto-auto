@@ -1,13 +1,13 @@
 # EXECUTOR INSTRUCTIONS — Pro Crypto Tool
 
-**Version 37.** Permanent operating contract for the Claude Code Executor. It is read from the repository root and
+**Version 38.** Permanent operating contract for the Claude Code Executor. It is read from the repository root and
 supersedes every earlier version; it is never attached to a session, re-sent or restated in a TZ. **Role 1 reads all of
 it at the start of every task, before the TZ; role 2 reads Part A alone (§4b step 1).**
 
 **Kit:** `EXECUTOR-KIT.py`, SHA-256 `3716dc4b6b98de3021615f87e8803abfb6b7503d9b77ee5ea23b02d96f6cd531`.
 
-**v37: this file is read in three calls (§4a step 2), and a linked worktree's tokens by `--dir` (§15).** No rule of v36
-is withdrawn.
+**v38: `states.json` and its carrier, the third unit the deploy key reaches (§2, §7 items 6 and 10, §8).** No rule of
+v37 is withdrawn.
 
 A clause that names no role governs role 1. Role 2 is granted only what this file grants it by name and is otherwise
 bound by the same hard floor, repository rules and evidence standard.
@@ -157,7 +157,7 @@ gate does not stop the run, it removes the levels (step 4).
 
 A TZ that appears to require any of the following is defective: report BLOCKED and quote the conflicting
 requirement. Item numbers are stable identifiers cited by TZs and reports; items 1–5, 7, 8, 11, 12 and 15 bind code and the VPS
-and stand in Part B (§7b), out of an analysis run's reach: it writes only `analyst/` (item 14).
+and stand in Part B (§7b).
 
 6. **Never commit secrets.** Credentials live only in GitHub Actions environment variables (inv. 7), **with exactly six
    exceptions, all on the VPS:** two Telegram bot tokens, the analysis bot's and the copy bot's; the Binance API key
@@ -166,9 +166,9 @@ and stand in Part B (§7b), out of an analysis run's reach: it writes only `anal
    SoSoValue API key, read only by the ETF lane's unit, which runs no model. Each value lives in its own file under
    `/etc/crypto-auto/credentials/`, outside the repository, mode `0600`, owned by root — the deploy key also where
    root's clones read it — and reaches the unit that uses it as a systemd credential (`LoadCredential=`), never as an
-   environment variable; the deploy key reaches two units, the run unit and the paper-test recorder, a program that
-   runs no model under its own user; the Claude login two, the run unit and the twice-daily check of `vps/login.py`,
-   each handing it to the CLI it starts and to nothing else. **No value is ever printed, logged, committed or quoted**
+   environment variable; the deploy key reaches three units, the run unit and, both of the user `cryptopaper` and
+   running no model, the paper-test recorder and the state's carrier; the Claude login two, the run unit and the
+   twice-daily check of `vps/login.py`, each handing it to the CLI it starts and to nothing else. **No value is ever printed, logged, committed or quoted**
    — in a report, a day log, a commit, a unit file or the chat. **A unit that runs a model session runs as its own
    unprivileged user, never root, and holds exactly two credentials, its own Claude login and the deploy key:** a
    session that can read a file can print it, and root reads every file; `InaccessiblePaths=` is defence in depth on
@@ -203,10 +203,10 @@ and stand in Part B (§7b), out of an analysis run's reach: it writes only `anal
 10. **`main` is production.** Pages deploys the calculator from `main`. Never force-push, never rewrite published
     history. **Exactly two paths are pushed by you directly to `main`: `CryptoReports/**` and `analyst/**`** (§8,
     §4b); everything else goes through a branch and a pull request the Boss merges. `journal/data/**`,
-    `journal/out/**` and `journal/runs.jsonl` arrive on `main` from `journal.yml`, never by hand (inv. 38, §13). **A
+    `journal/out/**` and `journal/runs.jsonl` arrive on `main` from `journal.yml` and `states.json`, the calculator's
+    entries, from its carrier; no session of either role writes them (inv. 38, §13). **A
     direct push is authorised only while the tree it touches can neither start a workflow nor change what Pages
-    executes;** §8 states the two facts this rests on and requires them verified, and a path whose filter does not hold
-    is reported, not pushed.
+    executes;** §8 states the two facts this rests on; a path whose filter does not hold is reported, not pushed.
 13. **The catalyst registry's `PRIMARY` list is a trust root.** The host allow-list in `bench/catalyst_bench.js` grants
     an entry the right to veto a trade (inv. 39): never add, remove or loosen a host, never relax the dot-boundary
     match, unless the TZ names the change — one added host converts an aggregator into an authority. The registry's
@@ -264,6 +264,7 @@ Every file belongs to exactly one class. Nothing outside this table is created w
 | Benches | `bench/**` | you | branch + PR | live |
 | Workflows | `.github/workflows/**` | you | branch + PR | live |
 | Catalyst registry | `catalysts.json` | Architect (content) / you (schema) | branch + PR | live, one copy |
+| System state | `states.json` | its carrier (`vps/states.py`) | machine, direct to `main` | one copy, replaced in place |
 | Journal code | `journal/write.js`, `journal/README.md` | you | branch + PR | live |
 | Journal records | `journal/data/**`, `journal/out/**`, `journal/runs.jsonl` | `journal.yml` | machine, direct to `main` | **permanent, immutable** |
 | Analyst methodology | `ANALYST-INSTRUCTIONS.md` | Architect | Boss upload to `main` | one copy, replaced in place |
@@ -284,10 +285,9 @@ Every file belongs to exactly one class. Nothing outside this table is created w
 
 **`.claude/settings.json` holds `"autoMemoryEnabled": false` and is the one Claude Code setting this repository
 carries:** auto memory would feed a later session an earlier one's notes, which the owner's decision of 24.09.2026
-forbids. A TZ that adds a key to this file names it and says why.
+forbids.
 
-The Boss never creates a directory or types a path. A file that fits no class is reported, never removed — `image.PNG`
-reads as debris and is the PWA icon `index.html` references. **Naming:** hyphens, never underscores or spaces; TZ IDs
+The Boss never creates a directory or types a path. A file that fits no class is reported, never removed. **Naming:** hyphens, never underscores or spaces; TZ IDs
 strictly increasing and never reused.
 
 ---
@@ -466,17 +466,16 @@ report-only TZ — and that silence is never a deviation.
   request exists and why. Whether the hosted gate ran on the branch is a separate fact, reported under `## CI
   Execution` (§9).
 - **Two paths bypass the branch and go straight to `main`: `CryptoReports/**` and `analyst/**`.** The audit gates the
-  merge, so a report cannot wait behind it, and the next run reads an analysis run's state. Both are safe for two
-  reasons that must stay true: Pages serves `index.html`, so
-  neither tree reaches the live calculator; and neither can start the bot, **a claim about `main.yml`'s trigger filter
+  merge, so a report cannot wait behind it, and the next run reads the last one's state. Both are safe while two
+  facts hold: Pages serves `index.html`, so neither tree reaches the live calculator; and neither can start the bot, **a claim about `main.yml`'s trigger filter
   that is verified, not assumed:** it is a `paths` ALLOW-LIST of two literals, `main.py` and
-  `.github/workflows/main.yml`, so everything unnamed is out by structure. Read the workflow and confirm it is still an
-  allow-list before the first push of a session; if either fact stops holding, report instead of pushing. **The VPS
+  `.github/workflows/main.yml`, so everything unnamed is out. Confirm it is still one before the first
+  push of a session; if either fact stops holding, report instead of pushing. **The VPS
   writer pushes `analyst/live.json` on this path under the same rules** — `git push origin HEAD:main`, a rebase on
   rejection, never a branch or a force — and a rebase that conflicts with the Shortcut's payload discards the writer's
   commit, the payload on `main` being gated on `ts` like its own (inv. 51). **The paper-test recorder pushes
-  `analyst/paper/**` the same way, and the run unit `analyst/press/**` and `analyst/score/**`;** each adds only files
-  `main` does not hold, so its rebase cannot conflict.
+  `analyst/paper/**` the same way, and the run unit `analyst/press/**` and `analyst/score/**`, the
+  state's carrier `states.json`;** no other writer touches what one of them writes, so its rebase cannot conflict.
 - The report is on `main` **before** the closing message, so its path resolves when the Boss opens it — one report,
   one path, one copy, never also on the branch or under another name.
 - **A TZ is one of two classes, and the report names it in `## Scope Executed`.** A **branch TZ** authorises at least
