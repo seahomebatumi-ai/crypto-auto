@@ -11,6 +11,7 @@ into the folder it is given and calls the repository's own rule (vps/book.py), n
     replay DIR [--per N]          the proof of the program itself, after `fetch`: vps/press.py of this tree at N random
                                   minutes of each day of the last eight weeks, every figure it prints against the
                                   archive; a clone of another commit with this file laid in it reads that commit
+    chain                         the monthly audit's first command: every part of the chain by what it left behind
 
 The universe is point in time: on each day the 30 coins with the largest median turnover of the 30 days BEFORE it,
 60 closed bars at least; no coin is chosen by what it did later. A ticker that stood still and came back is another
@@ -1161,6 +1162,135 @@ def replay(folder, to, per):
     return 1 if wrong else 0
 
 
+# ---------------------------------------------------------------- the whole chain, by what each part left behind
+
+def chain():
+    """The first command of the monthly audit (CANON, the golden rule): the calculator's data and its page, its journal,
+    the copy test, the presses' lanes, hunts, price and models, the searches that find nothing, the closed trades, the
+    fingerprints, work outside main, the workflows' actions, the run's CLI and the calendar. LOOK asks for a reason; what
+    does not answer is unread, never failed (map inv. 70). A press before TZ-87 left no record here."""
+    import hashlib
+    import urllib.request
+    import common
+    import press
+    import run
+    now, web = datetime.now(timezone.utc), {"User-Agent": "curl/8"}
+    here = lambda *p: os.path.join(ROOT, *p)
+    text = lambda *p: open(here(*p), encoding="utf-8").read()
+    get = lambda url: urllib.request.urlopen(urllib.request.Request(url, headers=web), timeout=30).read()
+    git = lambda *a: subprocess.run(["git", "-C", ROOT, *a], capture_output=True, text=True, check=True).stdout.splitlines()
+    md5 = lambda data: hashlib.md5(data).hexdigest()
+    ago = lambda day: (now.date() - date.fromisoformat(day[:10])).days
+    page, folder = text("index.html"), here("analyst", "press")
+    usage = [json.loads(text("analyst", "press", n)) for n in sorted(os.listdir(folder), key=lambda n: (n[:10], len(n), n))
+             if n.endswith("-usage.json")]
+    usage = [u for u in usage if u.get("cost_usd")][-10:]
+
+    def bot():
+        gist = re.search(r"var GIST_URL\s*=\s*'([^']+)'", page)[1]
+        made, seen = json.loads(get(gist)), json.loads(get(gist.replace("coeffs", "debug")))["details"]
+        age = (now - datetime.fromisoformat(made["generated_at"])).total_seconds() / 60
+        local, late = now + timedelta(hours=4), common.cut_number(page, "STALE_CRIT_MIN")
+        first, last = (common.cut_number(page, "SCHED_" + x) for x in ("FIRST_H", "LAST_H"))
+        late += 60 * (first - last) if last <= local.hour < first + late / 60 else 0      # the phone sleeps between them
+        bad = [s for s, r in seen.items() if r["error"] or r["matched_90d"] <= 120 or r["returns_14d"] < 300]
+        want = len(writer.payload_symbols(ROOT)) - 1
+        return age <= late and len(made["analysis_data"]) == want and not bad, "%d min old, %d of %d coins, errors: %s" % (
+            age, len(made["analysis_data"]), want, " ".join(bad) or "none")
+
+    def journal():
+        have = {n[:10] for n in os.listdir(here("journal", "data"))}
+        gone = [d for d in ((now.date() - timedelta(k)).isoformat() for k in range(30, 0, -1)) if d not in have]
+        return not gone, "%d of the last 30 days; missing: %s" % (30 - len(gone), " ".join(gone) or "none")
+
+    def copy():
+        a, b = (max(os.listdir(here("analyst", "paper", x)))[:10] for x in ("episodes", "book"))
+        return ago(a) <= 2 and ago(b) <= 4, "episodes to %s, booked to %s" % (a, b)
+
+    def lanes():
+        got, short = presses()[-10:], collections.Counter()
+        for rec in got:
+            short.update(k for k, v in rec["lanes"].items() if not press.lane_ok(k, v))
+        return not any(2 * n > len(got) for n in short.values()), "short in the last %d presses: %s" % (
+            len(got), " ".join("%s %d" % x for x in short.most_common()) or "none")
+
+    def hunts():
+        files = set(os.listdir(here("analyst", "log")))
+        gone = [u["stem"] for u in usage if not {u["stem"] + x for x in (".md", ".hunt.md", ".book.hunt.md")} <= files]
+        return not gone, "%d of the last %d paid runs left the answer and both hunts; short: %s" % (
+            len(usage) - len(gone), len(usage), " ".join(gone) or "none")
+
+    def price():
+        used = {k for u in usage[-3:] for k in u["models"]}
+        return used <= set(run.PINS.values()), "USD a run: %s; searches %s; models %s" % (
+            " ".join("%.2f" % u["cost_usd"] for u in usage),
+            " ".join(str(sum(m.get("web_searches", 0) for m in u["models"].values())) for u in usage), " ".join(sorted(used)))
+
+    def searches():
+        found = collections.defaultdict(list)
+        for sha in git("log", "--format=%h", "-20", "--", "analyst/state.json"):
+            doc = json.loads("\n".join(git("show", sha + ":analyst/state.json")))
+            for k, v in doc["sweeps"].get("discovery", {}).items():
+                if v["d"][:10] == doc["d"]:
+                    found[k].append(v["n"])
+        dead = sorted(k for k, n in found.items() if len(n) >= 10 and not any(n[:10]))
+        return not dead, "nothing in ten runs in a row: %s" % (" ".join(dead) or "none")
+
+    def trades():
+        out = []
+        for x in ("held", "cards"):
+            r = [json.loads(text("analyst", "score", x, n))["r"] for n in os.listdir(here("analyst", "score", x))]
+            out.append("%s %d closed %+.2f R" % (x, len(r), sum(r)))
+        return True, "; ".join(out)
+
+    def documents():
+        rows = re.findall(r"^\| `([^`]+)` \| (\d+) \| `([0-9a-f]{32})` \|", text("SYSTEM-MAP-CRYPTOCALCUL.md"), re.M)
+        moved = [f for f, _, h in rows if md5(open(here(f), "rb").read()) != h]
+        live = md5(get("https://seahomebatumi-ai.github.io/crypto-auto/")) == md5(page.encode())
+        return bool(rows) and not moved and live, "%d fingerprints, moved: %s; the live page is %s" % (
+            len(rows), " ".join(moved) or "none", "main's" if live else "not main's")
+
+    def work():
+        left = [b.strip() for b in git("branch", "-r", "--no-merged", "origin/main")]
+        done = {n.split("-")[1] for n in os.listdir(here("CryptoReports"))} | {"03"}         # TZ-03 never ran (map section 10)
+        wait = sorted({n.split("-")[1] for n in os.listdir(here("CryptoTZ")) if n.endswith(".md")} - done)
+        return not left and not wait, "branches outside main: %s; TZ without a report: %s" % (
+            " ".join(left) or "none", " ".join(wait) or "none")
+
+    def actions():
+        used = collections.defaultdict(set)
+        for n in os.listdir(here(".github", "workflows")):
+            for name, v in re.findall(r"uses:\s*(\S+)@v(\d+)", text(".github", "workflows", n)):
+                used[name].add(int(v))
+        tags = {n: max(int(v) for v in re.findall(r"refs/tags/v(\d+)$", "\n".join(
+            git("ls-remote", "--tags", "https://github.com/" + n)), re.M)) for n in used}
+        old = ["%s v%s of v%d" % (n, "/".join(map(str, sorted(v))), tags[n]) for n, v in sorted(used.items()) if min(v) < tags[n]]
+        return not old, "behind: %s" % (" · ".join(old) or "none")
+
+    def cli():
+        mine = re.search(r"^CLI_VERSION=(\S+)", text("vps", "install.sh"), re.M)[1]
+        doc = json.loads(get("https://registry.npmjs.org/@anthropic-ai/claude-code"))
+        last = doc["dist-tags"]["latest"]
+        return ago(doc["time"][mine]) <= 31, "pinned %s of %s, newest %s of %s" % (
+            mine, doc["time"][mine][:10], last, doc["time"][last][:10])
+
+    def calendar():
+        doc = json.loads(text("analyst", "calendar.json"))
+        ahead = [r for r in doc["rows"] if r["d"] >= now.date().isoformat()]
+        return ago(doc["read"]) <= 31 and bool(ahead), "read %s, %d dates ahead, next %s" % (
+            doc["read"], len(ahead), ahead[0]["id"] if ahead else "none")
+    print("THE CHAIN on %s, main at %s" % (now.strftime("%Y-%m-%d %H:%MZ"), git("log", "-1", "--format=%h", "origin/main")[0]))
+    for name, read_ in (("calculator data", bot), ("documents and page", documents), ("calculator journal", journal),
+                        ("copy test", copy), ("press lanes", lanes), ("answers and hunts", hunts), ("price and models", price),
+                        ("searches", searches), ("closed trades", trades), ("work outside main", work),
+                        ("workflow actions", actions), ("the run's CLI", cli), ("calendar", calendar)):
+        try:
+            ok, said = read_()
+        except Exception as exc:
+            ok, said = None, "unread: %s %s" % (exc.__class__.__name__, str(exc)[:120])
+        print("  %-5s %-20s %s" % ("ok" if ok else "-" if ok is None else "LOOK", name, said))
+
+
 # ---------------------------------------------------------------- a candidate
 
 def scaled(m, raw):
@@ -1239,14 +1369,18 @@ def attempt(folder, path, holdout, to):
 
 def main():
     ap = argparse.ArgumentParser(description="the proof bench")
-    ap.add_argument("mode", choices=("fetch", "rule", "markets", "try", "replay"))
-    ap.add_argument("folder")
+    ap.add_argument("mode", choices=("fetch", "rule", "markets", "try", "replay", "chain"))
+    ap.add_argument("folder", nargs="?")
     ap.add_argument("file", nargs="?")
     ap.add_argument("--to", type=date.fromisoformat, default=datetime.now(timezone.utc).date() - timedelta(2))
     ap.add_argument("--holdout", type=int, default=0, metavar="K")
     ap.add_argument("--per", type=int, default=6, metavar="N")
     a = ap.parse_args()
-    if a.mode == "fetch":
+    if a.mode == "chain":
+        chain()
+    elif not a.folder:
+        ap.error("%s needs its folder" % a.mode)
+    elif a.mode == "fetch":
         fetch(a.folder, a.to)
     elif a.mode == "rule":
         rule(a.folder, a.to)
