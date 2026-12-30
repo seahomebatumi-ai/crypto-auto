@@ -120,6 +120,7 @@ JS_VARS = ("EFF_TREND", "REG_STRESS_Z", "H_NOISE", "VOL_HARD", "ENTRY_CHASE_SD",
 JS_FUNCS = ("has", "marketRegime", "sigmaDay", "lStruct", "liqPrice")
 
 MINUS, NBSP, BREAK = "\u2212", "\u00a0", "\u2063"
+SEPARATOR, TABLE_COLS = "\u2501" * 16, 34        # TZ-106: the owner's phone holds 19 such signs and 38 columns on a line
 WEEKDAYS = ("\u043f\u043d", "\u0432\u0442", "\u0441\u0440", "\u0447\u0442", "\u043f\u0442", "\u0441\u0431", "\u0432\u0441")
 SIDE_RU = {1: "\u043b\u043e\u043d\u0433", -1: "\u0448\u043e\u0440\u0442"}
 DOT = {1: "\U0001f7e2", -1: "\U0001f534"}
@@ -863,22 +864,25 @@ def deriv_block(dv):
     head = " \u00b7 ".join(names[k] for k in ("binance", "bybit", "okx") if k in dv["venues"]) + " \u00b7 \u0434\u0430\u043d\u043d\u044b\u0435 \u043d\u0430 %s UTC" % at
     no = "\u043d\u0435\u0442 \u0434\u0430\u043d\u043d\u044b\u0445"
     liq = dv.get("liq")
-    rows = [("\u041e\u0442\u043a\u0440\u044b\u0442\u044b\u0439 \u0438\u043d\u0442\u0435\u0440\u0435\u0441", "$%.1f \u043c\u043b\u0440\u0434" % (dv["oi"] / 1e9)),
-            ("OI \u0437\u0430 \u0441\u0443\u0442\u043a\u0438, \u0432 \u043c\u043e\u043d\u0435\u0442\u0430\u0445", pct(dv["change"]) + "%" if dv["change"] is not None else no),
-            ({"\u043d\u043e\u0432\u044b\u0445": "\u0420\u043e\u0441\u0442 OI \u0437\u0430 \u0441\u0447\u0451\u0442:", "\u0437\u0430\u043a\u0440\u044b": "\u041f\u0430\u0434\u0435\u043d\u0438\u0435 OI:"}.get((dv["cls"] or "")[:5], "\u041f\u043e\u0437\u0438\u0446\u0438\u0438:"), dv["cls"] or no),
-            ("\u041f\u043e\u043a\u0443\u043f\u0430\u0442\u0435\u043b\u0438/\u043f\u0440\u043e\u0434\u0430\u0432\u0446\u044b", "%d%%/%d%%" % (whole(dv["buy"]), 100 - whole(dv["buy"]))
-             if dv["buy"] is not None else no),
-            ("Funding, \u0441\u0440\u0435\u0434\u043d\u0438\u0439 8\u0447", pct(dv["funding"] * 100, 4) + "%" if dv["funding"] is not None else no)]
+    rows = [[("\u041e\u0442\u043a\u0440\u044b\u0442\u044b\u0439 \u0438\u043d\u0442\u0435\u0440\u0435\u0441", "$%.1f \u043c\u043b\u0440\u0434" % (dv["oi"] / 1e9)),
+             ("OI \u0437\u0430 \u0441\u0443\u0442\u043a\u0438, \u0432 \u043c\u043e\u043d\u0435\u0442\u0430\u0445", pct(dv["change"]) + "%" if dv["change"] is not None else no),
+             ({"\u043d\u043e\u0432\u044b\u0445": "\u0420\u043e\u0441\u0442 OI \u0437\u0430 \u0441\u0447\u0451\u0442:", "\u0437\u0430\u043a\u0440\u044b": "\u041f\u0430\u0434\u0435\u043d\u0438\u0435 OI:"}.get((dv["cls"] or "")[:5], "\u041f\u043e\u0437\u0438\u0446\u0438\u0438:"), dv["cls"] or no)],
+            [("\u041f\u043e\u043a\u0443\u043f\u0430\u0442\u0435\u043b\u0438/\u043f\u0440\u043e\u0434\u0430\u0432\u0446\u044b", "%d%%/%d%%" % (whole(dv["buy"]), 100 - whole(dv["buy"]))
+              if dv["buy"] is not None else no),
+             ("Funding, \u0441\u0440\u0435\u0434\u043d\u0438\u0439 8\u0447", pct(dv["funding"] * 100, 4) + "%" if dv["funding"] is not None else no)]]
+    short = []
     if liq and liq["counted"]:
-        # every venue that counts, named where fewer than all three do -- "(OKX)" where OKX alone (section 2)
-        label = "\u041b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u0438 24\u0447" + ("" if len(liq["counted"]) == len(names) else " (%s)" % " \u00b7 ".join(
-            names[k] for k in liq["counted"]))
-        rows += [(label, "$%.1f \u043c\u043b\u043d" % ((liq["long"] + liq["short"]) / 1e6)),
-                 ("  \u043b\u043e\u043d\u0433\u043e\u0432", "$%.1f \u043c\u043b\u043d" % (liq["long"] / 1e6)), ("  \u0448\u043e\u0440\u0442\u043e\u0432", "$%.1f \u043c\u043b\u043d" % (liq["short"] / 1e6))]
+        rows.append([("\u041b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u0438 24\u0447", "$%.1f \u043c\u043b\u043d" % ((liq["long"] + liq["short"]) / 1e6)),
+                     ("  \u043b\u043e\u043d\u0433\u043e\u0432", "$%.1f \u043c\u043b\u043d" % (liq["long"] / 1e6)), ("  \u0448\u043e\u0440\u0442\u043e\u0432", "$%.1f \u043c\u043b\u043d" % (liq["short"] / 1e6))])
+        if len(liq["counted"]) < len(names):        # every venue that counts, named where fewer than all three do
+            short = ["\u041b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u0438 \u043f\u043e\u0441\u0447\u0438\u0442\u0430\u043d\u044b \u043d\u0430 %s \u2014 \u043f\u043e %s \u0441\u0443\u0442\u043a\u0438 \u043d\u0435\u043f\u043e\u043b\u043d\u044b\u0435" % tuple(
+                " \u00b7 ".join(names[k] for k in names if (k in liq["counted"]) is counted) for counted in (True, False))]
     else:
-        rows.append(("\u041b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u0438 24\u0447", no))
-    width = max(len(a) + len(b) for a, b in rows) + 1
-    table = ["```"] + [a + " " * (width - len(a) - len(b)) + b for a, b in rows] + ["```"]
+        rows.append([("\u041b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u0438 24\u0447", no)])
+    table = ["```"]
+    for k, lines in enumerate(rows):                 # one column of figures, a blank line between the groups (TZ-106)
+        table += [""] * (k > 0) + [a + b.rjust(TABLE_COLS - len(a)) for a, b in lines]
+    table += ["```"] + short
     facts = {"\u043d\u043e\u0432\u044b\u0445 \u0448\u043e\u0440\u0442\u043e\u0432": "\u041d\u043e\u0432\u044b\u0435 \u0434\u0435\u043d\u044c\u0433\u0438 \u0438\u0434\u0443\u0442 \u0432 \u0448\u043e\u0440\u0442: OI \u0440\u0430\u0441\u0442\u0451\u0442, \u043f\u0440\u043e\u0434\u0430\u0432\u0446\u044b \u0441\u0438\u043b\u044c\u043d\u0435\u0435",
              "\u043d\u043e\u0432\u044b\u0445 \u043b\u043e\u043d\u0433\u043e\u0432": "\u041d\u043e\u0432\u044b\u0435 \u0434\u0435\u043d\u044c\u0433\u0438 \u0438\u0434\u0443\u0442 \u0432 \u043b\u043e\u043d\u0433: OI \u0440\u0430\u0441\u0442\u0451\u0442, \u043f\u043e\u043a\u0443\u043f\u0430\u0442\u0435\u043b\u0438 \u0441\u0438\u043b\u044c\u043d\u0435\u0435",
              "\u0437\u0430\u043a\u0440\u044b\u0442\u0438\u044f \u043b\u043e\u043d\u0433\u043e\u0432": "\u041b\u043e\u043d\u0433\u0438 \u0432\u044b\u0445\u043e\u0434\u044f\u0442: OI \u043f\u0430\u0434\u0430\u0435\u0442 \u0432\u043c\u0435\u0441\u0442\u0435 \u0441 \u0446\u0435\u043d\u043e\u0439",
@@ -1769,7 +1773,7 @@ def digest(rec):
     daily message, and nothing here has met the news or the unlocks. None where the gate failed or no head stands."""
     if rec["gate"] != 0 or not rec["head"]:
         return None
-    line, m, btc, parts = "\u2501" * 24, rec["market"], rec["btc"], []
+    line, m, btc, parts = SEPARATOR, rec["market"], rec["btc"], []
     signals = []
     for cd in rec["cards"]:
         if cd["refusal"]:
@@ -2134,8 +2138,9 @@ def check(rec, answer, log_text, state, owner, index_html):
     for name, block in (("the world table", rec["blocks"]["world"]),
                         ("\u0414\u0415\u0420\u0418\u0412\u0410\u0422\u0418\u0412\u042b", rec["blocks"]["deriv"]), ("\u041f\u041e\u0417\u0418\u0426\u0418\u0418", rec["blocks"]["positions"]),
                         ("the ETF table", [] if rec["etf"].get("missing") else rec["blocks"]["etf"])):
-        missing = [b for b in block if b not in lines]
-        c("%s prints the press's lines" % name, not missing, " | ".join(missing[:2]))
+        missing = [b for b in block if b not in lines] or ["its lines stand apart, or a blank one is gone"]
+        c("%s prints the press's lines, whole and in order" % name, "\n".join(block) in "\n".join(lines),
+          " | ".join(missing[:2]))
     mp = rec["btc"].get("map")
     if mp:
         allowed = {usd(v) for v in [lv["price"] for lv in mp["levels"]] + [mp["bull"], mp["bear"], mp["p"]]
