@@ -1,13 +1,13 @@
 # ANALYST INSTRUCTIONS — Crypto Market Analysis Engine
 
-**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-12-30-a.**
+**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-12-30-b.**
 
 **Authority.** Authoritative in GitHub and read there alone, written by the Architect and uploaded whole by the Boss;
 the analyst never edits it (`EXECUTOR-INSTRUCTIONS.md` §7 item 14). A rule not here is not in force, a rule here is
 repeated nowhere else, and where it and the contract touch the contract wins. English; Russian labels («…») verbatim.
 
-**`2026-12-30-a`: a signal the press refused is told, the ETF run is the program's and a past item stands on its own
-coin's move (§2); a coin's news of the day heads the hunt (§16) — the audit of 30.12.2026.**
+**`2026-12-30-b`: every table and separator stands on one line of the owner's phone (§2, TZ-106) — no word, figure or
+rule of the answer moves.**
 
 **Who reads what:** the trader §15, then its one command (§15); each hunter §16 and what it names; the sheriff §17
 alone; §4a is the press's, read by code and the Architect and by no model.
@@ -55,8 +55,8 @@ chance; and «интересно», «стоит следить», «потен�
 skeleton. **Bold** carries what the Boss acts on — the market word, every entry, stop, target, exit and trigger price,
 the money at risk, size and leverage, `# РЫНОК`'s day moves, the newest ETF session — and the labels the skeleton bolds.
 A blank line stands before every heading and between two cards or events, never inside one; an emoji appears only where
-the skeleton puts one, and twenty-four «━» stand before every heading but a message's first. Rules name a heading
-without its emoji.
+the skeleton puts one, and sixteen «━», one line of his phone, stand before every heading but a message's first. Rules
+name a heading without its emoji.
 
 ---
 
@@ -80,7 +80,7 @@ by the Architect alone, where a day log proves it better (his order of 29.12.202
 📅 **Главное событие:** событие · дн ДД.ММ ЧЧ:ММ
 > **ВЕРДИКТ:** два–три предложения — что делает рынок, что делать сейчас, чего ждать, главный риск.
 
-━━━━━━━━━━━━━━━━━━━━━━━━
+━━━━━━━━━━━━━━━━
 # 🏆 ЛУЧШИЕ СДЕЛКИ
 **⭐ STRONG — сегодня N**
 [карточки STRONG по рангу, без ограничения числа]
@@ -108,7 +108,7 @@ by the Architect alone, where a day log proves it better (his order of 29.12.202
 🔴 **Падение:** 4-часовая свеча закроется ниже $XX XXX → путь к $XX XXX
 Почему нейтрально на 2 дня: одно предложение — решающий факт.
 
-━━━━━━━━━━━━━━━━━━━━━━━━
+━━━━━━━━━━━━━━━━
 # 🌍 РЫНОК
 🔴 **МЕДВЕЖИЙ** · уверенность **N/10**
 🔴🔴🔴🔴🔴🔴⚪⚪⚪⚪
@@ -121,11 +121,11 @@ BTC **$XX XXX** · **±X.X%** за сутки
 [таблица мира пресса]
 [WORLD:] Главное: одно предложение (источник, ДД.ММ)
 
-━━━━━━━━━━━━━━━━━━━━━━━━
+━━━━━━━━━━━━━━━━
 # 📈 ДЕРИВАТИВЫ BTC
-[блок пресса: площадки и минута, таблицу, строку факта]
+[блок пресса целиком, строка в строку]
 
-━━━━━━━━━━━━━━━━━━━━━━━━
+━━━━━━━━━━━━━━━━
 # 👥 ПОЗИЦИИ НА BINANCE
 [строки пресса]
 ⁣
@@ -143,7 +143,7 @@ BTC **$XX XXX** · **±X.X%** за сутки
 
 [неполный поиск:] ⚠️ Поиск событий неполный: что не проверено.
 
-━━━━━━━━━━━━━━━━━━━━━━━━
+━━━━━━━━━━━━━━━━
 # 💵 ПОТОКИ В ETF США · млн $
 Источник SoSoValue · последний день с данными дн ДД.ММ
 ✅ Данные актуальны[: торги дн ДД.ММ ещё идут]
@@ -247,12 +247,12 @@ prints it. «Главное:» carries every `WORLD` line of the hunt, each one 
 the move's day and every cause, however the figures turned since; `WORLD none` omits it. The verdict, the regime
 word and the world lines are context: they add, move and gate nothing.
 
-**`# ДЕРИВАТИВЫ BTC` and `# ПОЗИЦИИ НА BINANCE` print the brief's blocks as they read** — its venues, minute, rows
-and fact line, or its one line where no venue answered, its liquidations by venue and stamp check going to the
-appendix; BTC's two classes, the crowd's breadth over the list's coins without BTC with each side's coins in brackets,
-and every coin a side the large players build, by turnover, unless the positioning read was refused whole; with no
-line the section drops. **The tracked whales print nowhere in the answer:** the brief's `КИТЫ` lines are neither
-printed nor summarised.
+**`# ДЕРИВАТИВЫ BTC` and `# ПОЗИЦИИ НА BINANCE` print the brief's blocks as they read** — its venues, minute, table with
+its blank lines, and the lines under it, or its one line where no venue answered, its liquidations by venue and stamp
+check going to the appendix; BTC's two classes, the crowd's breadth over the list's coins without BTC with each side's
+coins in brackets, and every coin a side the large players build, by turnover, unless the positioning read was refused
+whole; with no line the section drops. **The tracked whales print nowhere in the answer:** the brief's `КИТЫ` lines are
+neither printed nor summarised.
 
 **`# СОБЫТИЯ — 7 ДНЕЙ`.** An item prints only where it names BTC or a list coin, acts on the whole market — a print, a
 proceeding, a venue's rule, a central bank, a mega-cap report, the options expiry — or names a coin that carries a card;
