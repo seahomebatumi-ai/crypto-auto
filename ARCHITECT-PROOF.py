@@ -827,7 +827,7 @@ def pressed(past, t, tree):
     with open(os.path.join(tree, "index.html"), encoding="utf-8") as fh:
         lines, problems, _ = press.final(rec, sized, None, owner, fh.read())
     return dict(t=t, rec=rec, brief=press.brief(rec), final="\n".join(lines), problems=problems, sized=sized,
-                owner=owner, etf=etf, c={r["s"]: r for r in c})
+                owner=owner, etf=etf, c={r["s"]: r for r in c}, x={r["symbol"]: r for r in x})
 
 
 def number(text):
@@ -896,8 +896,8 @@ def figures(past, x):
     want = ("перегрев" if z >= 2 else "стресс — резкое движение" if z <= -2 or vol >= 0.02
             else "рост" if eff >= 0.6 else "падение" if eff <= -0.6 else "боковик")
     say("the regime", find(r"^## MARKET .* · regime (.*)")[0], want)
-    a, b = find(r"Коридор \$([\d\xa0]+) – \$([\d\xa0]+)")[:2]
-    for name, got, k in (("the corridor", a, -1), ("the corridor", b, 1)):
+    a, b = find(r"Коридор \$([\d\xa0]+) – \$([\d\xa0]+)")[:2]              # no line of the brief since TZ-105
+    for name, got, k in (("the corridor", a, -1), ("the corridor", b, 1)) if a else ():
         say(name, value(got), p * math.exp(k * vol * 48 ** 0.5), p * 2e-5 + 0.51)
     out += the_map(past, x, vol, p)
     # the ordinary moves, BTC's and each coin's two days
@@ -907,11 +907,17 @@ def figures(past, x):
     for name, g, w, near in zip(("the expected move", "BTC's ordinary day", "BTC's two days", "its upper quarter"), got,
                                 (middle(two), middle(one), middle(two), quarter(two, 0.75)), (0.051, *(0.0051,) * 3)):
         say(name, value(g), w, near)
+    far = {}
     for s in rec["states"]:
         line, got = [b[4] for b in past.days(s, t)[0]][-33:], rec.get("scale", {}).get(s, {})
         own = [abs(b / a - 1) * 100 for a, b in zip(line[-32:], line[-30:])] if len(line) == 33 else []
+        chg = float((x["c"][s]["chg"] if s in x["c"] else x["x"][s]["priceChangePercent"]))
+        if own and s != BTC and abs(chg) > quarter(own, 0.75):
+            far[s] = chg
         say("a coin's two days", got.get("two_med"), middle(own) if own else None, 1e-6 if own else 0)
         say("its upper quarter", got.get("two_q75"), quarter(own, 0.75) if own else None, 1e-6 if own else 0)
+    if "moved" in rec:                                                        # TZ-105
+        say("the coins that outran their two days", rec["moved"], [[s, v] for s, v in sorted(far.items(), key=lambda m: -abs(m[1]))])
     money = the_money(past, x, p, since(BTC, 1), say, find, value)
     whom = the_positions(past, x, find, say)
     # the ETF table, every cell, and no session said to be missing
@@ -928,6 +934,8 @@ def figures(past, x):
     for k, got in zip(FUNDS, table.get("За 3 дня", []) + [None] * 3):
         say("the ETF table", value(got), sum(v["net"] for v in f[k][:3]) / 1e6, 0.16)
     flows = [v["net"] for v in f[FUNDS[0]][:3]]
+    if "run" in rec["etf"]:                                                   # TZ-105
+        say("the run of ETF sessions", find(r"^. BTC: \*\*\S+\*\* за \S+ \S+ — (.*)$")[0], the_run([v["net"] for v in f[FUNDS[0]]]))
     # the book: what is held, what is due, what waits, and the money of every card
     a, n, b = find(r"Тренд-система: (\d+) из (\d+) в шорте · (\d+) в лонге")[:3]
     say("the trend system", (value(a), value(b), value(n)), (short, long, len(seen)))
@@ -960,6 +968,23 @@ def figures(past, x):
     say("its count", rec["market"]["confidence"], "перевеса нет" if word == "flat" else "%d/10" % max(red, green))
     say("its gauge", rec["market"]["gauge"], "🔴" * red + "⚪" * (10 - red - green) + "🟢" * green)
     return out
+
+
+def the_run(flows):
+    """Which of its sign the newest of these sessions is and what it ended, in the answer's words, no session lacking."""
+    into, out = "притока", "оттока"
+    sign = "".join("+" if v > 0 else "-" for v in flows)
+    head = sign[:len(sign) - len(sign.lstrip(sign[0]))]
+    tail = sign[len(head):]
+    word, other = (into, out) if sign[0] == "+" else (out, into)
+    if len(head) > 1:
+        return "%s%d-й день %s подряд, %s %s" % ("" if tail else "не меньше чем ", len(head), word, word[:-1],
+                                                 "растёт" if abs(flows[0]) > abs(flows[1]) else "слабеет")
+    if not tail:
+        return "день " + word
+    n = len(tail) - len(tail.lstrip(tail[0]))
+    return "первый день %s после %s%s %s%s" % (word, "" if len(tail) > n else "не меньше чем ", "дня" if n == 1 else "%d дней" % n, other,
+                                               "" if n == 1 else " подряд")
 
 
 def ranged(bars):
@@ -1045,10 +1070,11 @@ def the_money(past, x, p, day, say, find, value):
             else "закрытия лонгов" if day <= 0 else "закрытия шортов")
     got = find(r"^(?:Рост OI за счёт|Падение OI|Позиции):\s+(\S.*)$")[0]
     say("the futures' class", got, got if abs(abs(change) - calm) < 0.16 or abs(buy - 50) < 0.05 else want)
-    said = {"новых шортов": "🔴 Новые деньги идут в шорт", "новых лонгов": "🟢 Новые деньги идут в лонг",
-            "закрытия лонгов": "🔴 Лонги выходят", "закрытия шортов": "🟢 Шорты выходят",
-            "без изменений": "⚪ Открытых позиций почти столько же"}
-    say("the futures' sentence", said.get(got, "-") in x["brief"], True)
+    said = {"новых шортов": "Новые деньги идут в шорт", "новых лонгов": "Новые деньги идут в лонг", "закрытия лонгов": "Лонги выходят",
+            "закрытия шортов": "Шорты выходят", "без изменений": "Открытых позиций почти столько же"}
+    dot = {"новых шортов": "🔴", "новых лонгов": "🟢"}.get(got, "⚪")             # its indicator's circle since TZ-105
+    old = {"закрытия лонгов": "🔴", "закрытия шортов": "🟢"}.get(got, dot)
+    say("the futures' sentence", any("\n%s %s" % (k, said.get(got, "-")) in x["brief"] for k in (dot, old)), True)
     return ({"новых шортов": "red", "новых лонгов": "green"}.get(got, "white"),
             "red" if fund > 0.01 else "green" if fund < 0 else "white")
 
