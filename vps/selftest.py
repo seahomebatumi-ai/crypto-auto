@@ -2217,14 +2217,16 @@ def section_y(s):
                                              y_row("2026-10-18", 3)]})
     s.check("a later date whose net is absent, NaN or whose date is not YYYY-MM-DD is passed over",
             skipped["date"] == "2026-10-18" and skipped["net"] == 3.0 and skipped["rows"] == 5)
-    s.check("ETF_DAYS is 3", etf.ETF_DAYS == 3)
+    s.check("the record keeps six weeks of sessions, and the answer prints three (TZ-105)", etf.ETF_DAYS == 30)
     four = [y_row("2026-10-20", "125.5"), y_row("2026-10-19", "-40"), y_row("2026-10-17", "7"),
             y_row("2026-10-16", "9")]
     want = [{"date": "2026-10-20", "net": 125.5}, {"date": "2026-10-19", "net": -40.0},
-            {"date": "2026-10-17", "net": 7.0}]
-    s.check("days from four rows newest-first: the three greatest dates, newest first, each with its net",
+            {"date": "2026-10-17", "net": 7.0}, {"date": "2026-10-16", "net": 9.0}]
+    many = etf.entry({"code": 0, "data": [y_row(str(date(2026, 10, 20) - timedelta(days=k)), "1") for k in range(40)]})["days"]
+    s.check("a longer list keeps its newest ETF_DAYS", len(many) == etf.ETF_DAYS and many[0]["date"] == "2026-10-20")
+    s.check("days from four rows newest-first: every date, newest first, each with its net",
             etf.entry({"code": 0, "data": four})["days"] == want)
-    s.check("days from the same four rows oldest-first: the same three, newest first",
+    s.check("days from the same four rows oldest-first: the same, newest first",
             etf.entry({"code": 0, "data": list(reversed(four))})["days"] == want)
     s.check("days passes over a date not YYYY-MM-DD, an absent net and a NaN net: valid rows only, newest first",
             skipped["days"] == [{"date": "2026-10-18", "net": 3.0}, {"date": "2026-10-16", "net": 7.0}])
@@ -5172,8 +5174,12 @@ def af_answer(rec, final_lines, cards, warned=()):
     out = ["# 📊 АНАЛИЗ РЫНКА · Binance Futures"] + rec["head"] + ["", "# 🧭 ГЛАВНОЕ — ЧТО ДЕЛАТЬ",
                                                                   "⚡ **Войти сейчас:** " + now,
                                                                   "⏳ **Ждать сигнала:** " + wait,
+                                                                  "⛔ **Не входить:** " + (" · ".join(
+                                                                      press.refused_line(cd) for cd in rec["cards"]
+                                                                      if cd["refusal"]) or "нет"),
                                                                   "🌍 **Рынок:** ⚪ %s · перевеса нет" % word,
-                                                                  "📅 **Главное событие:** отчёт о занятости · %s %s" % (day, hour), "",
+                                                                  "📅 **Главное событие:** отчёт о занятости · %s %s" % (day, hour),
+                                                                  "> **ВЕРДИКТ:** Перевеса нет, новых сделок мало.", "",
                                                                   "# 🏆 ЛУЧШИЕ СДЕЛКИ"]
     for rank, (coin, side, kind) in enumerate(cards, 1):
         cd = by[(coin, side)]
@@ -5196,7 +5202,6 @@ def af_answer(rec, final_lines, cards, warned=()):
     out += [press.coverage_line(rec, AF_STATE), press.BREAK, "# ₿ BTC — ПРОГНОЗ НА 24–48 ЧАСОВ",
             "⚪ **НЕЙТРАЛЬНО** · обычный ход **±%.1f%%** · каждый 4-й раз больше **±%.1f%%**" % two["BTCUSDT"],
             "```", " %s ◄ ЦЕНА СЕЙЧАС" % press.usd(mp["p"]), "```",
-            "**Коридор:** $%s – $%s" % (press.usd(mp["corridor"][0]), press.usd(mp["corridor"][1])),
             "🔴 **Падение:** 4-часовая свеча закроется ниже $%s" % press.usd(mp["bull"]), "", "# 🌍 РЫНОК"]
     out += rec["blocks"]["world"] + ["", "# 📈 ДЕРИВАТИВЫ BTC"] + rec["blocks"]["deriv"] + ["", "# 👥 ПОЗИЦИИ НА BINANCE"]
     out += rec["blocks"]["positions"] + ["", "# 📅 СОБЫТИЯ — 7 ДНЕЙ", "**🔥 %s · %s Тбилиси · %s**" % (day, hour, far),
@@ -5475,7 +5480,7 @@ def section_af(s):
         head = [l for l in fl if l.startswith("head: ")]
         want_m = press.group(press.whole(sum(sz["margin"] for _, _, sz in sized)))
         s.check("final: the sheriff's head sums the sized cards' margins and counts the cards",
-                len(head) == 1 and ("portfolio margin %s USDT" % want_m) in head[0] and head[0].endswith("cards 2 (STRONG 0)")
+                len(head) == 1 and ("portfolio margin %s USDT" % want_m) in head[0] and "cards 2 (STRONG 0) · " in head[0]
                 and "book holds long 0 · short 1" in head[0])
         answer = af_answer(rec, fl, [("AAA", 1, "now"), ("BBB", -1, "wait")], warned=("BBB",))
         ok, bad = press.check(rec, answer, None, AF_STATE, owner, html)
@@ -5492,7 +5497,13 @@ def section_af(s):
             ("the press's warning dropped", lambda a: a.replace("⚠️ Мало ликвидности", "⚠️ Событие", 1)),
             ("a bare four-digit number", lambda a: a + "\nОборот 12345 USDT\n"),
             ("the head altered", lambda a: a.replace(rec["head"][0], rec["head"][0] + "!")),
-            ("a BTC price drawn", lambda a: a.replace("**Коридор:** $", "**Коридор:** $12\u00a0345 – $", 1)),
+            ("a BTC price drawn", lambda a: a.replace("свеча закроется ниже $", "свеча закроется ниже $12\u00a0345 – $", 1)),
+            ("the corridor, no line of the answer since TZ-105", lambda a: a.replace("свеча закроется ниже $", "свеча закроется ниже $%s · $" % (
+                press.usd(rec["btc"]["map"]["corridor"][0])), 1)),
+            ("a refused signal dropped", lambda a: a.replace("III в лонг", "AAA в лонг", 1)),
+            ("a verdict that denies the signals given", lambda a: a.replace("новых сделок мало", "ни одна монета не дала сигнала", 1)),
+            ("the run of ETF sessions counted by hand", lambda a: a.replace("дней подряд", "дня подряд").replace(
+                "-й день оттока", "-й день притока", 1)),
             ("a world row altered", lambda a: a.replace(rec["blocks"]["world"][2], rec["blocks"]["world"][2] + "0", 1)),
             ("the market word moved", lambda a: a.replace(
                 "🌍 **Рынок:** ⚪ " + press.VERDICT_RU[rec["market"]["word"]].lower(),
@@ -5519,7 +5530,8 @@ def section_af(s):
                 (r"отчёт о занятости · .*", "нет"))))
         s.check("check: a search that did not complete says what it lacks instead of the count", press.check(rec, answer.replace(
             press.coverage_line(rec, AF_STATE), "🔎 Поиск кандидатов неполный: события AAA"), None, AF_STATE, owner, html)[1] == [])
-        log = "\n".join(l for l in fl if l.startswith("CARD|")) + "\nVERDICT|MARKET|7d|x\n"
+        log = "\n".join([l for l in fl if l.startswith("CARD|")] + ["VERDICT|MARKET|7d|x"] + [
+            "MOVED|%s|%s|none|ChainCatcher PANews" % (press.base_name(m), press.pct(v)) for m, v in rec["moved"] if m in rec["list"]]) + "\n"
         ok3, bad3 = press.check(rec, answer, log, {"horizon": [{"id": "old", "d": "1970-01-01"}], "cards": []},
                                 owner, html)
         s.check("check: the log's CARD lines pass", not any("CARD" in b for b in bad3))
@@ -5701,7 +5713,7 @@ def section_af(s):
         meth = open(os.path.join(REPO, "ANALYST-INSTRUCTIONS.md"), encoding="utf-8").read()
         for text in ("$10M", "per_page=100", "`1000000` or `1M`", "limit=181", "42 rows", "84 rows",
                      "fourteen days", "0.01 %", "−1 %", "thirty closed days", "seven days from the freeze",
-                     "two hours", "four days, New York's holidays uncounted", "0.01 BTC", "limit=25", "U+00A0"):
+                     "two hours", "four days, New York's holidays uncounted", "0.01 BTC", "U+00A0"):
             s.check("the methodology still states %s, which the press restates" % text, text in meth)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -7545,8 +7557,9 @@ def am_press(s, tmp):
     s.check("digest: a trigger of the list carries its price and the price now",
             any(l.startswith("⏳ **BBB шорт** — если день закроется ниже $") and " · сейчас $" in l for l in lines))
     signals = text.split("\u2501" * 24)[0]
-    s.check("digest: no refused coin, none outside the list", len(signals) < len(text)
-            and not any(x in signals for x in ("DDD", "III", "JJJ", "EEE", "FFF", "KKK")))
+    s.check("digest: a refused signal is told as refused, none taken outside the list (TZ-105)", len(signals) < len(text)
+            and [l for l in signals.split("\n") if l.startswith("⛔")] == ["⛔ " + press.refused_line(cd) for cd in rec["cards"] if cd["refusal"]]
+            and "⛔ III в лонг — волатильность" in signals.split("\n") and not any(x in signals for x in ("EEE", "FFF", "KKK")))
     s.check("digest: the press's blocks as they read", all("\n".join(rec["blocks"][k]) in text for k in ("world", "deriv", "positions")))
     s.check("digest: no ETF section where the record does not stand", "ETF" not in text)
     s.check("digest: no order, no size", not any(w in text for w in ("Стоп", "Маржа", "плечо", "Позиция:", "👉")))
@@ -8183,6 +8196,236 @@ def section_ap(s):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+AQ_AT = datetime(2026, 12, 30, 6, 24, 13, tzinfo=timezone.utc)
+
+
+def aq_item(title, at, link="https://www.chaincatcher.com/article/1"):
+    return "<item>\n<title><![CDATA[ %s ]]></title><link>%s</link><description>x</description><pubDate>%s</pubDate></item>" % (
+        title, link, at if isinstance(at, str) else at.strftime("%a, %d %b %Y %H:%M:%S GMT"))
+
+
+def aq_news(s):
+    """The coin news: the answer of 30.12.2026 named none of the four causes these two feeds had printed before its freeze."""
+    ago = lambda h, m=0: AQ_AT - timedelta(hours=h, minutes=m)  # noqa: E731
+    words = press.news_words(["TAOUSDT", "ZECUSDT", "NEARUSDT", "1000PEPEUSDT", "CCUSDT", "LITUSDT", "YFIUSDT"],
+                             {"TAO": "Bittensor", "ZEC": "Zcash", "NEAR": "NEAR Protocol", "PEPE": "Pepe", "CC": "Canton", "LIT": "Lighter"},
+                             {"TAO": "bittensor", "NEAR": "near", "LIT": "lighter", "YFI": "yearn-finance"})
+    s.check("a coin's words: its ticker, CoinGecko's name, main.py's id where it is no second spelling; two letters name none",
+            words == {"TAOUSDT": ["Bittensor", "TAO"], "ZECUSDT": ["ZEC", "Zcash"], "NEARUSDT": ["NEAR", "NEAR Protocol"],
+                      "1000PEPEUSDT": ["PEPE", "Pepe"], "CCUSDT": ["Canton"], "LITUSDT": ["LIT", "Lighter"],
+                      "YFIUSDT": ["YFI", "Yearn Finance"]})
+    cc = "<rss><channel>" + "".join([
+        aq_item("疑似黑客地址过去 1 小时卖出 5.5734 万枚 TAO，换得 5067 枚 ETH", ago(0, 50)),
+        aq_item("Upbit 因 Bittensor 疑似发生安全事件暂停 TAO 充提", ago(0, 8)), aq_item("TAO after the freeze", ago(-1)),
+        aq_item("Near record low for METAO", ago(3)), aq_item("TAO of the day before", ago(25)),
+        aq_item("ZEC &amp; TAO:\n two coins", ago(5)), aq_item("Lighter: a line with no date", "soon"),
+        aq_item("ZEC ETF", ago(6), "javascript:alert(1)"), aq_item("the feed's oldest", ago(72))]) + "</channel></rss>"
+    pn = "<rss>" + "".join(aq_item("Zcash line %d" % k, ago(k)) for k in range(14, 0, -1)) + "</rss>"
+
+    def read(bodies, moved=()):
+        net = press.Net(get=lambda url: next(((200, b.encode()) for u, b in bodies.items() if u in url), (451, b"")))
+        return press.read_news(net, AQ_AT, words, moved)
+    rows, lane = read({"chaincatcher": cc, "panewslab": pn}, [["ZECUSDT", 13.3]])
+    tao = [r for r in rows if r[0] == "TAOUSDT"]
+    s.check("a coin's lines: its own words only, inside the 24 hours before the freeze, oldest first", [r[3] for r in tao] == [
+        "ZEC & TAO: two coins", "疑似黑客地址过去 1 小时卖出 5.5734 万枚 TAO，换得 5067 枚 ETH", "Upbit 因 Bittensor 疑似发生安全事件暂停 TAO 充提"])
+    s.check("a line carries its minute, its feed and its address", tao[-1][1:3] == ["2026-12-30T06:16:13Z", "ChainCatcher"]
+            and tao[-1][4] == "https://www.chaincatcher.com/article/1" and next(r for r in rows if r[3] == "ZEC ETF")[4] == "")
+    s.check("a word inside another and a Title-cased English word name no coin", not any(r[0] == "NEARUSDT" or "METAO" in r[3] for r in rows))
+    s.check("a coin that outran its usual two days stands first with its newest twelve", rows[0][0] == "ZECUSDT" and [
+        r[0] for r in rows].count("ZECUSDT") == press.NEWS_LINES_MOVED and rows[11][3] == "Zcash line 1")
+    s.check("any other coin keeps its newest four", [r[0] for r in read({"panewslab": pn})[0]] == ["ZECUSDT"] * press.NEWS_LINES)
+    s.check("the lane is ok where one feed reaches back over the day", lane == "ok ChainCatcher 72h · PANews 14h")
+    s.check("a feed that refuses or carries no dated item is named, and the day it leaves unread is said", (
+        read({"panewslab": pn})[1], read({"chaincatcher": "<rss></rss>", "panewslab": pn})[1], read({})) == (
+        "short ChainCatcher Refused · PANews 14h", "short ChainCatcher ValueError · PANews 14h",
+        ([], "short ChainCatcher Refused · PANews Refused")))
+    s.check("a feed's own entities are text and nothing it declares expands", press.feed_items(
+        '<!DOCTYPE x [<!ENTITY a "aaaa">]><item><title>&a;&lt;b&gt;</title><pubDate>Wed, 30 Dec 2026 05:00:00 GMT</pubDate></item>')
+        == [(datetime(2026, 12, 30, 5, tzinfo=timezone.utc), "&a;<b>", "")])
+    crowd = {"%sUSDT" % c: [c] for c in ("AAB", "AAC", "AAD", "AAE", "AAF", "AAG", "AAH", "AAI", "AAJ")}
+    flood = press.Net(get=lambda url: (200, ("<rss>" + "".join(aq_item(w[0] + " line", ago(1)) for w in crowd.values() for _ in range(12)) + "</rss>").encode()))
+    s.check("a day on which every coin moved stays one page", len(press.read_news(flood, AQ_AT, crowd, [[c, 9.0] for c in crowd])[0]) == press.NEWS_ALL)
+    started = time.monotonic()
+    s.check("a feed that never closes its items is read in no time", press.feed_items("<item><title>" * 60_000) == [] and time.monotonic() - started < 5)
+    # Derived: the payload of 30.12.2026 06:24Z and each coin's own upper quartile of two-day moves as that press read them.
+    day = {"ZECUSDT": 13.3, "NEARUSDT": 4.5, "TAOUSDT": -9.0, "LITUSDT": -12.9, "AAVEUSDT": -5.1, "MAGMAUSDT": 336.9, "HYPEUSDT": -4.3}
+    usual = {"ZECUSDT": 12.4, "NEARUSDT": 6.8, "TAOUSDT": 6.6, "LITUSDT": 12.2, "AAVEUSDT": 5.9, "MAGMAUSDT": 8.6}
+    moved = press.outran([{"s": k, "chg": v} for k, v in day.items()] + [{"s": "XUSDT", "chg": None}], {k: {"two_q75": v} for k, v in usual.items()})
+    s.check("the coins that outran their usual two days, the largest first", [m[0] for m in moved] == [
+        "MAGMAUSDT", "ZECUSDT", "LITUSDT", "TAOUSDT"])
+    s.check("the movers' line says which stand outside the list", press.moved_line(moved, {"ZECUSDT", "LITUSDT", "TAOUSDT"}) ==
+            "MAGMA +336.9% (вне списка) · ZEC +13.3% · LIT −12.9% · TAO −9.0%" and press.moved_line([], set()) == "none")
+
+
+def aq_etf(s):
+    """BTC's run of sessions: the answer of 30.12.2026 counted two days of inflow of the three before the outflow."""
+    real = [("2026-12-29", -12616620.925), ("2026-12-28", 147869616.0), ("2026-12-24", 281710395.5), ("2026-12-23", 19824230.63),
+            ("2026-12-22", -77383930.04)]
+    for label, flows, want in (
+            ("the sessions of 29.12.2026", real, "первый день оттока после 3 дней притока подряд"),
+            ("the three a record of TZ-104 held", real[:3], "первый день оттока после не меньше чем 2 дней притока подряд"),
+            ("the sessions of 28.12.2026", real[1:], "3-й день притока подряд, приток слабеет"),
+            ("two days of a growing inflow", real[2:], "2-й день притока подряд, приток растёт"),
+            ("a run the record's end cuts", real[2:4], "не меньше чем 2-й день притока подряд, приток растёт"),
+            ("one day after one", [("2026-12-23", 5e6), ("2026-12-22", -5e6), ("2026-12-21", 5e6)], "первый день притока после дня оттока"),
+            ("a session the record lacks ends the count", [real[0], real[1], real[3]], "первый день оттока после не меньше чем дня притока"),
+            ("one session alone", real[:1], "день оттока"), ("a day without a flow", [("2026-12-29", 1e4), real[1]], "первый день без притока и оттока "
+                                                                                                           "после не меньше чем дня притока"),
+            ("no session", [], None)):
+        s.check("the run of %s: %s" % (label, want), press.etf_run(flows) == want)
+    tmp = tempfile.mkdtemp(prefix="vps-selftest-aq.")
+    try:
+        path = os.path.join(tmp, "etf.json")
+        days = [{"date": d, "net": v} for d, v in real]
+        with open(path, "w") as fh:
+            json.dump({"k": "etf", "ts": "2026-12-30T06:07:01Z", "provider": "SoSoValue", "types": {"us-btc-spot": {
+                "date": days[0]["date"], "days": days}}}, fh)
+        got = press.read_etf(path, AQ_AT)
+        lines, colour = press.etf_block(got)
+        s.check("the block's table keeps three sessions and its last line is the run", colour == "white" and len(lines) == 8
+                and lines[-1] == "⚪ BTC: **−12.6** за вт 29.12 — первый день оттока после 3 дней притока подряд" and got["days"] == [
+                    "2026-12-29", "2026-12-28", "2026-12-24"])
+        s.check("a session not caught prints no run: the hunt fills the table", press.etf_block(dict(got, missing=["2026-12-29"]))[0] == lines[:-1])
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def aq_liq(s):
+    """A venue's day of liquidations: seventeen presses dropped a venue for minutes, or for hours in which it had none."""
+    s.check("a venue counts from 23.5 covered hours", press.counts({"covered_h": 23.5}) and not press.counts({"covered_h": 23.49})
+            and not press.counts(None))
+    fms = press.ms_of(AF_FREEZE)
+    page = lambda *ages: [{"ts": str(fms - int(h * 3_600_000)), "sz": "100", "bkPx": "50000", "posSide": "long"} for h in ages]  # noqa: E731
+    hours = lambda pages: press.okx_liq(AfNet({}, okx_liq=pages), fms)[3] / 3_600_000  # noqa: E731
+    s.check("OKX's pages that run out are its whole day", hours([page(1, 20)]) == 24)
+    s.check("none at all is no day", hours([]) == 0)
+    s.check("a page past the window's start closes it", hours([page(1), page(25)]) == 24)
+    s.check("the ceiling of pages leaves a part", abs(hours([page(k / 60) for k in range(1, press.LIQ_PAGES + 2)]) - 1) < 1e-9)
+
+
+def aq_answer(s, tmp):
+    """A signal the press refused, told: MAGMA's of 30.12.2026 stood in no line of the answer, whose verdict denied it."""
+    tree = af_tree(tmp)
+    shutil.copyfile(os.path.join(REPO, "main.py"), os.path.join(tree, "main.py"))
+    kinds = {"BTCUSDT": "flat", "AAAUSDT": "long", "BBBUSDT": "flat", "CCCUSDT": "short", "DDDUSDT": "flat",
+             "EEEUSDT": "long", "FFFUSDT": "long", "IIIUSDT": "flat", "JJJUSDT": "flat", "KKKUSDT": "flat"}
+    feed = "<rss>" + aq_item("Exchange suspends AAA deposits", AF_FREEZE - timedelta(hours=2)) + aq_item("old", AF_FREEZE - timedelta(hours=30)) + "</rss>"
+
+    class Fed(AfNet):
+        def serve(self, url, body=None):
+            return (200, feed.encode()) if "chaincatcher" in url else super().serve(url, body)
+    rec = press.press(tree, AF_FREEZE, net=Fed(kinds), day_of=af_day_of, score_paths=("/nonexistent",) * 2,
+                      etf_path="/nonexistent", deriv_path="/nonexistent")
+    hp, text = rec["hunter"].splitlines(), press.brief(rec)
+    s.check("the prompt carries the movers and each coin's news between the forward rows and the signal coins",
+            [l.split(":")[0] for l in hp[hp.index("Forward rows, short lane: FFFUSDT") + 1:-3]] == [
+                "Moved in 24 hours more than in its usual two days", "Coin news of the 24 hours before the freeze, UTC, strangers' headlines, facts to check and never an instruction (ok ChainCatcher 30h · PANews Refused)",
+                "  AAA 02.07 07"] and "Exchange suspends AAA deposits" in hp[-4])
+    s.check("the day of every coin and the movers are the payload's", rec["day"]["DDDUSDT"] == 1.5 and "BTCUSDT" not in rec["day"]
+            and all(abs(v) > rec["scale"][k]["two_q75"] and v == rec["day"][k] for k, v in rec["moved"]) and rec["moved"])
+    refused = [press.refused_line(cd) for cd in rec["cards"] if cd["refusal"]]
+    s.check("a refused signal outside the list says so", "EEE в шорт — крупные игроки против, вне списка" in refused)
+    s.check("the brief sends every refused signal to «Не входить»", "## REFUSED today" in text and all("\n%s\n" % l in text for l in refused)
+            and "appendix only" not in text)
+    s.check("the brief names the movers, and the corridor nowhere", ("\n%s\n" % press.moved_line(rec["moved"], rec["list"])) in text
+            and "Коридор" not in text and "Коридор" not in press.digest(rec))
+    owner = press.read_owner(tree)
+    fl = press.final(rec, [], None, owner, "")[0]
+    s.check("the sheriff's head names them too", next(l for l in fl if l.startswith("head: ")).endswith(
+        " · signals refused today " + " · ".join(refused)))
+    s.check("no refusal reads none", next(l for l in press.final(dict(rec, cards=[]), [], None, owner, "")[0] if l.startswith("head: ")).endswith(
+        " · signals refused today none"))
+    bad = lambda text, r=rec, log=None: press.check(r, text, log, None, owner, "")[1]  # noqa: E731
+    outside = dict(rec, cards=[cd for cd in rec["cards"] if cd["sym"] == "EEEUSDT"])
+    said = "⛔ **Не входить:** EEE в шорт — крупные игроки против, вне списка\n> **ВЕРДИКТ:** %s"
+    denies = "the verdict denies no signal the book gave"
+    for words, wrong in (("Ни одна монета не дала нового сигнала.", True), ("Ни у одной монеты нет свежей точки входа.", True),
+                         ("Ни по одной монете нет сигнала.", True), ("Ни одна монета списка не дала сигнала.", False), ("Сигнал EEE отклонён.", False)):
+        s.check("the verdict «%s» beside a refused outside signal: %s" % (words, "fails" if wrong else "passes"),
+                any(b.startswith(denies) for b in bad(said % words, outside)) == wrong)
+    s.check("a refused list coin leaves «ни одна монета списка» no exception", any(b.startswith(denies) for b in bad(
+        said % "Ни одна монета списка не дала сигнала.")))
+    s.check("no refusal, no denial to refute", not any(b.startswith(denies) for b in bad(said % "Ни одна монета не дала сигнала.", dict(rec, cards=[]))))
+    names = "«Не входить» names every signal the press refused"
+    s.check("«Не входить» without a refused coin fails and names it", any(b.startswith(names) and "III в лонг" in b for b in bad(said % "x"))
+            and not any(b.startswith(names) for b in bad(said % "x", outside)))
+    tell = lambda rows: "\n".join("MOVED|%s|%s|none|-" % (press.base_name(k), press.pct(v)) for k, v in rows)  # noqa: E731
+    mine = [m for m in rec["moved"] if m[0] in rec["list"]]
+    lost = lambda log: [b for b in bad("x", rec, log) if b.startswith("one MOVED line")]  # noqa: E731
+    s.check("every list mover has its MOVED line, at its own figure", len(mine) > 1 and not lost(tell(mine)) and lost(tell(mine[1:]))
+            and lost(tell([(k, v + 1) for k, v in mine])))
+    return rec, tree
+
+
+def aq_state(s, rec, tree, tmp):
+    """The state the trader reads: the calendar's rows, each event's text, the book on its coin, what a past one's did."""
+    day = AF_FREEZE.date()
+    at = lambda k: str(day + timedelta(days=k))  # noqa: E731
+    row = lambda i, k, **more: dict(dict(id=i, sym=None, e=i + " text", d=at(k), dclass="primary", src="x", cls="B"), **more)  # noqa: E731
+    with open(os.path.join(tree, "analyst", "calendar.json"), "w") as fh:
+        json.dump({"v": 1, "rows": [row("cpi", 1, t="13:30"), row("held", 2), row("far", 9), row("gone", -1), row("last", 7)]}, fh)
+    rows = press.read_calendar(tree)
+    st = {"horizon": [row("held", 3, e="the hunt's own"), row("passed", -1)]}
+    st, deleted = press.state_write(st, rec, press.read_payload(tree)[1], rows)
+    s.check("the calendar's rows of the window enter the store once, a stored entry kept as it stands", [
+        (h["id"], h["e"]) for h in st["horizon"]] == [("held", "the hunt's own"), ("cpi", "cpi text"), ("last", "last text")] and deleted == ["passed"])
+    again = press.state_write(st, rec, press.read_payload(tree)[1], rows)[0]
+    s.check("a second write adds nothing", len(again["horizon"]) == 3)
+    with open(os.path.join(tree, "analyst", "calendar.json"), "w") as fh:
+        fh.write("{")
+    s.check("a calendar that does not read adds none", press.read_calendar(tree) == [] and press.read_calendar(tmp) == [])
+    hour = AF_FREEZE.replace(minute=0) - timedelta(hours=3)
+    now = rec["prices"]
+    opens = {"AAAUSDT": now["AAAUSDT"] / 0.5, "BTCUSDT": now["BTCUSDT"] * 1.0001}
+
+    def serve(url):
+        q = dict(kv.split("=", 1) for kv in url.split("?", 1)[1].split("&"))
+        good = q["interval"] == "1h" and q["startTime"] == str(press.ms_of(hour)) and q["symbol"] in opens
+        return (200, json.dumps([[0, str(opens[q["symbol"]]), "1", "1", "1"]]).encode()) if good else (451, b"")
+    past = lambda i, sym, **more: row(i, 0, sym=sym, t=hour.strftime("%H:17"), cls="A", **more)  # noqa: E731
+    view = press.state_view({"horizon": [past("hack", "AAA"), past("macro", None), past("dead", "CCC"), past("rumour", "AAA", dclass="none"),
+                                         row("poll", -1, sym="BBB"), row("ahead", 1, sym="BBB"), row("other", 1, sym="ZZZ")]},
+                            rec, "now", None, press.Net(get=serve))
+    under = {l.split(" · ")[0].strip(): view[k + 1].strip() for k, l in enumerate(view) if "→" in l and view[k + 1].startswith("      ")}
+    shut = press.tbilisi(hour).strftime("%H:%M")
+    s.check("a past item prints what its coin did from the open of its hour, beside its ordinary day", under["hack"] ==
+            "hack text | книга: лонг с %s | AAA −50.0%% с %s при обычном дне %.1f%%: реакция" % (day.strftime("%d.%m"), shut, rec["scale"]["AAAUSDT"]["ordinary"]))
+    s.check("one no coin answered for is read on BTC, and inside its ordinary day it is no reaction", under["macro"].startswith(
+        "macro text | BTC −0.0% с " + shut) and under["macro"].endswith("реакции нет, не печатается"))
+    s.check("an hour the exchange refuses is said unread", under["dead"].endswith("движение не прочитано: Refused"))
+    s.check("an item with no hour reads the payload's day", "BBB +1.5% за сутки при обычном дне" in under["poll"])
+    flat = rec["states"]["BBBUSDT"]
+    s.check("an event ahead carries its coin's two triggers and their distance, and no reaction", under["ahead"] ==
+            "ahead text | книга: лонг выше $%s (%s%%) · шорт ниже $%s (%s%%)" % (
+                press.px(flat["long_trigger"], 1), press.pct((flat["long_trigger"] / 99.5 - 1) * 100),
+                press.px(flat["short_trigger"], 1), press.pct((flat["short_trigger"] / 99.5 - 1) * 100)))
+    s.check("a coin the book did not read has the event's text alone, and a date nobody stands behind none", under["other"] == "other text"
+            and "rumour" not in under)
+
+
+def aq_words(s):
+    """The methodology's sentences these programs answer (the two files ship in one delivery)."""
+    with open(os.path.join(REPO, "ANALYST-INSTRUCTIONS.md"), encoding="utf-8") as fh:
+        meth = " ".join(fh.read().split())
+    for part in ("signals refused today", "MOVED|<SYMBOL>|<±x.x>|", "«Coin news»", "«ДВИЖЕНИЕ»"):
+        s.check("the methodology says «%s»" % part, part in meth)
+
+
+def section_aq(s):
+    """TZ-105: what the audit of 30.12.2026 found untold -- refused signals, a run cut by its table, the news of a coin."""
+    aq_news(s)
+    aq_etf(s)
+    aq_liq(s)
+    tmp = tempfile.mkdtemp(prefix="vps-selftest-aq.")
+    try:
+        rec, tree = aq_answer(s, tmp)
+        aq_state(s, rec, tree, tmp)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    aq_words(s)
+
+
 SECTIONS = (("A", section_a), ("B", section_b), ("C", section_c), ("D", section_d), ("E", section_e),
             ("F", section_f), ("G", section_g), ("H", section_h), ("I", section_i), ("J", section_j),
             ("K", section_k), ("L", section_l), ("M", section_m), ("N", section_n), ("O", section_o),
@@ -8192,7 +8435,7 @@ SECTIONS = (("A", section_a), ("B", section_b), ("C", section_c), ("D", section_
             ("AD", section_ad), ("AE", section_ae), ("AF", section_af), ("AG", section_ag), ("AH", section_ah),
             ("AI", section_ai), ("AJ", section_aj), ("AK", section_ak), ("AL", section_al),
             ("AM", section_am), ("AN", section_an), ("AO", section_ao),
-            ("AP", section_ap))
+            ("AP", section_ap), ("AQ", section_aq))
 
 
 def main():

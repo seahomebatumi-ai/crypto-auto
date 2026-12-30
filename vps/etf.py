@@ -33,8 +33,9 @@ URL = "https://" + HOST + "/openapi/v2/etf/historicalInflowChart"
 TYPES = ("us-btc-spot", "us-eth-spot", "us-sol-spot")
 # Derived: the Architect's reading of 16.10.2026, where one call timed out at 25 s and answered within 40 s.
 ETF_TIMEOUT_S = 40
-# Derived: the owner's request of 24.10.2026 — the three newest US sessions.
-ETF_DAYS = 3
+# The answer prints the three newest US sessions (the owner's request of 24.10.2026); a run of one sign is counted on six
+# weeks of them (TZ-105).
+ETF_DAYS = 30
 OUT = common.STATE_DIR + "/etf.json"
 # The record's field for each of the answer's fields, in the record's order.
 FIELDS = (("net", "totalNetInflow"), ("traded", "totalValueTraded"), ("assets", "totalNetAssets"),
