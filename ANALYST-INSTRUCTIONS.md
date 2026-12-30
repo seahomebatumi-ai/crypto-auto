@@ -1,13 +1,13 @@
 # ANALYST INSTRUCTIONS — Crypto Market Analysis Engine
 
-**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-12-30-c.**
+**Canonical path:** `ANALYST-INSTRUCTIONS.md` (repository root). **Revision 2026-12-31-a.**
 
 **Authority.** Authoritative in GitHub and read there alone, written by the Architect and uploaded whole by the Boss;
 the analyst never edits it (`EXECUTOR-INSTRUCTIONS.md` §7 item 14). A rule not here is not in force, a rule here is
 repeated nowhere else, and where it and the contract touch the contract wins. English; Russian labels («…») verbatim.
 
-**`2026-12-30-c`: every role's read fits the tool, which hands back no output over 30 000 bytes (§15, §16) — no word,
-figure or rule of the answer moves.**
+**`2026-12-31-a`: filter 4 on a coin's usual day too, three days of coin news for a card's coin, no absence
+claimed, the venue item's own range (§2, §3B, §4, §16).**
 
 **Who reads what:** the trader §15, then its commands (§15); each hunter §16 and what it names; the sheriff §17
 alone; §4a is the press's, read by code and the Architect and by no model.
@@ -203,7 +203,7 @@ recommended before included. **The week's reach** is `√7 × atr20 / √(8/π)`
 **Groups and rank.** STRONG — every card meeting §8's four conditions, no cap; ПЕРСПЕКТИВНЫЕ — every other card, at
 most ten, the rest named in «Ещё в очереди:». With no STRONG card the definition line and «Ближе всех к STRONG:» print —
 up to three coins meeting §8's condition 1 or 2 and not all four, nearest first, each with its side and what it lacks,
-a trigger ahead by the brief's own distance («XXX лонг — до сигнала ещё ±X.X%, катализатора нет»), never «близко».
+a trigger ahead by the brief's own distance («XXX лонг — до сигнала ещё ±X.X%, катализатор не найден»), never «близко» or «катализатора нет».
 Numbers run on across the groups, ⚡ before ⏳ inside each:
 STRONG by the nearer catalyst date, then the larger 24-hour turnover; ПЕРСПЕКТИВНЫЕ by more of §8's conditions 1–3
 met, then no ⚠️ before ⚠️, then ⚡ by a coin whose large players build its side (§16) and ⏳ by the trigger nearest the
@@ -282,8 +282,7 @@ one clause; a past item prints as a full item or not at all. «⚠️
   follows:** a print above its consensus or a bank harder than priced lifts the expected rate — 🔴 for BTC — and the
   reverse 🟢; with «не найдено» it does not print.
 - **Every item ahead, and BTC, carries a verdict:** the word — БЫЧИЙ, МЕДВЕЖИЙ or НЕЙТРАЛЬНЫЙ, printed «бычье»,
-  «медвежье», «нейтрально» — the measured range (§4) it signs, and «обычное движение», «резкое движение» on the venue's
-  item alone. **A direction rests only on a logged fact about how the event lands against what is priced** — a nowcast,
+  «медвежье», «нейтрально» — the measured range (§4) it signs, and «обычное движение». **A direction rests only on a logged fact about how the event lands against what is priced** — a nowcast,
   guidance, a leak, a docket, a vote count — never on the instrument's own trend; without one the word is neutral, the
   range «≈ ±a%», and an item that binds nothing is an «Ещё на неделе» line. **A coin event's kind where §8 lists it
   signs its word** — a long kind бычье, a short kind медвежье, a cliff only with the share the unlock lane counts —
@@ -306,8 +305,8 @@ one clause; a past item prints as a full item or not at all. «⚠️
   card.**
 - **The venue — Binance itself — is a class of its own:** where the hunt's `VENUE` line carries a publication of the
   72 hours before the freeze putting its withdrawals, reserves, wallets or contracts in question, it is `СОБЫТИЯ`'s
-  first item, 🔥, dated by that publication, «Влияние: ⚪ нейтрально · BTC **±X%** за 2 дня · резкое движение», its
-  sentence on capital held on the exchange, and «ВЕРДИКТ:»'s main risk — never held to class C's payload test, never a
+  first item, 🔥, dated by that publication, «Влияние: ⚪ нейтрально · BTC **±X%** за 2 дня · обычное движение», its
+  sentence on capital held on the exchange, and «ВЕРДИКТ:»'s main risk, «по сообщениям СМИ» where `reported` — never held to class C's payload test, never a
   coin's catalyst; a state with no such publication prints nowhere.
 
 **`# ПОТОКИ В ETF США` prints the brief's table and the line under it, a run counted on every session of the record, where
@@ -331,9 +330,8 @@ the appendix.
 **B — outside the list: a mandatory search on the book, at most three cards a side, a STRONG card beyond them.** The book
 runs on every row of `x` passing the four filters that is not a symbol of `c`; a row it prints an entry due for is a
 candidate, and nothing else is. A candidate is published or refused by a named rule, the
-press's in «⛔ Не входить» (§2), any other in the appendix — filter 3, an unlock, the large players' class, the forming day's stop, the half-way test, the liquidation
-test, a veto. Slots go, per side, to a dated event naming the side, then the large players' class of the side (§16),
-then turnover; a candidate whose large players stand against its side is refused. An outside-list card is
+press's in «⛔ Не входить» (§2), any other — filter 3, an unlock, a veto — in the appendix. Slots go, per side, to a dated event naming the side, then the large players' class of the side (§16),
+then turnover. An outside-list card is
 ПЕРСПЕКТИВНЫЕ unless all four of §8's conditions hold. Every published coin is a row
 of `x` — a Binance USDⓈ-M perpetual — priced at that row.
 
@@ -343,14 +341,14 @@ of `x` — a Binance USDⓈ-M perpetual — priced at that row.
 2. it contains no `_` — a dated delivery or a COIN-M contract;
 3. the underlying is a crypto token whose protocol the run can name — never a tokenized equity or index product —
    decided by one recorded search on the symbol and «Binance futures»; a refusal without it is a gap;
-4. 24-hour turnover at or above **$10M**, and a place in CoinGecko's top 100 by market capitalisation —
+4. 24-hour turnover at or above **$10M**, on the coin's usual day too — the median of the thirty closed days before
+   its signal's, not the day of a jump alone (map §10) —, and a place in CoinGecko's top 100 by market capitalisation —
    `https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=1`, read
    once, a row passing where its base asset, a leading `1000`, `10000`, `1000000` or `1M` set aside, equals an
    object's `symbol`, case ignored. A refused, short or malformed read admits no outside row.
 
 **Filters 1, 2 and 4 are the press's (§4a); filter 3 is the BOOK hunter's (§16 C), or the trader's for a row the
-hunt did not reach.** A multiplier symbol is admitted, its levels in the exchange's units; field names are read from
-the payload, never typed here.
+hunt did not reach.** A multiplier symbol is admitted, its levels in the exchange's units.
 
 ---
 
@@ -366,7 +364,7 @@ the press's commands do not carry is a number the answer does not print.
 reach. **A hold gives no card. One coin, one side — the book's;** no word, week or view moves a side, level or status. **A dated event naming
 a side makes a flat coin a forward ⏳ card at its book trigger on that side** — an outside row only from the brief's
 forward rows; the event nominates, the book prices, and no figure the event carries moves a level. **The press's
-refusals stand:** the forming day's stop, the half-way and liquidation tests, and the large players against an entry.
+refusals stand,** the brief names each.
 
 **What else acts on a state is closed, and every act takes away:** an entry is refused by a material cliff on a long, a
 delivery date in the window or a `STRIKE`, and halved by a ⚠️ cause or a `CUT`; a trigger is left out where a cliff or a
@@ -412,11 +410,11 @@ closed is held no more:** the coin is flat, `left` naming its side and why. **Th
 side × 2 × |P − stop|`; a flat symbol's two triggers with their estimated stops, a card within the week's reach `√7 ×
 atr20 / √(8/π)`. **An entry is refused** where its forming day reached its stop, where `|P − stop| < STOP_ATR / 2 ×
 atr20`, by the liquidation test, and where the large players stand against its side — an outside row at all (§3B), a
-list row with the crowd on its side. **BTC is a row of `c` and never a card.** The press warns a card where the crowd is
+list row with the crowd on its side; an outside row also where its usual day misses filter 4 or was not read. **BTC is a row of `c` and never a card.** The press warns a card where the crowd is
 on its side and where its turnover is under filter 4's.
 
 **Production functions are cut by NAME from the tree's `index.html`, never copied:** `marketRegime` with `EFF_TREND`,
-`REG_STRESS_Z`, `H_NOISE` and `VOL_HARD`; `sigmaDay` with `ENTRY_CHASE_SD`; `lStruct` and `liqPrice` with `RISK_Z`,
+`REG_STRESS_Z`, `H_NOISE` and `VOL_HARD`; `sigmaDay` with `ENTRY_CHASE_SD`; `lStruct`, `cardLev` and `liqPrice` with `RISK_Z`,
 `H_REACT`, `LIQ_MMR`, `L_CAP`, `L_MIN`, `VOL_HARD`, `VOL_STOP` and `FEE_TAKER`, run once under node.
 
 **Every card is sized by the owner's ladder** — `analyst/owner.json` `card` (§11) — at its anchor (the frozen price on
@@ -430,7 +428,7 @@ tier     ⭐ STRONG, rank r in its group: margin = card.margin_strong_usdt[r], r
 R$       = capital.usdt × risk / 100
 d        = |anchor − stop| / anchor          f = d + 2 × FEE_TAKER
 vol_h    = atr20 / (anchor × √(8/π) × √24)
-Lmax     = floor(min(lStruct(d, vol_h), card.lev_max)), at most 2 where vol_h ≥ VOL_HARD; isolated margin
+Lmax     = cardLev: floor(min(lStruct(d, vol_h), card.lev_max)), at most 2 from VOL_HARD, 0 from VOL_STOP; isolated margin
 L        = min(Lmax, floor(R$ / (margin × f)))
            L ≥ card.lev_min:  notional = margin × L
            L < card.lev_min:  L = card.lev_min, margin = max(card.margin_min_usdt, R$ / (L × f)), notional = margin × L
@@ -440,8 +438,8 @@ loss     = position × f                                  «При стопе: �
 gain     = qty/2 × |T − anchor| − qty/2 × anchor × 2 × FEE_TAKER    «На цели: +X USDT, остаток — без риска»
 ```
 
-**The liquidation test refuses a card where production gives no leverage the owner trades** — `vol_h ≥ VOL_STOP`, or
-`Lmax` under `card.lev_min`, never under production's `L_MIN`. `risk.risk_pct_medium` and the side and book ceilings
+**The liquidation test refuses a card where production gives no leverage the owner trades** — `Lmax` under
+`card.lev_min`, never under production's `L_MIN`. `risk.risk_pct_medium` and the side and book ceilings
 are the scorecard's.
 
 **The BTC map, computed, never drawn:** `fapi/v1/klines?symbol=BTCUSDT&interval=4h&limit=181`, its last row the forming
@@ -1758,8 +1756,8 @@ python3 -c 'import json,sys;[print(k,"|",v["q"]) for k,v in json.load(open("anal
 
 **The steps:**
 
-- **The day's head, before any search — your prompt's «Coin news» lines,** what two feeds said of a coin in the 24 hours
-  before the freeze: a list coin's are the LIST hunter's, an outside row's the BOOK hunter's. A line on what happened to
+- **The day's head, before any search — your prompt's «Coin news» lines,** what the feeds it names said of a coin
+  before the freeze, as far back as its heading says: a list coin's are the LIST hunter's, an outside row's the BOOK hunter's. A line on what happened to
   the coin or its network — an exploit or the suspicion of one, a venue's suspension, listing or delisting, a launch, a
   partnership or a member's exit, a vote's result, a fund's flows, a named large sale — is an `ITEMS` line,
   class A, on its own day and minute, `reported`, or `primary` where one read of the publisher confirms it, all lines on
