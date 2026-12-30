@@ -722,6 +722,12 @@ class Past:
             x += [self.minute[s][t] for t in range(max(a, cut), b // MIN * MIN, MIN) if t in self.minute[s]]
         return (x[0][0], max(v[1] for v in x), min(v[2] for v in x), x[-1][3]) if x else None
 
+    def turned(self, s, a, b):
+        """The turnover of s over [a, b), in USDT, by its day or its whole hours."""
+        if b - a == DAY and a in self.day[s]:
+            return self.day[s][a][5]
+        return sum(self.hour[s][k][5] for k in range(a, b, HOUR) if k in self.hour[s])
+
     def price(self, s, t):
         """The price of the minute t stands in; of a coin with no minutes, its last whole hour's close."""
         return self.minute[s][t // MIN * MIN][0] if s in self.minute else self.hour[s][t // HOUR * HOUR - HOUR][3]
@@ -764,7 +770,7 @@ class Served:
             first = -(-int(q["startTime"]) // step) if "startTime" in q else t // step - n + 1
             opens = range(first * step, min((first + n) * step, t), step)
             bars = ((a, past.bar(s, a, min(a + step, t))) for a in opens)
-            return [[a, *map(repr, b), "0", a + step - 1] for a, b in bars if b]
+            return [[a, *map(repr, b), "0", a + step - 1, repr(past.turned(s, a, min(a + step, t)))] for a, b in bars if b]
         if path == "fundingRate":
             return [{"fundingTime": k, "fundingRate": repr(v)} for k, v in sorted(past.paid[s].items())
                     if int(q["startTime"]) <= k <= t]
@@ -1137,8 +1143,13 @@ def the_cards(past, x, say):
         stop = today[1] - 2 * side * step
         hit = (today[3] <= stop if side > 0 else today[2] >= stop) or side * (a - stop) <= 0
         say("an entry's stop", d["stop"], stop, 1e-9 * stop)
+        thin = False
+        if "usual" in d:                                                      # TZ-107: outside the list alone
+            usual = middle([past.day[s][k][5] for k in range(t // DAY * DAY - 31 * DAY, t // DAY * DAY - DAY, DAY)])
+            thin = usual < 1e7
+            say("an outside coin's usual day", d["usual"], usual, 1e-9 * usual)
         say("an entry's refusal", d["refusal"] in (("forming-day",) if hit else ("half-way",) if abs(a - stop) < step
-                                                   else (None, "liquidation", "large")), True)
+                                                   else ("thin" if thin else None, "liquidation", "large")), True)
         if d["refusal"] is None:
             say("an entry's target", d["target"], a + 2 * (a - stop), 1e-9 * a)
     say("the cards it could not size", x["problems"], [])
@@ -1384,8 +1395,36 @@ def chain():
         ahead = [r for r in doc["rows"] if r["d"] >= now.date().isoformat()]
         return ago(doc["read"]) <= 31 and bool(ahead), "read %s, %d dates ahead, next %s" % (
             doc["read"], len(ahead), ahead[0]["id"] if ahead else "none")
+    def board():
+        """states.json, the calculator's entries (TZ-107): the last close's, whole, and equal to the press's of that close."""
+        import states
+        doc, day = json.loads(text(states.FILE)), states.last_close(now.timestamp() * 1000)
+        rec = next((r for r in reversed(presses()) if any(v.get("asof") == doc["asof"] for v in r["states"].values())), None)
+        both = {s: states.row_of(v) for s, v in rec["states"].items() if s in doc["rows"] and v.get("asof") == doc["asof"]
+                and "left" not in v} if rec else {}
+        off = [s for s, v in both.items() if v != doc["rows"][s]]
+        whole = len(doc["rows"]) == len(writer.payload_symbols(ROOT)) - 1 and not doc["unread"]
+        return doc["asof"] == day and whole and not off, "of %s, %d coins, unread %s; %d compared with a press, unequal: %s" % (
+            doc["asof"], len(doc["rows"]), " ".join(doc["unread"]) or "none", len(both), " ".join(off) or "none")
+
+    def reads():
+        """Every read the methodology and the contract hand a role comes back whole: a tool returns 30 000 bytes at most."""
+        size = {}
+        rules, contract = "ANALYST-INSTRUCTIONS.md", "EXECUTOR-INSTRUCTIONS.md"
+        named = re.findall(r"((?:sed -[ne]|awk -v) .* %s)(?! \|)" % re.escape(rules), text(rules))
+        named += [x + " " + contract for x in set(re.findall(r"`(sed (?:-n )?'[^'`]+')`", text(contract)))]
+        for cmd in named:
+            size[cmd[:60]] = len(subprocess.run(["bash", "-c", cmd], cwd=ROOT, capture_output=True).stdout)
+        for rec in presses():
+            size["the prompt of " + rec["stem"]] = len(rec["hunter"].encode())
+        for n in os.listdir(folder):
+            if n.endswith(".md"):
+                size["the brief of " + n[:-3]] = os.path.getsize(os.path.join(folder, n))
+        worst = max(size, key=size.get)
+        return size[worst] <= 30_000 and min(size.values()) > 0, "%d reads, the largest %d bytes: %s" % (len(size), size[worst], worst)
     print("THE CHAIN on %s, main at %s" % (now.strftime("%Y-%m-%d %H:%MZ"), git("log", "-1", "--format=%h", "origin/main")[0]))
-    for name, read_ in (("calculator data", bot), ("documents and page", documents), ("calculator journal", journal),
+    for name, read_ in (("calculator data", bot), ("calculator's system", board), ("documents and page", documents),
+                        ("the roles' reads", reads), ("calculator journal", journal),
                         ("copy test", copy), ("press lanes", lanes), ("answers and hunts", hunts), ("price and models", price),
                         ("searches", searches), ("closed trades", trades), ("work outside main", work),
                         ("workflow actions", actions), ("the run's CLI", cli), ("calendar", calendar)):
