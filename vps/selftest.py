@@ -19,6 +19,7 @@ import io
 import json
 import math
 import os
+import queue
 import re
 import shlex
 import shutil
@@ -41,6 +42,7 @@ from decimal import Decimal
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
+import alarm  # noqa: E402
 import announce  # noqa: E402
 import book  # noqa: E402
 import bot  # noqa: E402
@@ -5504,6 +5506,9 @@ def section_af(s):
             ("a verdict that denies the signals given", lambda a: a.replace("новых сделок мало", "ни одна монета не дала сигнала", 1)),
             ("the run of ETF sessions counted by hand", lambda a: a.replace("дней подряд", "дня подряд").replace(
                 "-й день оттока", "-й день притока", 1)),
+            ("the futures' table without the lines between its groups", lambda a: a.replace("\n\nПокупатели/продавцы", "\nПокупатели/продавцы")),
+            ("the futures' table out of order", lambda a: a.replace("  лонгов", "  лонг", 1) + "\n" + next(
+                l for l in rec["blocks"]["deriv"] if l.startswith("  лонгов"))),
             ("a world row altered", lambda a: a.replace(rec["blocks"]["world"][2], rec["blocks"]["world"][2] + "0", 1)),
             ("the market word moved", lambda a: a.replace(
                 "🌍 **Рынок:** ⚪ " + press.VERDICT_RU[rec["market"]["word"]].lower(),
@@ -6267,8 +6272,21 @@ def section_ai(s):
         notes = []
         lq2 = press.read_liq(AfNet({}, okx_liq=liq_pages), fms, deriv + ".2", notes)
         blk2 = press.deriv_block(dict(rec["deriv"], liq=lq2))[0]
-        s.check("a venue the record covers 23.0 hours does not count, and the row names the venues that do",
-                lq2["counted"] == ["binance", "okx"] and any(l.startswith("Ликвидации 24ч (Binance · OKX)") for l in blk2))
+        s.check("a venue the record covers 23.0 hours does not count, and a line under the table names the venues",
+                lq2["counted"] == ["binance", "okx"] and blk2[blk2.index("```", 2) + 1]
+                == "Ликвидации посчитаны на Binance · OKX — по Bybit сутки неполные"
+                and not any("посчитаны" in l for l in blk))
+        # TZ-106: the owner's screen of 30.12.2026 -- the label naming the venues widened every row to 42 columns.
+        full = dict(rec["deriv"], oi=123.44e9, change=-12.34, funding=-0.00123, cls="закрытия шортов",
+                    liq=dict(lq2, long=1626.3e6, short=113.8e6))
+        for name, dv in (("its fullest figures", full), ("nothing read but the liquidations",
+                                                         dict(full, cls=None, change=None, buy=None, funding=None))):
+            told = press.deriv_block(dv)[0]
+            table = told[told.index("```") + 1:told.index("```", 2)]
+            s.check("the table fits one line of his phone, %s: one width, a blank line between its three groups, no "
+                    "figure touching its label" % name, {len(l) for l in table if l} == {press.TABLE_COLS}
+                    and press.TABLE_COLS <= 36 and [k for k, l in enumerate(table) if not l] == [3, 6]
+                    and all("  " in l.strip() for l in table if l))
         lq3 = press.read_liq(AfNet({}, deriv=False), fms, "/nonexistent", [])
         s.check("no record and OKX refused: nothing counts, the row reads no data",
                 lq3["counted"] == [] and any(l.startswith("Ликвидации 24ч") and l.endswith("нет данных")
@@ -7556,7 +7574,7 @@ def am_press(s, tmp):
             "⚡ **AAA лонг** — вход сегодня, уровни в утреннем сообщении" in lines)
     s.check("digest: a trigger of the list carries its price and the price now",
             any(l.startswith("⏳ **BBB шорт** — если день закроется ниже $") and " · сейчас $" in l for l in lines))
-    signals = text.split("\u2501" * 24)[0]
+    signals = text.split(press.SEPARATOR)[0]
     s.check("digest: a refused signal is told as refused, none taken outside the list (TZ-105)", len(signals) < len(text)
             and [l for l in signals.split("\n") if l.startswith("⛔")] == ["⛔ " + press.refused_line(cd) for cd in rec["cards"] if cd["refusal"]]
             and "⛔ III в лонг — волатильность" in signals.split("\n") and not any(x in signals for x in ("EEE", "FFF", "KKK")))
@@ -8426,6 +8444,522 @@ def section_aq(s):
     aq_words(s)
 
 
+# --- AR: TZ-106's incident watch -----------------------------------------------------------------------------------
+AR_T = 1_798_608_750_000                                 # 2026-12-30T05:32:30Z, 09:32 in Tbilisi
+AR_MIN, AR_H, AR_D = 60_000, 3_600_000, 86_400_000
+
+
+def ar_post(name, handle, text, ms=AR_T, pid="7", live=True):
+    """A post as the live stream sends it, or as the stream's history does."""
+    who, url = "%s (@%s)" % (name, handle), "https://x.com/%s/status/%s" % (handle, pid)
+    if live:
+        return {"title": who, "body": text, "link": url + "#", "time": ms, "_id": pid}
+    return {"title": who + ": " + text, "source": "Twitter", "url": url, "time": ms, "_id": pid}
+
+
+def ar_head(text, ms=AR_T, pid="8", press="WIRE"):
+    return {"title": press + ": " + text, "en": press + ": " + text, "source": "Blogs", "url": "https://w.example/a",
+            "time": ms, "_id": pid}
+
+
+def ar_notice(ko, en="a notice", ms=AR_T, pid="9", src="Upbit"):
+    return {"title": ko, "en": en, "source": src, "url": "https://upbit.example/n", "time": ms, "_id": pid}
+
+
+class ArMarket:
+    """fapi's klines of a market: BTC flat at 100, every other perpetual alternating by `step` an hour, and falling by
+    `fall` for good from `at`; every URL asked is kept, and `broken` symbols refuse."""
+
+    def __init__(self, at=None, fall=0.0, step=0.004, broken=()):
+        self.at, self.fall, self.step, self.broken, self.asked = at, fall, step, broken, []
+
+    def __call__(self, url):
+        q = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlsplit(url).query).items()}
+        self.asked.append((q["symbol"], q["interval"]))
+        if q["symbol"] in self.broken:
+            raise urllib.error.HTTPError(url, 451, "x", None, None)
+        size = {"1m": AR_MIN, "1h": AR_H}[q["interval"]]
+        lo, hi = int(q["startTime"]), int(q["endTime"])
+        rows = []
+        for t in range(-(-lo // size) * size, hi + 1, size):
+            p = 100.0
+            if q["symbol"] != "BTCUSDT":
+                p = 100.0 * (1 + self.step * (t // AR_H % 2 if q["interval"] == "1h" else 0))
+                p *= 1 + (self.fall if self.at is not None and t >= self.at else 0.0)
+            rows.append([t, "0", "0", "0", repr(p), "0", t + size - 1])
+        return json.dumps(rows).encode()
+
+
+class ArSocket:
+    """A connection that answers the given frames, then times out; each second asked is a second of the clock."""
+
+    def __init__(self, lib, clock, frames):
+        self.lib, self.clock, self.frames, self.pings, self.closed = lib, clock, list(frames), 0, False
+
+    def settimeout(self, _):
+        pass
+
+    def ping(self):
+        self.pings += 1
+
+    def close(self):
+        self.closed = True
+
+    def recv_data_frame(self, _):
+        self.clock[0] += 1.0
+        if not self.frames:
+            raise self.lib.WebSocketTimeoutException()
+        opcode, data = self.frames.pop(0)
+        if isinstance(data, Exception):
+            raise data
+        return opcode, types.SimpleNamespace(data=data)
+
+
+def ar_lib(clock, conns, asked):
+    lib = types.SimpleNamespace(WebSocketTimeoutException=type("Late", (Exception,), {}),
+                                ABNF=types.SimpleNamespace(OPCODE_TEXT=1, OPCODE_CLOSE=8))
+
+    def create_connection(url, timeout=None):
+        asked.append((clock[0], url))
+        frames = conns.pop(0) if conns else ConnectionRefusedError()
+        if isinstance(frames, Exception):
+            raise frames
+        return ArSocket(lib, clock, frames)
+    lib.create_connection = create_connection
+    return lib
+
+
+def ar_words(s):
+    line = lambda item: alarm.line_of(item)
+    judge = lambda text: alarm.judge(line(ar_post("Wire", "wire", text)))
+    s.check("the names are the coins of index.html's tokens[], no more and no fewer",
+            sorted(alarm.NAMES) == sorted(row["name"] for row in checkout_tokens()))
+    text = "A &amp; B https://t.example/x\n\nis  here Quote [@z](https://x.com) old words"
+    a, b = line(ar_post("Wire", "wire", text)), line(ar_post("Wire", "wire", text, live=False))
+    s.check("a post reads the same live and from the history: its author, its words without links, entities or the "
+            "post it quotes", a == dict(b, url=a["url"]) and a["text"] == "A & B is here" and a["who"] == "Wire (@wire)"
+            and a["url"] == b["url"] == "https://x.com/wire/status/7" and a["src"] == "X")
+    h = line(ar_head("Chain halts"))
+    s.check("a headline's outlet is its author", (h["who"], h["text"], h["src"]) == ("WIRE", "Chain halts", "Blogs"))
+    s.check("an item without words or a stamp is no line",
+            [line(x) for x in (None, [], {}, {"title": "x"}, {"title": "", "time": 1}, {"time": "x", "title": "y"})] == [None] * 6)
+    told = (("Sui Mainnet is currently experiencing a network stall", [("SUI", "stopped")]),
+            ("Zcash Network Halts Block Production for hours", [("ZEC", "stopped")]),
+            ("The Solana blockchain is suspected of being down", [("SOL", "stopped")]),
+            ("AAVE GUARDIAN FREEZES X ON LENDING MARKETS: ONCHAIN", [("AAVE", "stopped")]),
+            ("Bittensor stops producing blocks amid suspected exploit", [("TAO", "stopped")]),
+            ("BNB Chain halts block production", [("BNB", "stopped")]),
+            ("A hacker seems to be dumping $TAO!", [("TAO", "hack")]),
+            ("POTENTIAL BINANCE HACK ONGOING - ONCHAIN", [("BNB", "raid")]),
+            ("51% attack on Monero appears successful", [("XMR", "hack")]),
+            ("SOMEX POTENTIALLY EXPLOITED FOR OVER $200M: ONCHAIN", [("MARKET", "huge")]),
+            ("Exchange hit by US$320 million hack", [("MARKET", "huge")]),
+            ("Somex drained of $1.4 billion", [("MARKET", "huge")]),
+            ("Suspicious outflows from Somex of $1.46B+ will update as information comes", [("MARKET", "huge")]),
+            ("More than $230M of assets have been abnormally transferred from Somex", [("MARKET", "huge")]),
+            ("Somex was hacked for $300M. Victims will be paid", [("MARKET", "huge")]),
+            ("MLM: $80M withdrawn from Coinbase; ZachXBT suspects a possible corporate or bank hack", [("COINBASE", "raid")]),
+            ("Coinbase confirms that a small amount of its cash was stolen through a bug", [("COINBASE", "raid")]),
+            ("BITGET POTENTIALLY HACKED FOR OVER $100M: ONCHAIN", [("BITGET", "raid")]),
+            ("POTENTIAL BYBIT HACK ONGOING", [("BYBIT", "raid")]), ("Theft at Kraken: $9M gone", [("KRAKEN", "raid")]),
+            ("Bithumb confirms a security breach, Yonhap News reports", [("BITHUMB", "raid")]),
+            ("UPBIT DISCLOSES 54B KRW ($36M) HACK ON SOLANA NETWORK", [("UPBIT", "raid")]),
+            ("Binance pauses withdrawals as thieves take billions", [("BNB", "shut")]),
+            ("OKX temporarily halts all deposits and withdrawals", [("OKX", "shut")]))
+    for words, want in told:
+        s.check("read as %s: %s" % (want[0], words), judge(words) == want)
+    s.check("every exchange is read by its own name", all(judge("%s was hacked" % names.split("|")[0].replace("\\", ""))
+            == [(place, "raid")] for place, names in alarm.PLACES.items() if place != "GEMINI")
+            and judge("Gemini exchange was hacked") == [("GEMINI", "raid")] and judge("Google's Gemini was hacked") == [])
+    for words in ("Sui hackathon winners", "Aave post-mortem of the exploit", "Solana network is back online after an outage",
+                  "How hackers target Uniswap users", "Solana is down 5% today", "Hyperliquid is shutting down no service",
+                  "The hacker swapped it all for $ETH", "A hack of ADA, SOL, XRP and TRX wallets", "BTC falls as $90M is stolen",
+                  "SOMEX EXPLOITED FOR OVER $49M: ONCHAIN", "Since January $300M was stolen", "Sui ships its new wallet",
+                  "Hackers who stole $300M from Somex bought more", "Somex hack update: $300M stolen",
+                  "Somex was hacked for $300M by the Lazarus group", "Somex freezes $70M stolen in the raid", "Trader loses $90M theft",
+                  "Somex hit by a $128M exploit on Nov 3", "Holder lost $91M in a social engineering attack",
+                  "Coinbase wasn't hacked", "Funds stolen from Bitget users",
+                  "Bybit wins back its share after the hack", "In September Bitget was hacked for $388M", "Coinbase customers hacked",
+                  "Coinbase discloses a data breach at a vendor", "Binance recovers $20M of funds stolen in its hack",
+                  "Hacker moves $5M stolen from Binance in 2026", "Allium, serving Visa and Coinbase, discloses a security breach",
+                  "Kraken suspends withdrawals of $XYZ", "Kraken suspends withdrawals for XYZ", "Coinbase suspends trading"):
+        s.check("no incident: %s" % words, judge(words) == [])
+    s.check("a name far from the word of the hack is not hacked",
+            judge("Somex was hacked " + "x" * 60 + " $TAO") == [] and judge("Somex was hacked " + "x" * 58 + " $TAO") == [("TAO", "hack")])
+    evil = ["%s%s" % (head, fill * 400) for fill in ("-", "- ", ".", "' ", "$", "a-", "a ", "1.", "+ ", "% ")
+            for head in ("Solana ", "Coinbase reports ", "Hacker drained $", "stolen from Kraken ")]
+
+    def late(*_):
+        raise TimeoutError
+    handler, judged = signal.signal(signal.SIGALRM, late), 0
+    signal.setitimer(signal.ITIMER_REAL, 20)
+    try:
+        for words in evil:
+            judge(words)
+            judged += 1
+    except TimeoutError:
+        pass
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, handler)
+    s.check("a line of any signs is judged at once, none holds the loop", judged == len(evil))
+    notice = lambda ko: alarm.judge(line(ar_notice(ko)))
+    s.check("a Korean notice: an unscheduled closure, of a coin and of a network",
+            notice("비트텐서(TAO) 입출금 일시 중단 안내") == [("TAO", "closed")]
+            and notice("Sui 네트워크 계열 디지털 자산 입출금 일시 중단 안내") == [("SUI", "closed")])
+    s.check("a closure with its date, its hour, its upgrade or its maintenance is no incident, nor a lifted one",
+            [notice("비트텐서(TAO) 입출금 일시 중단 안내 " + why) for why in
+             ("(12/30 14:00)", "1월 3일", "네트워크 업그레이드", "점검", "해제", "하드포크")] == [[]] * 6)
+    s.check("a warning and a delisting, each its own kind; a warning lifted is none",
+            notice("페치(FET) 유의촉구 안내") == [("FET", "warned")] and notice("페치(FET) 거래유의종목 지정") == [("FET", "warned")]
+            and notice("[거래지원종료] 페치(FET) 거래지원 종료") == [("FET", "delisted")]
+            and notice("페치(FET) 거래유의종목 지정 해제") == [] and notice("다른코인(XYZ) 유의촉구 안내") == [])
+
+
+def ar_price(s):
+    up, one = [100.0 * (1.01 if k % 2 else 1.0) for k in range(721)], [100.0] * 721
+    s.check("the hourly move: the root mean square of 720 moves against BTC, None on fewer",
+            abs(alarm.sigma(up, one) - math.log(1.01)) < 1e-12 and alarm.sigma(up, up) == 0.0
+            and alarm.sigma(up[1:], one[1:]) is None)
+    flat = [100.0] * 5
+    s.check("the fall is from the window's highest close to its last, against BTC",
+            abs(alarm.shock([100, 110, 99], [1, 1, 1], None)[0] + 0.1) < 1e-12
+            and abs(alarm.shock([100, 90], [100, 90], None)[0]) < 1e-12)
+    edge = lambda fall, sg: alarm.shock(flat + [100.0 * math.exp(-fall)], [1.0] * 6, sg)[1]
+    s.check("it confirms from three hourly moves and from 1.5% both, and never without the hourly move",
+            (alarm.SIGMAS, alarm.FALL_MIN) == (3.0, 0.015) and edge(0.0301, 0.01) and not edge(0.0299, 0.01)
+            and edge(0.0151, 0.001) and not edge(0.0149, 0.001) and not edge(0.5, None))
+
+
+def ar_watch(s, tmp):
+    state, outbox = os.path.join(tmp, "state"), os.path.join(tmp, "outbox")
+    os.makedirs(state)
+    os.makedirs(outbox)
+
+    def sent():
+        out = []
+        for name in sorted(os.listdir(outbox)):
+            with open(os.path.join(outbox, name), encoding="utf-8") as fh:
+                out.append((json.load(fh)["kind"], name))
+        return out
+
+    def texts():
+        out = []
+        for name in sorted(os.listdir(outbox)):
+            with open(os.path.join(outbox, name), encoding="utf-8") as fh:
+                out.append(json.load(fh)["text"].split("\n"))
+        return out
+    why = lambda w: [(r["sym"], r["kind"], r["why"]) for r in w.rows]
+    radar.heat = lambda symbol, now_ms: {"state": "unread"}
+    # Told at once.
+    book._get = market = ArMarket(at=AR_T - AR_T % AR_MIN, fall=-0.03)
+    w = alarm.Watch(state, outbox)
+    w.take(ar_notice("비트텐서(TAO) 입출금 일시 중단 안내", "TAO suspended"), AR_T + 5000)
+    s.check("a kind its words prove is told at once: head, the line as a quote, author and link, price, the book, foot",
+            texts() == [["🚨 **TAO · Upbit приостановил ввод или вывод** · 09:32 Тбилиси", "> TAO suspended",
+                         "Upbit · https://upbit.example/n", "TAO `97` · −3.0% к BTC за час", radar.H_UNREAD, alarm.A_FOOT]])
+    w.take(ar_notice("비트텐서(TAO) 입출금 일시 중단 안내", "again", AR_T + AR_H, "10", "Bithumb"), AR_T + AR_H)
+    w.take(ar_notice("비트텐서(TAO) 유의촉구 안내", "a warning", AR_T + AR_H, "11"), AR_T + AR_H)
+    s.check("the same kind on the same coin within a day is recorded and not told, another kind is told",
+            why(w) == [("TAO", "closed", "told"), ("TAO", "closed", "told before"), ("TAO", "warned", "told")] and len(sent()) == 2)
+    w.take(ar_notice("비트텐서(TAO) 입출금 일시 중단 안내", "a day later", AR_T + AR_D, "15"), AR_T + AR_D + 6000)
+    s.check("a day after it was told, the same kind on the same coin is told again", why(w)[-1] == ("TAO", "closed", "told"))
+    late = AR_T + 6 * AR_H
+    w.take(ar_notice("수이(SUI) 유의촉구 안내", "a", AR_T, "12"), late)
+    w.take(ar_notice("니어(NEAR) 유의촉구 안내", "b", AR_T, "13"), late + 1)
+    s.check("a line the gap held is told up to six hours late and recorded beyond them",
+            why(w)[-2:] == [("SUI", "warned", "told"), ("NEAR", "warned", "late")])
+    before = len(sent())
+    w.take(ar_head("SOMEX EXPLOITED FOR OVER $200M: ONCHAIN", AR_T, "14"), AR_T)
+    s.check("a hack of the market's size carries BTC's own hour and no coin's view",
+            texts()[-1][0] == "🚨 **РЫНОК · взлом больше $50 млн** · 09:32 Тбилиси" and texts()[-1][3:]
+            == ["BTC `100` · +0.0% к доллару за час", alarm.A_FOOT] and len(sent()) == before + 1)
+    w.take(ar_head("Exchange hit by $300 million hack", AR_T + AR_D, "16"), AR_T + AR_D - 1)
+    w.take(ar_head("Exchange hit by $400 million hack", AR_T + AR_D, "17"), AR_T + AR_D)
+    s.check("a second hack of that size is told a day later and not before", why(w)[-2:]
+            == [("MARKET", "huge", "told before"), ("MARKET", "huge", "told")])
+    w.take(ar_head("Bitget was hacked", AR_T, "18"), AR_T)
+    s.check("a robbed exchange: its name, BTC's own hour, and the word on the money kept there",
+            texts()[-1] == ["🚨 **BITGET · сообщают о взломе биржи** · 09:32 Тбилиси", "> Bitget was hacked",
+                            "WIRE · https://w.example/a", "BTC `100` · +0.0% к доллару за час", alarm.A_FOOT_PLACE])
+    w.take(ar_head("Bitget hacked again", AR_T + 7 * AR_D, "19"), AR_T + 7 * AR_D - 1)
+    w.take(ar_head("Bitget is hacked", AR_T + 7 * AR_D, "20"), AR_T + 7 * AR_D)
+    s.check("the same exchange is told robbed again a week later and not before", why(w)[-2:]
+            == [("BITGET", "raid", "told before"), ("BITGET", "raid", "told")])
+    book._get = ArMarket(at=AR_T - AR_T % AR_MIN, fall=-0.05)
+    w.take(ar_head("Binance hacked", AR_T, "21"), AR_T)
+    w.take(ar_post("A", "a", "A hacker dumps $BNB", AR_T, "22"), AR_T + 1)
+    w.take(ar_head("Binance halts withdrawals", AR_T, "23"), AR_T + 2)
+    s.check("Binance goes by its coin: BNB's price and the book's view, its fall the same story, the closed withdrawals another",
+            why(w)[-3:] == [("BNB", "raid", "told"), ("BNB", "hack", "told before"), ("BNB", "shut", "told")] and w.waiting == []
+            and [t[0] for t in texts()[-2:]] == ["🚨 **BNB / BINANCE · сообщают о взломе биржи** · 09:32 Тбилиси",
+                                                 "🚨 **BNB / BINANCE · биржа закрыла вывод средств** · 09:32 Тбилиси"]
+            and texts()[-1][3:] == ["BNB `95` · −5.0% к BTC за час", radar.H_UNREAD, alarm.A_FOOT_PLACE])
+    # The price confirms, or does not.
+    for name in os.listdir(outbox):
+        os.unlink(os.path.join(outbox, name))
+    fresh = os.path.join(tmp, "state2")
+    os.makedirs(fresh)
+    book._get = market = ArMarket(at=AR_T - AR_T % AR_MIN + 3 * AR_MIN, fall=-0.03, step=0.008)
+    w = alarm.Watch(fresh, outbox)
+    w.take(ar_post("Look (on)", "look", "A hacker is dumping $TAO!"), AR_T)
+    w.take(ar_post("Two", "two", "Hacked: $TAO", AR_T + 1000, "71"), AR_T + 1000)
+    w.take(ar_post("Two", "two", "Hacked: $TAO", AR_T + 1000, "71"), AR_T + 1000)
+    w.check(AR_T + 60_000)
+    s.check("a hack waits while the price stands, a line sent twice once", why(w) == [] and len(w.waiting) == 2 and sent() == [])
+    w.check(AR_T + 4 * AR_MIN)
+    s.check("and is told once the coin fell against BTC by three of its hourly moves -- once, the second line recorded",
+            why(w) == [("TAO", "hack", "told"), ("TAO", "hack", "told before")] and w.waiting == [] and len(sent()) == 1
+            and texts()[0][:4] == ["🚨 **TAO · взлом или сбой, цена падает** · 09:32 Тбилиси", "> A hacker is dumping $TAO!",
+                                   "Look (on) · https://x.com/look/status/7", "TAO `97` · −3.0% к BTC за час"])
+    s.check("the hourly move is read once a line, from hourly closes, the fall from minutes, coin and BTC alike",
+            market.asked.count(("TAOUSDT", "1h")) == 2 and ("BTCUSDT", "1h") in market.asked and ("TAOUSDT", "1m") in market.asked)
+    book._get = ArMarket(at=AR_T, fall=-0.02, step=0.008)
+    w.take(ar_post("A", "a", "Hack of the Sui network", AR_T, "72"), AR_T + 1000)
+    book._get = ArMarket(broken=("ADAUSDT",))
+    w.take(ar_post("A", "a", "Cardano wallets drained", AR_T, "73"), AR_T + 1000)
+    w.check(AR_T + 1000)
+    waiting = len(w.waiting)
+    w.check(AR_T + 20 * AR_MIN)
+    waiting += len(w.waiting)
+    w.check(AR_T + 20 * AR_MIN + 1)
+    s.check("a fall short of three hourly moves, or a price nobody answered, is recorded after twenty minutes, never told",
+            waiting == 4 and sorted(why(w)[2:]) == [("ADA", "hack", "price unread"), ("SUI", "hack", "no fall")] and len(sent()) == 1)
+    w.take(ar_post("A", "a", "Hack of $XRP wallets", AR_T, "74"), AR_T + 20 * AR_MIN + 1)
+    s.check("a hack older than its twenty minutes is not priced", why(w)[-1] == ("XRP", "hack", "late") and w.waiting == [])
+    w.take(ar_post("A", "a", "Sui ships its new wallet", AR_T + AR_D, "75"), AR_T + 2000)
+    s.check("a stamp ahead of the clock never moves the last line seen past it", w.seen_ms == AR_T + 2000)
+    w.take(dict(ar_head("Sui ships its new wallet", AR_T + 9000, "tg9"), source=alarm.CHANNEL_SRC), AR_T + 9000)
+    s.check("nor does the channel's post: the stream's gap is measured by the stream", w.seen_ms == AR_T + 2000)
+    book._get = ArMarket(at=AR_T - AR_T % AR_H, fall=-0.5)
+    s.check("the hourly move ends with the hour before the line's",
+            abs(alarm.hourly("TAOUSDT", AR_T) - math.log(1.004)) < 1e-9)
+    # The record outlives the process.
+    again = alarm.Watch(fresh, outbox)
+    s.check("a restart reads the record: the last line's stamp, what was told",
+            again.seen_ms == AR_T + 2000 and again.rows == w.rows and again.quiet("TAO", "hack", AR_T + AR_H))
+    n = len(again.rows)
+    again.take(ar_post("Look (on)", "look", "A hacker is dumping $TAO!"), AR_T + AR_H)
+    again.take(ar_post("Look (on)", "look", "A hacker is dumping $TAO!"), AR_T + AR_H)
+    s.check("a line read again after a restart adds no row and no alert", len(again.rows) == n and len(sent()) == 1)
+    again.save(AR_T + 45 * AR_D + 500)
+    s.check("a row leaves the record after 45 days", [r["id"] for r in again.rows] == ["71"])
+    with open(os.path.join(fresh, alarm.RECORD), "w") as fh:
+        fh.write("{")
+    broken = alarm.Watch(fresh, outbox)
+    s.check("an unreadable record starts new", broken.rows == [] and broken.seen_ms is None)
+    broken.take(dict(ar_head("OKX halts withdrawals; Kraken pauses withdrawals", AR_T, "tg1"), source=alarm.CHANNEL_SRC), AR_T)
+    s.check("two exchanges in one line: one message, BTC's hour in it once",
+            why(broken) == [("OKX", "shut", "told"), ("KRAKEN", "shut", "told")]
+            and texts()[-1][0] == "🚨 **OKX, KRAKEN · биржа закрыла вывод средств** · 09:32 Тбилиси"
+            and [x for x in texts()[-1] if x.startswith("BTC `")] == ["BTC `100` · +0.0% к доллару за час"])
+    s.check("a record begun by the channel, before the stream's first line, is read back whole",
+            alarm.Watch(fresh, outbox).rows == broken.rows != [])
+
+
+def ar_stream(s, tmp):
+    clock, asked, lines = [1000.0], [], []
+    time_mod = types.SimpleNamespace(monotonic=lambda: clock[0], time=lambda: AR_T / 1000 + clock[0] - 1000.0,
+                                     sleep=lambda d: clock.__setitem__(0, clock[0] + d))
+    text = lambda item: (1, json.dumps(item).encode())
+    saved, alarm.time = alarm.time, time_mod
+    try:
+        lib = ar_lib(clock, [[(10, b""), text({"a": 1}), (1, b"{"), (8, b"")]], asked)
+        st = alarm.Stream(lib)
+        opened, got = st.open(), [st.pull() for _ in range(3)]
+        s.check("one connection gives a text frame's document and nothing for a pong or a broken frame",
+                opened and got == [None, {"a": 1}, None] and asked[0][1] == alarm.STREAM and st.ws is not None)
+        st.pull()
+        s.check("the host's close ends it, and the next try waits", st.ws is None and st.open() is False and st.opened == 1)
+        asked.clear()
+        lib = ar_lib(clock, [], asked)
+        st, t = alarm.Stream(lib), clock[0]
+        while clock[0] < t + 1000:
+            st.open()
+        gaps = [round(b[0] - a[0]) for a, b in zip(asked, asked[1:])]
+        s.check("failures double the delay from 5 s to 300 s", gaps[:7] == [5, 10, 20, 40, 80, 160, 300])
+        st.lib = ar_lib(clock, [[(10, b""), (8, b"")]], asked)
+        while st.ws is None:
+            st.open()
+        st.pull(), st.pull()
+        t = clock[0]
+        while len(asked) < 99 and st.opened == 1 and clock[0] < t + 400 and asked[-1][0] <= t:
+            st.open()
+        s.check("a frame that came resets it to 5 s", round(asked[-1][0] - t) == 5)
+        lib = ar_lib(clock, [[]], asked)
+        st = alarm.Stream(lib)
+        st.open()
+        ws, t = st.ws, clock[0]
+        while st.ws is not None:
+            st.pull()
+        s.check("a stream that answers nothing is pinged every 20 s and closed after 60",
+                59 <= clock[0] - t <= 62 and ws.pings == 2 and ws.closed)
+        # The service.
+        state, outbox = os.path.join(tmp, "svc"), os.path.join(tmp, "svc-out")
+        os.makedirs(state)
+        os.makedirs(outbox)
+        clock[0], pages = 1000.0, []
+
+        def fetch(url, timeout, path):
+            pages.append(url)
+            with open(path, "w") as fh:
+                json.dump([ar_head("B", AR_T - 19 * AR_MIN, "b"), ar_head("A", AR_T - 21 * AR_MIN, "a"), {"x": 1}], fh)
+            return 200, url, 1
+        radar.fetch = fetch
+        watch = alarm.Watch(state, outbox)
+        watch.take = lambda item, now_ms: lines.append(item["_id"]) if item["_id"] != "bad" else 1 / 0
+        lib = ar_lib(clock, [[text({"_id": "bad"}), text({"_id": "c"}), (8, b"")], [text({"_id": "d"})]], [])
+        stream = alarm.Stream(lib)
+        items = queue.SimpleQueue()
+        items.put({"_id": "tg1"})
+        alarm.serve(watch, stream, items, stop=lambda: clock[0] >= 1030.0)
+        s.check("the service: the history of the last twenty minutes at every connection and nothing older, then each item, the "
+                "channel's between them; one it cannot read costs no other",
+                [i for i in lines if i != "tg1"] == ["b", "c", "b", "d"] and lines.count("tg1") == 1 and items.empty()
+                and pages == [alarm.HISTORY] * 2)
+        checks = []
+        watch.waiting, watch.check = [1], lambda now_ms: checks.append(clock[0])
+        stream = alarm.Stream(ar_lib(clock, [[]], []))
+        end = clock[0] + 59
+        alarm.serve(watch, stream, items, stop=lambda: clock[0] >= end)
+        s.check("the lines that wait are priced every 20 s", len(checks) == 3 and checks[1] - checks[0] == 20)
+        watch.waiting = []
+        conns = [ConnectionRefusedError()] * 18 + [[(10, b"")]]
+        stream, end = alarm.Stream(ar_lib(clock, conns, [])), clock[0] + 6000
+        alarm.serve(watch, stream, items, stop=lambda: clock[0] >= end or not conns and clock[0] >= stream.alive + 5)
+        notes = []
+        for name in sorted(os.listdir(outbox)):
+            with open(os.path.join(outbox, name), encoding="utf-8") as fh:
+                notes.append((json.load(fh)["kind"]))
+                fh.seek(0)
+                notes[-1] = (notes[-1], json.load(fh)["text"])
+        s.check("an hour without the stream is told once, and its return once",
+                notes == [("notice", alarm.N_SILENT), ("notice", alarm.N_BACK)])
+    finally:
+        alarm.time = saved
+
+
+def ar_channel(s, tmp):
+    def page(*rows):
+        out = []
+        for number, words, stamp in rows:
+            body = '<div class="tgme_widget_message_text js-message_text" dir="auto">%s</div>' % words if words else "<i></i>"
+            out.append('<div class="tgme_widget_message" data-post="investigations/%d"><div class="tgme_widget_message_metatext">'
+                       'an older post</div>%s<time datetime="%s" class="time">05:32</time></div>' % (number, body, stamp))
+        return "<html>%s</html>" % "".join(out)
+    day = "2026-12-30T05:32:30+00:00"
+    got = alarm.posts(page((10, "Bybit &amp; <b>Somex</b> hacked<br/>now", day), (11, "", day), (12, "Next", day)))
+    line = alarm.line_of(got[0])
+    s.check("the channel's page gives its posts in turn, words without marks, one without words left out",
+            [(x["_id"], x["time"], x["url"]) for x in got] == [("tg10", AR_T, "https://t.me/investigations/10"),
+                                                              ("tg12", AR_T, "https://t.me/investigations/12")]
+            and (line["who"], line["text"], line["src"]) == ("ZACHXBT", "Bybit & Somex hacked now", alarm.CHANNEL_SRC)
+            and alarm.posts("<html></html>") == [])
+    asked, answers = [], [(200, page()), (200, page((10, "a", day), (11, "b", day))),
+                          (200, page((11, "b", day), (12, "c", day))), (403, page((13, "d", day))), (200, page((13, "d", day)))]
+
+    def fetch(url, timeout, path):
+        status, text = answers.pop(0)
+        asked.append(url)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        return status, url, 1
+    radar.fetch = fetch
+    ch, states = alarm.Channel(queue.SimpleQueue()), []
+    for _ in range(5):
+        ch.read(tmp)
+        states.append((ch.state, ch.last))
+    ids = []
+    while not ch.items.empty():
+        ids.append(ch.items.get()["_id"])
+    s.check("the channel is asked for the posts after its last, each queued once, a refusal costing none",
+            ids == ["tg10", "tg11", "tg12", "tg13"] and asked == [alarm.CHANNEL] * 2 + [alarm.CHANNEL + "?after=%d" % n
+                                                                                        for n in (11, 12, 12)])
+    s.check("its state says a refusal, and a page without a post while none was ever read", states
+            == [("HTTP 200, no post", 0), ("HTTP 200", 11), ("HTTP 200", 12), ("HTTP 403", 12), ("HTTP 200", 13)])
+    calls, saved = [], alarm.time
+
+    def sleep(seconds):
+        calls.append(seconds)
+        if len(calls) == 3:
+            raise KeyboardInterrupt
+    ch.read, alarm.time = lambda tmp: 1 / 0, types.SimpleNamespace(sleep=sleep)
+    try:
+        ch.run()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        alarm.time = saved
+    s.check("a page that breaks the reader is asked again every 30 s, on a thread that never holds the service",
+            calls == [30, 30, 30] and ch.daemon)
+
+
+def ar_probe(s):
+    clock, status = [1000.0], {"history": 200, "channel": 403}
+    text = json.dumps(ar_head("Hacker dumps $TAO")).encode()
+
+    def fetch(url, timeout, path):
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump([ar_notice("비트텐서(TAO) 입출금 일시 중단 안내")], fh)
+        return status["channel" if url.startswith(alarm.CHANNEL) else "history"], url, 1
+
+    def probe(*conns):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = alarm.probe(alarm.Stream(ar_lib(clock, list(conns), [])), 5)
+        return code, [x for x in out.getvalue().split("\n") if "alarm-probe" in x][0]
+    radar.fetch, book._get, saved = fetch, ArMarket(), alarm.time
+    alarm.time = types.SimpleNamespace(monotonic=lambda: clock[0], time=lambda: AR_T / 1000,
+                                       sleep=lambda d: clock.__setitem__(0, clock[0] + d))
+    try:
+        s.check("the probe: each source's counts and the price in one line, 0 though the channel refuses", probe([(1, text)])
+                == (0, "alarm-probe: open=1 lines=1 judged=1 history=1 newest=2026-12-30T05:32:30Z judged=1 channel: HTTP 403, "
+                       "no post, post 0; TAO price and hourly move 100 0.40%"))
+        dark, status["history"] = probe()[0], 403
+        refused = probe([])[0]
+        status["history"], book._get = 200, ArMarket(broken=("TAOUSDT",))
+        s.check("and 4 where the stream, its history or the price did not answer", (dark, refused, probe([])[0]) == (4, 4, 4))
+    finally:
+        alarm.time = saved
+
+
+def section_ar(s):
+    saved = book._get, radar.heat, radar.fetch
+    tmp = tempfile.mkdtemp(prefix="ar-")
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            ar_words(s)
+            ar_price(s)
+            ar_watch(s, tmp)
+            ar_stream(s, tmp)
+            ar_channel(s, tmp)
+            ar_probe(s)
+
+            def refused(url, timeout, path):
+                with open(path, "w") as fh:
+                    json.dump([ar_head("A")], fh)
+                return 403, url, 1
+            radar.fetch = refused
+            s.check("a refused history is no line", alarm.history(tmp) == [])
+    finally:
+        book._get, radar.heat, radar.fetch = saved
+        shutil.rmtree(tmp, ignore_errors=True)
+    with open(os.path.join(HERE, "alarm.py"), "rb") as fh:
+        s.check("alarm.py is ASCII: every Russian and Korean string an escape", all(b < 128 for b in fh.read()))
+    service = unit_lines("crypto-alarm.service")
+    s.check("crypto-alarm.service: cryptoauto, no credential, its program, always restarted",
+            [x for x in service if x.startswith(("Type=", "User=", "Group=", "ExecStart", "LoadCredential", "Restart="))]
+            == ["Type=exec", "User=cryptoauto", "Group=cryptoauto",
+                "ExecStart=/usr/bin/python3 /srv/crypto-auto/vps/alarm.py", "Restart=always"])
+    s.check("crypto-alarm.service: its sandbox, writing the spool and the state directory, MemoryMax=128M",
+            all(x in service for x in ("NoNewPrivileges=yes", "CapabilityBoundingSet=", "ProtectSystem=strict",
+                                       "ProtectHome=yes", "PrivateTmp=yes", "MemoryMax=128M", "WantedBy=multi-user.target",
+                                       "ReadWritePaths=/var/spool/crypto-auto /var/lib/crypto-auto")))
+    with open(os.path.join(HERE, "manifest"), encoding="utf-8") as fh:
+        listed = [x.strip() for x in fh if x.strip() and not x.startswith("#")]
+    s.check("the manifest lists crypto-alarm.service once", listed.count("crypto-alarm.service") == 1)
+
+
 SECTIONS = (("A", section_a), ("B", section_b), ("C", section_c), ("D", section_d), ("E", section_e),
             ("F", section_f), ("G", section_g), ("H", section_h), ("I", section_i), ("J", section_j),
             ("K", section_k), ("L", section_l), ("M", section_m), ("N", section_n), ("O", section_o),
@@ -8435,7 +8969,7 @@ SECTIONS = (("A", section_a), ("B", section_b), ("C", section_c), ("D", section_
             ("AD", section_ad), ("AE", section_ae), ("AF", section_af), ("AG", section_ag), ("AH", section_ah),
             ("AI", section_ai), ("AJ", section_aj), ("AK", section_ak), ("AL", section_al),
             ("AM", section_am), ("AN", section_an), ("AO", section_ao),
-            ("AP", section_ap), ("AQ", section_aq))
+            ("AP", section_ap), ("AQ", section_aq), ("AR", section_ar))
 
 
 def main():
