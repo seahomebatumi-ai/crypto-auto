@@ -428,8 +428,9 @@ def presses():
 
 def same_states(m, records):
     """How many states the server printed under the plan (records of v 2, TZ-101) equal the archive's: side, day, entry,
-    stops, target, exit level, ATR; and a position today has closed, the one that stood and what closed it. A day the
-    archive has not published for a coin is unread, never unequal (map inv. 70)."""
+    stops, target, exit level, ATR; and a position today has closed, the one that stood and what closed it. What the
+    archive cannot tell yet is unread, never unequal (map inv. 70): a coin's day still out, every state on the bar that
+    fills it, and an entry filled at the open after the archive's last day."""
     newest, total, equal, unread = {n.split("~")[0]: j for j, n in enumerate(m.name)}, 0, 0, 0
     near = lambda x, y: x == y or (isinstance(x, (int, float)) and isinstance(y, (int, float)) and y
                                    and abs(x / y - 1) < 1e-6)
@@ -438,7 +439,8 @@ def same_states(m, records):
             j, d = newest.get(s[:-4]), at(date.fromisoformat(st["asof"])) if st.get("asof") else m.days
             if st.get("state") not in ("long", "short", "flat") or j is None or d >= m.days:
                 continue
-            if not m.alive[d, j]:
+            if not m.alive[d, j] or (m.turnover[max(m.first[j], d - 398):d + 1, j] == 0).any() \
+                    or d + 1 >= m.days and (st.get("entry_date") or "") > st["asof"]:
                 unread += 1
                 continue
             bars = [(T0 + k * DAY, m.open[k, j], m.high[k, j], m.low[k, j], m.close[k, j])
@@ -486,7 +488,7 @@ def exam(m, rows, rank, ceilings, low):
             ("2 the same rule outside crypto: 18 434 trades, lower end +0.084 R -- a closed archive, read 24.12.2026 "
              "(`markets`)", True),
             ("3 the server's book is the tested plan: %d of %d states printed since TZ-101, %d of %d closed trades%s"
-             % (equal, states, ledger, len(files), "; %d on a day the archive has not published" % unread if unread
+             % (equal, states, ledger, len(files), "; %d the archive cannot tell yet" % unread if unread
                 else ""), states and equal == states and ledger == len(files)),
             ("4 the held book at the last close %+.2f R, %d of %d closed: above %.0f %% of %d earlier windows of %d "
              "days, their 5th percentile %+.1f R" % (total, sum(c for _, c in now), len(now),
@@ -663,10 +665,15 @@ class Past:
         with concurrent.futures.ThreadPoolExecutor(48) as pool:
             absent = [x for x in pool.map(lambda k: keep(web, k, os.path.join(own, os.path.basename(k))), keys) if x]
         print("%d coins; %d files of hours, minutes and positions, %d absent" % (len(coins), len(keys), len(absent)))
-        late = sorted(os.path.basename(x).split("-")[0] for x in absent if x.endswith("%s.zip" % to))
+        late = {}                    # a day of the last week a coin has no file of, though it has the day before's
+        for x in (os.path.basename(x) for x in absent):
+            d = date.fromisoformat(x[-14:-4])
+            if d > to - timedelta(7) and os.path.exists(os.path.join(own, x.replace(str(d), str(d - timedelta(1))))):
+                late.setdefault(d, set()).add(x.split("-")[0])
         if late:
-            self.end -= DAY
-            print("%s is not whole in the archive yet (%s): read to the day before" % (to, " ".join(late)))
+            self.end = stamp(min(late))
+            print("%s is not whole in the archive yet (%s): read to the day before"
+                  % (min(late), " ".join(sorted(late[min(late)]))))
         table = lambda: collections.defaultdict(dict)
         self.day, self.hour, self.minute, self.read, self.paid = table(), table(), table(), table(), table()
         for s in coins:
