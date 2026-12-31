@@ -49,6 +49,10 @@ on:
       # selftest на VPS, а не эти ворота.
       - 'analyst/press/**'
       - 'analyst/score/**'
+      # Состояния проверенной системы (vps/states.py, ТЗ-107): юнит на VPS кладёт
+      # их в main раз в сутки, а читает калькулятор. Это данные, не код: их
+      # контроль — selftest на VPS и стенд отрисовки, а не эта публикация.
+      - 'states.json'
       - '**.md'
   pull_request:
 
@@ -63,15 +67,15 @@ jobs:
         # нет вовсе, так что код интерпретатора доходит до раннера напрямую.
         shell: bash -euo pipefail {0}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version: "26"
 
       # verify_bench.py импортирует backtest_bench.py, а тот тянет numpy и
       # requests на уровне модуля. Сеть при этом не используется: requests

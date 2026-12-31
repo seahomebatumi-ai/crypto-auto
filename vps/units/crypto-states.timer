@@ -1,0 +1,13 @@
+[Unit]
+Description=Crypto assistant: the system's state after the daily close, asked again every hour
+
+[Timer]
+OnActiveSec=30
+OnCalendar=*-*-* 00:01:00 UTC
+OnCalendar=*-*-* *:11:00 UTC
+AccuracySec=10s
+Persistent=true
+Unit=crypto-states.service
+
+[Install]
+WantedBy=timers.target
