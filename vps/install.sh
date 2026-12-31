@@ -3,9 +3,12 @@
 # vps/install.sh — installs the VPS assistant from the checkout it sits in (TZ-54 B9, TZ-55 B5, TZ-64 B3,
 # TZ-72 B1).
 #
-#   install.sh              called by the deployer from /srv/crypto-auto: selftest, provision,
-#                           the run's own CLI, verify, install units, enable the manifest,
-#                           disable the rest
+#   install.sh              the test, then provision, the run's own CLI, install units, enable the
+#                           manifest, disable the rest
+#   install.sh --test       the test alone, from any copy of the tree: the selftest and the units'
+#                           verify; changes nothing (TZ-109)
+#   install.sh --tested     called by the deployer from /srv/crypto-auto: the default mode for a tree
+#                           whose test it has just passed
 #   install.sh --bootstrap  once, from the TZ-54 branch: users, directories, clone,
 #                           deploy.sh, crypto-deploy.service and .timer, the timer enabled
 #   install.sh --provision  users, groups, directories, the run's and the paper test's own
@@ -17,7 +20,7 @@
 # test has its own, cryptopaper, the same way (contract §7 item 6, since v30).
 #
 # `disable --now` applies to units that carry an [Install] section: a unit without one
-# (crypto-run.service, crypto-stop.service, crypto-login.service, crypto-cleanup.service, crypto-deploy.service) is
+# (crypto-run.service, crypto-stop.service, crypto-login.service, crypto-push.service, crypto-deploy.service) is
 # started only by its timer or path, and stopping crypto-deploy.service would stop this very script.
 #
 set -euo pipefail
@@ -46,8 +49,8 @@ CLI_URL="https://registry.npmjs.org/@anthropic-ai/claude-code-linux-x64/-/claude
 
 mode="${1-}"
 case "$mode" in
-    ""|--bootstrap|--provision|--dry-run) ;;
-    *) echo "usage: install.sh [--bootstrap|--provision|--dry-run]" >&2; exit 9 ;;
+    ""|--test|--tested|--bootstrap|--provision|--dry-run) ;;
+    *) echo "usage: install.sh [--test|--tested|--bootstrap|--provision|--dry-run]" >&2; exit 9 ;;
 esac
 
 say() { echo "install: $*"; }
@@ -97,6 +100,7 @@ provision_dirs() {
     dir_as 2770 cryptoauto cryptoauto /var/spool/crypto-auto/login
     dir_as 2770 cryptoauto cryptoauto /var/spool/crypto-auto/copy
     dir_as 2770 cryptoauto cryptoauto /var/spool/crypto-auto/copy/outbox
+    dir_as 2770 cryptoauto cryptoauto /var/spool/crypto-auto/push
     dir_as 0750 cryptoauto cryptoauto /var/lib/crypto-auto
     dir_as 0755 root root "$LIBEXEC"
     dir_as 0750 cryptorun cryptorun "$RUN_HOME"
@@ -283,10 +287,20 @@ if [ "$mode" = "--dry-run" ]; then
     exit 0
 fi
 
-cd -- "$REPO"
-if ! python3 "$HERE/selftest.py"; then
-    say "selftest red, nothing installed"
-    exit 1
+if [ "$mode" != "--tested" ]; then
+    cd -- "$REPO"
+    if ! python3 "$HERE/selftest.py"; then
+        say "selftest red, nothing installed"
+        exit 1
+    fi
+    if ! systemd-analyze verify "$UNITS"/*; then
+        say "systemd-analyze verify red, nothing installed"
+        exit 1
+    fi
+fi
+if [ "$mode" = "--test" ]; then
+    say "test passed"
+    exit 0
 fi
 provision_user
 provision_dirs
@@ -294,10 +308,6 @@ provision_run_clone
 provision_paper_clone
 if ! install_cli; then
     say "claude-code not in place, nothing installed"
-    exit 1
-fi
-if ! systemd-analyze verify "$UNITS"/*; then
-    say "systemd-analyze verify red, nothing installed"
     exit 1
 fi
 for f in "$UNITS"/*; do

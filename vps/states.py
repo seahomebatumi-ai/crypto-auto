@@ -33,7 +33,7 @@ FETCH = "https://github.com/seahomebatumi-ai/crypto-auto.git"
 PUSH = "git@github.com:seahomebatumi-ai/crypto-auto.git"
 IDENTITY = "/var/lib/cryptopaper/crypto-auto"      # the clone of the unit's own user, whose committer this one takes
 SCRATCH = "/var/tmp"                               # the unit's own (PrivateTmp), on the disk
-GIT_S = 300
+GIT_S = 60                                         # one git command; the clone, the largest of them, is 10 MB
 WORKERS = 8
 
 

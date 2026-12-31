@@ -1,0 +1,9 @@
+[Unit]
+Description=Crypto assistant: files a run hands over for main
+
+[Path]
+PathExistsGlob=/var/spool/crypto-auto/push/*.push
+Unit=crypto-push.service
+
+[Install]
+WantedBy=paths.target

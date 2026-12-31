@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The VPS assistant's selftest (TZ-54 B10, TZ-55 B7, TZ-56 B5, TZ-57 B5, TZ-58 B3, TZ-60 B7,
-TZ-62 B2, TZ-64 B4, TZ-65 B1, TZ-69 B1, TZ-71 B2, TZ-72 B1, TZ-79 B1, TZ-84, TZ-86, TZ-87, TZ-88, TZ-99, TZ-107): the sections of TZ-54 §12.14 with TZ-55 §12.7's,
+TZ-62 B2, TZ-64 B4, TZ-65 B1, TZ-69 B1, TZ-71 B2, TZ-72 B1, TZ-79 B1, TZ-84, TZ-86, TZ-87, TZ-88, TZ-99, TZ-107, TZ-109): the sections of TZ-54 §12.14 with TZ-55 §12.7's,
 TZ-56 §12.6's, TZ-57 §12.8's, TZ-58 §12.7's, TZ-60 §12.11's, TZ-62 §12.4's, TZ-64's, TZ-65's, TZ-69's, TZ-71's and
 TZ-72's changed and new ones, each printing
 `section <X>: checks <n> failed <m>`, then the total.
@@ -50,10 +50,12 @@ import cleanup  # noqa: E402
 import common  # noqa: E402
 import etf  # noqa: E402
 import exchange  # noqa: E402
+import health  # noqa: E402
 import liq  # noqa: E402
 import login  # noqa: E402
 import paper  # noqa: E402
 import press  # noqa: E402
+import push  # noqa: E402
 import radar  # noqa: E402
 import run  # noqa: E402
 import score  # noqa: E402
@@ -63,6 +65,12 @@ import whales  # noqa: E402
 import writer  # noqa: E402
 
 MiB = common.MiB
+# TZ-109: on the host the real spool is served, so no fixture may leave a file in it: a section that hands files over
+# brings a Carrier.
+PUSH_SPOOL, common.PUSH_DIR = common.PUSH_DIR, "/nonexistent/push"
+# TZ-109: a tree under test may be the broken one, and the host it is tested on can push: git refuses every address here
+# but a local one, whatever a program asks it for.
+os.environ["GIT_ALLOW_PROTOCOL"] = "file"
 
 
 class Section:
@@ -647,6 +655,48 @@ def _git(cwd, *args):
                           cwd=cwd, capture_output=True, text=True).returncode
 
 
+class Carrier:
+    """crypto-push.service for a fixture (TZ-109): push.main() over a spool under tmp, its main the bare repository
+    origin, its pushes to `to` where one is named."""
+
+    def __init__(self, tmp, origin, to=None):
+        self.spool, who = os.path.join(tmp, "push"), os.path.join(tmp, "carrier")
+        for path in (self.spool, who, os.path.join(tmp, "scratch")):
+            os.makedirs(path, exist_ok=True)
+        _git(who, "init", "-q")
+        for key, value in (("user.name", "selftest"), ("user.email", "selftest@invalid")):
+            _git(who, "config", key, value)
+        self.new = {(common, "PUSH_DIR"): self.spool, (states, "FETCH"): "file://" + origin, (states, "PUSH"): to or origin,
+                    (states, "IDENTITY"): who, (states, "SCRATCH"): os.path.join(tmp, "scratch"), (push, "PAUSE_S"): 0}
+        self.old, self.stop, self.codes = {}, threading.Event(), []
+
+    def serve(self):
+        while not self.stop.is_set():
+            if common.spooled(self.spool, ".push"):
+                self.codes.append(push.main())
+            time.sleep(0.01)
+
+    def point(self):
+        for (mod, name), value in self.new.items():
+            self.old[mod, name] = getattr(mod, name)
+            setattr(mod, name, value)
+
+    def back(self):
+        for (mod, name), value in self.old.items():
+            setattr(mod, name, value)
+
+    def __enter__(self):
+        self.point()
+        self.thread = threading.Thread(target=self.serve, daemon=True)
+        self.thread.start()
+        return self
+
+    def __exit__(self, *exc):
+        self.stop.set()
+        self.thread.join(30)
+        self.back()
+
+
 def o_fixtures(tmp, stub_claude, planted):
     """Section O's fixtures under tmp: bin/ with the given stub claude and the stub
     writer, creds/ holding the planted login, runtime/, outbox/, requests/ with one
@@ -685,6 +735,8 @@ def section_o(s):
             any(cmd[i] == "--model" and cmd[i + 1] == "claude-opus-5-6" for i in range(len(cmd) - 1)))
     s.check("run.CLAUDE carries --effort immediately followed by high",
             any(cmd[i] == "--effort" and cmd[i + 1] == "high" for i in range(len(cmd) - 1)))
+    s.check("run.CLAUDE reads the repository's settings and none of the run's own home (TZ-109)",
+            any(cmd[i:i + 2] == ["--setting-sources", "project"] for i in range(len(cmd))))
     # TZ-83: the appended sentence names the contract's Part A by its one command, and never the whole file.
     s.check("run.APPEND names Part A's command", "sed '/^# PART B/q' EXECUTOR-INSTRUCTIONS.md" in run.APPEND)
     s.check("run.APPEND never asks for the contract in full", "in full" not in run.APPEND)
@@ -1369,7 +1421,7 @@ def section_u(s):
             unit_lines.count("Environment=CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1") == 1)
 
 
-# --- V: common.publish on a local remote, through the writer and for new files (TZ-64) ----
+# --- V: common.publish on a local remote, over a tracked file and for new files (TZ-64) ----
 def _v_git(cwd, *args):
     return subprocess.run(["git", "-C", cwd] + list(args), capture_output=True, text=True)
 
@@ -1421,16 +1473,16 @@ def section_v(s):
         # 1. accepted
         fresh()
         payload(a, '{"n":1}\n')
-        s.check("writer: accepted -> (True, True)", writer.publish(a) == (True, True))
-        s.check("writer: accepted -> remote main is the clone's HEAD", _v_head(remote, "main") == _v_head(a))
-        s.check("writer: the commit message is COMMIT_MESSAGE",
+        s.check("publish: accepted -> (True, True)", common.publish(a, [writer.PAYLOAD], writer.COMMIT_MESSAGE) == (True, True))
+        s.check("publish: accepted -> remote main is the clone's HEAD", _v_head(remote, "main") == _v_head(a))
+        s.check("publish: the commit message is COMMIT_MESSAGE",
                 _v_git(remote, "log", "-1", "--format=%s", "main").stdout.strip() == writer.COMMIT_MESSAGE)
         # 2. rejected once, rebased, pushed
         fresh()
         other_writer("other.txt", "x\n")
         payload(a, '{"n":2}\n')
-        s.check("writer: one rejection -> rebase -> (True, True)", writer.publish(a) == (True, True))
-        s.check("writer: after the rebase remote main carries both commits",
+        s.check("publish: one rejection -> rebase -> (True, True)", common.publish(a, [writer.PAYLOAD], writer.COMMIT_MESSAGE) == (True, True))
+        s.check("publish: after the rebase remote main carries both commits",
                 _v_git(remote, "log", "--format=%s", "-2", "main").stdout.split("\n")[:2]
                 == [writer.COMMIT_MESSAGE, "other"])
         # 3. a rebase that conflicts drops the commit
@@ -1439,10 +1491,10 @@ def section_v(s):
         other_writer(writer.PAYLOAD, '{"other":3}\n')
         theirs = _v_head(remote, "main")
         payload(a, '{"n":3}\n')
-        s.check("writer: a conflicting rebase -> (True, False)", writer.publish(a) == (True, False))
-        s.check("writer: the clone is back at its base", _v_head(a) == base)
-        s.check("writer: remote main is the other writer's", _v_head(remote, "main") == theirs)
-        s.check("writer: no rebase is left in progress",
+        s.check("publish: a conflicting rebase -> (True, False)", common.publish(a, [writer.PAYLOAD], writer.COMMIT_MESSAGE) == (True, False))
+        s.check("publish: the clone is back at its base", _v_head(a) == base)
+        s.check("publish: remote main is the other writer's", _v_head(remote, "main") == theirs)
+        s.check("publish: no rebase is left in progress",
                 not os.path.exists(os.path.join(a, ".git", "rebase-merge"))
                 and not os.path.exists(os.path.join(a, ".git", "rebase-apply")))
         # 4. a second rejection drops the commit
@@ -1451,13 +1503,13 @@ def section_v(s):
         with open(reject, "w", encoding="utf-8") as fh:
             fh.write("1")
         payload(a, '{"n":4}\n')
-        s.check("writer: two rejections -> (True, False)", writer.publish(a) == (True, False))
-        s.check("writer: two rejections leave the clone at its base", _v_head(a) == base)
+        s.check("publish: two rejections -> (True, False)", common.publish(a, [writer.PAYLOAD], writer.COMMIT_MESSAGE) == (True, False))
+        s.check("publish: two rejections leave the clone at its base", _v_head(a) == base)
         os.unlink(reject)
         # 5. nothing to commit
         fresh()
-        s.check("writer: nothing changed -> (False, False)", writer.publish(a) == (False, False))
-        s.check("writer: nothing changed leaves the tree clean", _v_git(a, "status", "--porcelain").stdout == "")
+        s.check("publish: nothing changed -> (False, False)", common.publish(a, [writer.PAYLOAD], writer.COMMIT_MESSAGE) == (False, False))
+        s.check("publish: nothing changed leaves the tree clean", _v_git(a, "status", "--porcelain").stdout == "")
         # 6. new, untracked files
         fresh()
         os.makedirs(os.path.join(a, "analyst", "paper", "book"))
@@ -1777,9 +1829,8 @@ def section_w(s):
     s.check("the manifest lists crypto-paper.service once", listed.count("crypto-paper.service") == 1)
     with open(os.path.join(HERE, "units", "crypto-run.service"), encoding="utf-8") as fh:
         run_creds = [line.strip() for line in fh if line.startswith("LoadCredential=")]
-    s.check("crypto-run.service still loads exactly its login and the deploy key", run_creds == [
-        "LoadCredential=claude-oauth-token:/etc/crypto-auto/credentials/claude-oauth-token",
-        "LoadCredential=deploy-key:/etc/crypto-auto/credentials/deploy-key"])
+    s.check("crypto-run.service loads exactly its login (TZ-109)", run_creds == [
+        "LoadCredential=claude-oauth-token:/etc/crypto-auto/credentials/claude-oauth-token"])
     # W14. the flow, offline: polls, the cut, three days of episodes, books, funding and the verdict
     section_w_flow(s)
     # W15. the booking's memory (TZ-65): one symbol's minutes at a time, compact, dropped after the pass
@@ -2472,9 +2523,10 @@ def section_aa(s):
             "LIBEXEC=/usr/local/libexec/crypto-auto" in lines)
     s.check("install.sh carries cli_in_place and install_cli, once each",
             [m.group(0).split("(")[0] for m in CLI_FUNCTIONS.finditer(text)] == ["cli_in_place", "install_cli"])
-    steps = ("provision_paper_clone", "if ! install_cli; then", 'if ! systemd-analyze verify "$UNITS"/*; then')
+    steps = ("provision_paper_clone", "if ! install_cli; then",
+             '    install -m 0644 -o root -g root "$f" "$SYSTEMD/$(basename -- "$f")"')
     at = [[i for i, l in enumerate(lines) if l == step] for step in steps]
-    s.check("the default mode puts the CLI in place after provisioning and before any unit is verified",
+    s.check("the default mode puts the CLI in place after provisioning and before any unit is installed",
             all(len(x) == 1 for x in at) and at[0][0] < at[1][0] < at[2][0])
 
     tmp = tempfile.mkdtemp(prefix="vps-selftest-aa.")
@@ -4091,7 +4143,6 @@ with open("analyst/log/1970-01-02.md", "w") as fh:
 g = ["git", "-c", "user.name=selftest", "-c", "user.email=selftest@invalid"]
 subprocess.run(g + ["add", "analyst/log/1970-01-02.md"], check=True)
 subprocess.run(g + ["commit", "-q", "-m", "analyst: 1970-01-02"], check=True)
-subprocess.run(g + ["push", "-q", "origin", "HEAD:main"], check=True)
 json.dump({"type": "result", "is_error": False, "result": os.environ["SELFTEST_AC_RESULT"], "num_turns": 1}, sys.stdout)
 """
 AC_STUB_ANSWER = """#!/usr/bin/env python3
@@ -4316,7 +4367,7 @@ def section_ac(s):
             run.WRITER = os.path.join(paths["bin"], "writer-stub.py")
             run.CLAUDE = stub_cli(paths)
             run.own_memory_max = run.own_swap_max = lambda: None
-            with contextlib.redirect_stdout(io.StringIO()) as out:
+            with contextlib.redirect_stdout(io.StringIO()) as out, Carrier(tmp, os.path.join(tmp, "origin.git")):
                 code = run.main(["--tree", tree])
             first = [l for l in out.getvalue().splitlines() if l.startswith("crypto-run: requests=")]
             answers = [n for n in os.listdir(paths["outbox"]) if "-answer-" in n]
@@ -5814,7 +5865,8 @@ def section_ag(s):
         run.PRESS = stub
         run.CLAUDE = stub_cli(paths)
         run.own_memory_max = run.own_swap_max = lambda: None
-        with contextlib.redirect_stdout(io.StringIO()) as out:
+        origin = os.path.join(tmp, "origin.git")
+        with contextlib.redirect_stdout(io.StringIO()) as out, Carrier(tmp, origin):
             code = run.main(["--tree", tree])
         summary = out.getvalue()
         s.check("the run answered: exit 0", code == 0)
@@ -5843,7 +5895,7 @@ def section_ag(s):
                                text=True).stdout.split("\n")[:2] == ["analyst: usage 2099-01-01", "analyst: press 2099-01-01"])
         with open(os.path.join(tree, "analyst", "score", "held", "BBBUSDT-2.json"), "w") as fh:
             fh.write("rewritten")
-        s.check("a trade main already holds is never copied again", run.ledger_files(tree, state) == [])
+        s.check("a trade main already holds is never copied again", push.ledger_files(tree, state) == [])
         at = datetime(2099, 1, 3, 4, 5, 6, tzinfo=timezone.utc)
         s.check("the usage is filed under the press's stem, else the session's day log's, else the run's moment",
                 run.record_stem("2099-01-01", {"analyst/log/2099-01-02.md"}, at) == "2099-01-01"
@@ -5854,7 +5906,7 @@ def section_ag(s):
             fh.write("a day log the session failed to push\n")
         _git(tree, "add", "analyst/log/2099-01-09.md")
         _git(tree, "commit", "-q", "-m", "analyst: 2099-01-09")
-        with contextlib.redirect_stdout(io.StringIO()) as out_r:
+        with contextlib.redirect_stdout(io.StringIO()) as out_r, Carrier(tmp, origin):
             filed = run.record_run(tree, None, set(), lambda stem: {"v": 1, "k": "usage", "stem": stem})
         _git(clone, "pull", "-q")
         filed_as = sorted(n for n in os.listdir(os.path.join(clone, "analyst", "press")) if n.startswith("run-"))
@@ -5867,16 +5919,9 @@ def section_ag(s):
         os.makedirs(os.path.join(bare, "analyst", "press"))
         for ext in (".json", ".md"):
             open(os.path.join(bare, "analyst", "press", "2099-01-02" + ext), "w").close()
-        git_dir = os.environ.get("GIT_DIR")
-        os.environ["GIT_DIR"] = os.path.join(bare, "no-repository")   # git finds no repository, here or above it
-        try:
-            refused = run.publish_press(bare, "2099-01-02")
-        finally:
-            if git_dir is None:
-                os.environ.pop("GIT_DIR", None)
-            else:
-                os.environ["GIT_DIR"] = git_dir
-        s.check("a press record that cannot be committed leaves the tree, so the session starts clean",
+        with contextlib.redirect_stdout(io.StringIO()):
+            refused = run.publish_press(bare, "2099-01-02")           # no spool: nobody to hand it to
+        s.check("a press record nobody took leaves the tree, so the session starts clean",
                 refused == "no" and os.listdir(os.path.join(bare, "analyst", "press")) == [])
     finally:
         for mod, name, value in saved_attrs:
@@ -7640,7 +7685,7 @@ def am_run(s, at):
         json.dump(rec, fh, default=str)
     stub_press = ("import os, shutil, sys\ntree = sys.argv[sys.argv.index('--tree') + 1]\nassert sys.argv[1] == 'press'\n"
                   "d = os.path.join(tree, 'analyst', 'press')\nos.makedirs(d, exist_ok=True)\n"
-                  "shutil.copy(%r, os.path.join(d, 'STEM.json'))\nprint('press: stem=STEM gate=0')\n" % at("rec.json"))
+                  "shutil.copy(%r, os.path.join(d, '2099-01-04.json'))\nprint('press: stem=2099-01-04 gate=0')\n" % at("rec.json"))
     with open(at("press-stub.py"), "w") as fh:
         fh.write(stub_press)
     stub = ("#!/usr/bin/env python3\nimport json, sys\njson.dump({'type': 'result', 'subtype': 'success', 'is_error': True, "
@@ -7653,14 +7698,13 @@ def am_run(s, at):
         paths, tree, _ = o_fixtures(at("o%d" % k), stub % (status, text), "sk-ant-oat01-selftest-planted-" + os.urandom(6).hex())
         if text is None:
             os.unlink(os.path.join(paths["creds"], run.LOGIN_CREDENTIAL))
-        if want[0] == "529":
-            _git(tree, "remote", "set-url", "--push", "origin", at("nowhere"))
         os.environ.update({"PATH": paths["bin"] + os.pathsep + (os.environ.get("PATH") or ""), "RUNTIME_DIRECTORY": paths["runtime"],
                            "CREDENTIALS_DIRECTORY": paths["creds"], "SELFTEST_O_WRITER_SAW": at("writer-saw")})
         common.REQUESTS_DIR = paths["requests"]
         run.WRITER, run.PRESS = os.path.join(paths["bin"], "writer-stub.py"), at("press-stub.py")
         run.CLAUDE, run.own_memory_max, run.own_swap_max = stub_cli(paths), (lambda: None), (lambda: None)
-        with contextlib.redirect_stdout(io.StringIO()) as out:
+        with contextlib.redirect_stdout(io.StringIO()) as out, Carrier(at("o%d" % k), os.path.join(at("o%d" % k), "origin.git"),
+                                                                       at("nowhere") if want[0] == "529" else None):
             code = run.main(["--tree", tree])
         told, asked = am_told(at), [common.take(at("login", n)) for n in common.spooled(at("login"), ".start")]
         s.check("a press answered %s: exit 1, its cause by name, then the press's own numbers" % want[0], code == 1
@@ -7671,7 +7715,7 @@ def am_run(s, at):
             s.check("the numbers of a record git did not take reach him all the same", "press_pushed=no" in out.getvalue())
             continue
         _git(tree, "fetch", "-q", "origin")
-        usage = json.loads(_v_git(tree, "show", "origin/main:analyst/press/STEM-usage.json").stdout or "{}")
+        usage = json.loads(_v_git(tree, "show", "origin/main:analyst/press/2099-01-04-usage.json").stdout or "{}")
         s.check("its record keeps the reason's word and the login's birth, never the sentence", usage.get("why") == want[1]
                 and usage.get("login") == {"k": "login", "born": "2026-12-10T13:36:00Z"}
                 and "CLAUDE_CODE_OAUTH_TOKEN" not in json.dumps(usage) + out.getvalue())
@@ -9220,7 +9264,490 @@ def section_as(s):
     s.check("the deploy key reaches the three units contract §7 item 6 names and no other", sorted(
         name for name in os.listdir(os.path.join(HERE, "units")) if any(x.startswith("LoadCredential=deploy-key")
                                                                         for x in unit_lines(name)))
-            == ["crypto-paper.service", "crypto-run.service", "crypto-states.service"])
+            == ["crypto-paper.service", "crypto-push.service", "crypto-states.service"])
+
+
+# --- AT: the run's one way to main, the units that stand still, a tree tried before the clone moves (TZ-109) --------
+AT_STATE = json.dumps({"v": 2, "d": "2099-01-01"})
+AT_STUB = """#!/usr/bin/env python3
+import json, os, subprocess, sys
+os.makedirs("analyst/log", exist_ok=True)
+for rel, text in json.loads(os.environ["SELFTEST_AT_WRITES"]).items():
+    if text is None:
+        os.unlink(rel)
+        continue
+    os.makedirs(os.path.dirname(rel) or ".", exist_ok=True)
+    with open(rel, "w") as fh:
+        fh.write(text)
+if os.environ.get("SELFTEST_AT_COMMITS"):
+    g = ["git", "-c", "user.name=selftest", "-c", "user.email=selftest@invalid"]
+    subprocess.run(g + ["add", "-A"], check=True)
+    subprocess.run(g + ["commit", "-q", "-m", "analyst: 2099-01-01"], check=True)
+with open(os.environ["SELFTEST_AT_SAW"], "w") as fh:
+    json.dump(dict(os.environ), fh)
+json.dump({"type": "result", "is_error": os.environ.get("SELFTEST_AT_ERROR") == "1", "num_turns": 1,
+           "result": os.environ["SELFTEST_AT_RESULT"]}, sys.stdout)
+"""
+
+
+def at_push(s, tmp):
+    """push.main() through common.hand_over(), on a local main."""
+    yes = {"analyst/live.json": True, "analyst/state.json": True, "analyst/press/2099-01-01.json": False,
+           "analyst/press/2099-01-01-2.md": False, "analyst/press/2099-01-01-12-usage.json": False,
+           "analyst/press/run-20990103T040506Z-usage.json": False, "analyst/log/2099-01-01.md": False,
+           "analyst/log/2099-01-01-2.hunt.md": False, "analyst/log/2099-01-01-2.book.hunt.md": False}
+    for rel, again in yes.items():
+        s.check("a run may write %s, in place of main's: %s" % (rel, again), push.replaces(rel) is again)
+    for rel in ("index.html", "main.py", "catalysts.json", "states.json", "vps/run.py", ".github/workflows/bench.yml",
+                "analyst/owner.json", "analyst/calendar.json", "analyst/live-gate.sh", "analyst/README.md",
+                "ANALYST-INSTRUCTIONS.md", "analyst/score/held/AAAUSDT-1.json", "analyst/paper/probe.json",
+                "analyst/log/x.md", "analyst/log/2099-01-01.md\n", "analyst/log/2099-01-01.book.md",
+                "analyst/log/../../index.html", "/analyst/log/2099-01-01.md", "analyst/press/2099-01-01.json/x",
+                "analyst/press/2099-01-01.py", "analyst/live.json.md", ""):
+        s.check("a run may never write %r" % rel, push.replaces(rel) is None)
+    good = {"message": "analyst: 2099-01-01", "files": {"analyst/log/2099-01-01.md": "x\n"}, "was": {}}
+    s.check("a request as the run leaves it is served", push.refusal(good) is None)
+    for label, doc in (("no files", dict(good, files={})), ("files that are no table", dict(good, files=["x"])),
+                       ("no message", dict(good, message=None)), ("a message of two lines", dict(good, message="analyst: x\ny")),
+                       ("a message of another writer", dict(good, message="TZ-1: x")), ("no versions", dict(good, was=None)),
+                       ("one path outside the table", dict(good, files=dict(good["files"], **{"index.html": "x"}))),
+                       ("an empty file", dict(good, files={"analyst/state.json": ""})),
+                       ("a file that is no text", dict(good, files={"analyst/state.json": 5})),
+                       ("a state that does not parse", dict(good, files={"analyst/state.json": "{"})),
+                       ("a state that is a list", dict(good, files={"analyst/state.json": "[]"})),
+                       ("half a character", dict(good, files={"analyst/log/2099-01-01.md": "\ud800"})),
+                       ("a file past the largest", dict(good, files={"analyst/log/2099-01-01.md": "x" * (push.MAX_BYTES + 1)})),
+                       ("nothing", {})):
+        s.check("a request with %s is refused before main is read" % label, push.refusal(doc) is not None)
+
+    origin, tree, other, state = (os.path.join(tmp, n) for n in ("origin.git", "tree", "other", "state"))
+    _git(tmp, "init", "-q", "--bare", "-b", "main", origin)
+    hook, count = os.path.join(origin, "hooks", "pre-receive"), os.path.join(tmp, "refuse")
+    with open(hook, "w") as fh:                       # refuses as many pushes as the file counts
+        fh.write("#!/bin/sh\nn=$(cat '%s' 2>/dev/null || echo 0)\n[ \"$n\" -gt 0 ] || exit 0\necho $((n - 1)) > '%s'\nexit 1\n"
+                 % (count, count))
+    os.chmod(hook, 0o755)
+    for clone in (other, tree):
+        _git(tmp, "clone", "-q", origin, clone)
+        for key, value in (("user.name", "selftest"), ("user.email", "selftest@invalid")):
+            _git(clone, "config", key, value)
+
+    def lay(clone, files):
+        for rel, text in files.items():
+            os.makedirs(os.path.dirname(os.path.join(clone, rel)), exist_ok=True)
+            with open(os.path.join(clone, rel), "w", encoding="utf-8") as fh:
+                fh.write(text)
+
+    def theirs(files):
+        _git(other, "pull", "-q", "origin", "main")
+        lay(other, files)
+        _git(other, "add", "-A")
+        _git(other, "commit", "-q", "-m", "other")
+        return _git(other, "push", "-q", "origin", "HEAD:main")
+
+    def main_has(rel):
+        got = _v_git(origin, "show", "main:" + rel)
+        return got.stdout if got.returncode == 0 else None
+
+    def give(files, message="analyst: 2099-01-01", was=None):
+        lay(tree, files)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            got = common.hand_over(tree, list(files), message, was)
+        return got, out.getvalue()
+
+    def stands():
+        return _v_head(tree) == _v_head(origin, "main") and _v_git(tree, "status", "--porcelain").stdout == ""
+
+    first = {"index.html": "page\n", writer.PAYLOAD: '{"ts":"2099-01-01T10:00:00+00:00"}\n', run.STATE: AT_STATE}
+    s.check("a main to write to", theirs(first) == 0)
+    _git(tree, "pull", "-q", "origin", "main")
+    os.makedirs(os.path.join(state, "score-held"))
+    with open(os.path.join(state, "score-held", "BBBUSDT-2.json"), "w") as fh:
+        fh.write('{"symbol": "BBBUSDT", "r": -1.0}')
+    saved = common.STATE_DIR
+    common.STATE_DIR = state
+    try:
+        with Carrier(tmp, origin) as carrier:
+            newer = '{"ts":"2099-01-01T10:20:00+00:00"}\n'
+            got, _ = give({writer.PAYLOAD: newer}, writer.COMMIT_MESSAGE)
+            s.check("the payload replaces main's: one file, the clone on main as it stands",
+                    got == (True, 1) and main_has(writer.PAYLOAD) == newer and stands())
+            s.check("under the message given", _v_git(origin, "log", "-1", "--format=%s", "main").stdout.strip() == writer.COMMIT_MESSAGE)
+            s.check("the ledger waits for the run's last request", main_has("analyst/score/held/BBBUSDT-2.json") is None)
+            late = '{"ts":"2099-01-01T10:30:00+00:00"}\n'
+            theirs({writer.PAYLOAD: late})
+            got, said = give({writer.PAYLOAD: '{"ts":"2099-01-01T10:25:00+00:00"}\n'}, writer.COMMIT_MESSAGE)
+            s.check("a payload main has a later one of is left off, and says so", got == (True, 0) and "left off: " + writer.PAYLOAD in said
+                    and main_has(writer.PAYLOAD) == late and stands())
+            last = '{"ts":"2099-01-01T10:40:00+00:00"}\n'
+            lay(tree, {writer.PAYLOAD: last})
+            with contextlib.redirect_stdout(io.StringIO()):
+                took = writer.publish(tree)
+            s.check("the writer's own publish goes the same way", took == (True, True) and main_has(writer.PAYLOAD) == last and stands())
+            was = {run.STATE: _v_head(tree, "HEAD:" + run.STATE)}
+            log = "analyst/log/2099-01-01.md"
+            got, _ = give({run.STATE: '{"v":2,"n":1}', log: "the day\n"}, was=was)
+            s.check("the state replaces the version its session read, the day log beside it, in one commit",
+                    got == (True, 2) and main_has(run.STATE) == '{"v":2,"n":1}' and main_has(log) == "the day\n" and stands()
+                    and len(_v_git(origin, "show", "--format=", "--name-only", "main").stdout.split()) == 2)
+            got, said = give({run.STATE: '{"v":2,"n":2}', "analyst/log/2099-01-01-2.md": "two\n"}, was=was)
+            s.check("a state another run wrote since is left as it stands, and the day log lands", got == (True, 1)
+                    and main_has(run.STATE) == '{"v":2,"n":1}' and main_has("analyst/log/2099-01-01-2.md") == "two\n"
+                    and "left off: " + run.STATE in said and stands())
+            got, said = give({log: "rewritten\n", "analyst/log/2099-01-01-3.md": "three\n"})
+            s.check("a day log main holds is never rewritten: the request is refused whole", got == (True, 0)
+                    and main_has(log) == "the day\n" and main_has("analyst/log/2099-01-01-3.md") is None and stands()
+                    and "refused: %s stands on main" % log in said)
+            got, _ = give({log: "the day\n"})
+            s.check("the same bytes are on main already", got == (True, 1) and stands())
+            before = _v_head(origin, "main")
+            got, said = give({log: "the day\n", "index.html": "mine\n"})
+            s.check("a request that names the page leaves no trace on main or in the clone", got == (True, 0)
+                    and _v_head(origin, "main") == before and "refused: path index.html" in said and stands())
+            with open(count, "w") as fh:
+                fh.write("1")
+            got, _ = give({"analyst/press/2099-01-02.json": "{}"}, "analyst: press 2099-01-02")
+            s.check("a push main refused once is made again", got == (True, 1) and main_has("analyst/press/2099-01-02.json") == "{}")
+            with open(count, "w") as fh:
+                fh.write("9")
+            got, said = give({"analyst/press/2099-01-03.json": "{}"}, "analyst: press 2099-01-03")
+            s.check("one refused every time is told so, and nothing of it stays in the clone", got == (True, 0)
+                    and "CalledProcessError" in said and main_has("analyst/press/2099-01-03.json") is None and stands()
+                    and not os.path.exists(os.path.join(tree, "analyst", "press", "2099-01-03.json")))
+            os.unlink(count)
+            got, _ = give({"analyst/press/2099-01-02-usage.json": "{}"}, "analyst: usage 2099-01-02")
+            s.check("the ledger's closed trade goes with the usage", got == (True, 2)
+                    and main_has("analyst/score/held/BBBUSDT-2.json") == '{"symbol": "BBBUSDT", "r": -1.0}')
+            s.check("the carrier's exit says whether a request was lost", 0 in carrier.codes and 1 in carrier.codes)
+            s.check("no request and no answer stays in the spool", os.listdir(carrier.spool) == [])
+        # one at a time, by hand, on the same main: a request served that should not be is seen to land
+        carrier.point()
+        with contextlib.redirect_stdout(io.StringIO()):
+            spool = os.path.join(tmp, "spool")
+            os.makedirs(spool)
+            common.PUSH_DIR = spool
+            secret = os.path.join(tmp, "key")
+            with open(secret, "w") as fh:
+                json.dump(dict(good, files={"analyst/log/2099-01-09.md": "x\n"}), fh)
+            os.symlink(secret, os.path.join(spool, "1-run-1.push"))
+            old = os.path.join(spool, "0-run-0.done")
+            open(old, "w").close()
+            os.utime(old, (1, 1))
+            code = push.main()
+            s.check("a request that is a link is not followed, an answer nobody took is removed", code == 1
+                    and sorted(os.listdir(spool)) == ["1-run-1.done"] and os.path.exists(secret)
+                    and common.read_json(os.path.join(spool, "1-run-1.done")).get("files") == 0
+                    and main_has("analyst/log/2099-01-09.md") is None)
+            os.unlink(os.path.join(spool, "1-run-1.done"))
+            s.check("an empty spool is no work", push.main() == 0)
+        waits = common.PUSH_TAKEN_S
+        common.PUSH_TAKEN_S = 0.2
+        try:
+            got, said = give({"analyst/press/2099-01-05.json": "{}"})
+            s.check("where nobody serves the spool the run goes on: its request withdrawn, the clone on main",
+                    got == (True, 0) and "no answer in" in said and os.listdir(spool) == [] and stands())
+        finally:
+            common.PUSH_TAKEN_S = waits
+        common.PUSH_DIR = os.path.join(tmp, "no-spool")
+        got, _ = give({"analyst/press/2099-01-06.json": "{}"})
+        s.check("with no spool the files are the caller's still", got == (False, 0)
+                and os.path.exists(os.path.join(tree, "analyst/press/2099-01-06.json")))
+        lay(tree, {writer.PAYLOAD: "{}"})
+        with contextlib.redirect_stdout(io.StringIO()):
+            took = writer.publish(tree)
+        s.check("and the writer puts main's payload back", took == (False, False)
+                and _v_git(tree, "status", "--porcelain", "--", writer.PAYLOAD).stdout == "")
+    finally:
+        carrier.back()
+        common.STATE_DIR, common.PUSH_DIR = saved, "/nonexistent/push"
+    s.check("git in a test reaches no address but a local one, the real main's two refused before a connection",
+            all("not allowed" in _v_git(tmp, "ls-remote", url).stderr for url in (states.FETCH, states.PUSH)))
+
+
+def at_run(s, tmp):
+    """run.main() with a session that writes what it may and what it may not."""
+    env_keys = ("CREDENTIALS_DIRECTORY", "RUNTIME_DIRECTORY", "SELFTEST_AT_WRITES", "SELFTEST_AT_COMMITS", "SELFTEST_AT_SAW",
+                "SELFTEST_AT_ERROR", "SELFTEST_AT_RESULT", "SELFTEST_O_WRITER_SAW", "SELFTEST_AG_SAW")
+    saved_env = {k: os.environ.get(k) for k in env_keys}
+    patched = [(common, "OUTBOX_DIR"), (common, "REQUESTS_DIR"), (common, "STATE_DIR"), (common, "HEALTH_JSON"), (run, "WRITER"),
+               (run, "PRESS"), (run, "own_memory_max"), (run, "own_swap_max"), (run, "CLAUDE")]
+    saved_attrs = [(mod, name, getattr(mod, name)) for mod, name in patched]
+    saved_term = signal.getsignal(signal.SIGTERM)
+    stem, state = "2099-01-01", '{"v": 2, "d": "2099-01-02"}'
+    good = {run.STATE: state, "analyst/log/%s.md" % stem: "the day\n", "analyst/log/%s.hunt.md" % stem: "hunt\n",
+            "analyst/log/%s.book.hunt.md" % stem: "book\n"}
+    bad = {"index.html": "mine\n", "analyst/log/2098-12-31.md": "rewritten\n", "analyst/owner.json": "{}", "README": None,
+           "analyst/press/%s.json" % stem: "{}"}
+    try:
+        for k, (label, writes, commits, error, log) in enumerate((
+                ("its own files and others, uncommitted", dict(good, **bad), "", "0", "yes"),
+                ("the same, committed in its clone", dict(good, **bad), "1", "0", "yes"),
+                ("a state and no day log", {run.STATE: state}, "", "0", "no"),
+                ("everything, but no answer", good, "", "1", "-"))):
+            at = os.path.join(tmp, "r%d" % k)
+            os.makedirs(at)
+            paths, tree, _ = o_fixtures(at, AT_STUB, "sk-ant-oat01-selftest-planted-" + os.urandom(6).hex())
+            for rel, text in (("index.html", "page\n"), (run.STATE, AT_STATE), ("analyst/log/2098-12-31.md", "yesterday\n")):
+                os.makedirs(os.path.dirname(os.path.join(tree, rel)), exist_ok=True)
+                with open(os.path.join(tree, rel), "w") as fh:
+                    fh.write(text)
+            _git(tree, "add", "-A")
+            _git(tree, "commit", "-q", "-m", "base")
+            _git(tree, "push", "-q", "origin", "HEAD:main")
+            stub = os.path.join(paths["bin"], "press-stub.py")
+            with open(stub, "w") as fh:
+                fh.write(STUB_PRESS_AG)
+            saw = os.path.join(at, "saw")
+            os.environ.update({"CREDENTIALS_DIRECTORY": paths["creds"], "RUNTIME_DIRECTORY": paths["runtime"],
+                               "SELFTEST_AT_WRITES": json.dumps(writes), "SELFTEST_AT_COMMITS": commits, "SELFTEST_AT_SAW": saw,
+                               "SELFTEST_AT_ERROR": error, "SELFTEST_AT_RESULT": run.ANSWER_HEAD + " SELFTEST-AT",
+                               "SELFTEST_O_WRITER_SAW": os.path.join(at, "writer-saw"), "SELFTEST_AG_SAW": os.path.join(at, "press-saw")})
+            common.OUTBOX_DIR, common.REQUESTS_DIR, common.STATE_DIR = paths["outbox"], paths["requests"], os.path.join(at, "state")
+            common.HEALTH_JSON = os.path.join(at, "health.json")
+            with open(common.HEALTH_JSON, "w") as fh:
+                fh.write('{"k":"health","still":{}}')
+            run.WRITER, run.PRESS, run.CLAUDE = os.path.join(paths["bin"], "writer-stub.py"), stub, stub_cli(paths)
+            run.own_memory_max = run.own_swap_max = lambda: None
+            origin = os.path.join(at, "origin.git")
+            with contextlib.redirect_stdout(io.StringIO()) as out, Carrier(at, origin):
+                code = run.main(["--tree", tree])
+            text, show = out.getvalue(), lambda rel: _v_git(origin, "show", "main:" + rel).stdout
+            changed = set(_v_git(origin, "log", "--format=", "--name-only", "main~%s..main" % (3 if log == "yes" else 2)).stdout.split())
+            press_files = {"analyst/press/%s%s" % (stem, x) for x in (".json", ".md", "-usage.json")}
+            first = [l for l in text.splitlines() if l.startswith("crypto-run: requests=")]
+            s.check("a session leaving %s: log=%s" % (label, log), len(first) == 1 and first[0].endswith(" log=" + log)
+                    and code == (0 if error == "0" else 1))
+            s.check("a session leaving %s: what reaches main is the press's record%s and nothing else" % (
+                label, " and its own four files" if log == "yes" else ""),
+                changed == press_files | (set(good) if log == "yes" else set())
+                and all(show(rel) == body for rel, body in good.items() if log == "yes")
+                and show("index.html") == "page\n" and show("README") == "selftest\n"
+                and show("analyst/log/2098-12-31.md") == "yesterday\n" and show("analyst/press/%s.json" % stem) != "{}")
+            s.check("a session leaving %s: the notices" % label,
+                    notices(paths["outbox"]) == ([] if log == "yes" else [common.S16] if log == "no" else [common.S7]))
+            s.check("a session leaving %s: the clone ends on main, clean" % label, _v_head(tree) == _v_head(origin, "main")
+                    and _v_git(tree, "status", "--porcelain").stdout == "")
+            if k < 2:
+                named = [l for l in text.splitlines() if l.startswith("crypto-run: left off main, not the session's to write: ")]
+                s.check("a session leaving %s: the journal names what stays behind" % label, len(named) == 1
+                        and named[0].split(": ", 2)[2] == "%d %s" % (len(bad), " ".join(sorted(bad))))
+            usage = json.loads(show("analyst/press/%s-usage.json" % stem) or "{}")
+            s.check("a session leaving %s: the usage carries the units' reading" % label, usage.get("units") == {"k": "health", "still": {}}
+                    and usage.get("log") == log)
+    finally:
+        for mod, name, value in saved_attrs:
+            setattr(mod, name, value)
+        for k, v in saved_env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        signal.signal(signal.SIGTERM, saved_term)
+
+
+def at_units(s):
+    folder = os.path.join(HERE, "units")
+    unit_lines = lambda name: [x.rstrip("\n") for x in open(os.path.join(folder, name), encoding="utf-8")]
+    runs, carries, path = unit_lines("crypto-run.service"), unit_lines("crypto-push.service"), unit_lines("crypto-push.path")
+    s.check("the run's unit names no key and no way to push", not [x for x in runs if "deploy-key" in x or "GIT_SSH" in x])
+    s.check("twenty presses a minute do not stop the button, a program that cannot start does",
+            "StartLimitIntervalSec=60" in runs and "StartLimitBurst=20" in runs)
+    s.check("crypto-push.service is the paper test's user, with the key alone and no model",
+            [x for x in carries if x.startswith(("User=", "Group=", "SupplementaryGroups=", "LoadCredential="))]
+            == ["User=cryptopaper", "Group=cryptopaper", "SupplementaryGroups=cryptoauto",
+                "LoadCredential=deploy-key:/etc/crypto-auto/credentials/deploy-key"]
+            and "ExecStart=/usr/bin/python3 /srv/crypto-auto/vps/push.py" in carries
+            and not [x for x in carries if "claude" in x.lower()])
+    s.check("crypto-push.service: its sandbox writes the spool of the requests alone, no [Install]",
+            [x for x in carries if x.startswith("ReadWritePaths=")] == ["ReadWritePaths=" + PUSH_SPOOL]
+            and all(x in carries for x in ("Type=oneshot", "NoNewPrivileges=yes", "CapabilityBoundingSet=", "ProtectSystem=strict",
+                                           "ProtectHome=yes", "PrivateTmp=yes", "MemoryMax=128M")) and "[Install]" not in carries)
+    s.check("crypto-push.path starts it on a request", "PathExistsGlob=%s/*.push" % PUSH_SPOOL in path
+            and "Unit=crypto-push.service" in path)
+    with open(os.path.join(HERE, "manifest"), encoding="utf-8") as fh:
+        names = [x.strip() for x in fh if x.strip() and not x.startswith("#")]
+    s.check("the manifest lists the path and the timer once each, and neither service", names.count("crypto-push.path") == 1
+            and names.count("crypto-health.timer") == 1 and not {"crypto-push.service", "crypto-health.service"} & set(names))
+    with open(os.path.join(HERE, "install.sh"), encoding="utf-8") as fh:
+        text = fh.read()
+    s.check("install.sh makes the push spool for cryptoauto, setgid like the others",
+            "    dir_as 2770 cryptoauto cryptoauto %s\n" % PUSH_SPOOL in text)
+    test = text[text.index('if [ "$mode" != "--tested" ]; then'):text.index("\nprovision_user\n")]
+    s.check("install.sh --test ends before anything of the host is touched", test.count("exit 0") == 1 and "selftest.py" in test
+            and "systemd-analyze verify" in test and not re.search(r"systemctl|dir_as|install -m|provision", test))
+    timer, reads = unit_lines("crypto-health.timer"), unit_lines("crypto-health.service")
+    s.check("the units are read every hour, after the hourly programs", "OnCalendar=*-*-* *:40:00 UTC" in timer
+            and "Unit=crypto-health.service" in timer and "User=cryptoauto" in reads
+            and "ExecStart=/usr/bin/python3 /srv/crypto-auto/vps/health.py" in reads and not [x for x in reads if "LoadCredential" in x])
+
+
+def at_health(s, tmp):
+    units = sorted(os.listdir(health.UNITS))
+    s.check("every unit has its word", units and all(u.rsplit(".", 1)[0] in health.LOSS for u in units))
+    s.check("no word without a unit", set(health.LOSS) == {u.rsplit(".", 1)[0] for u in units})
+    enabled = health.listed()
+    s.check("the manifest as install.sh reads it", "crypto-bot.service" in enabled and "crypto-run.path" in enabled
+            and all(u in units for u in enabled))
+    one = lambda state, restarts=None: {"ActiveState": state, "Result": "x", "NRestarts": "" if restarts is None else str(restarts)}
+    for label, unit, got, before, want in (
+            ("a listed service at work", "crypto-bot.service", one("active", 3), 3, None),
+            ("a listed service between two starts", "crypto-bot.service", one("activating", 4), 3, "activating"),
+            ("one that came back once", "crypto-bot.service", one("active", 4), 3, None),
+            ("one that keeps coming back", "crypto-bot.service", one("active", 9), 3, "restarts"),
+            ("one started anew by a merge", "crypto-bot.service", one("active", 0), 9, None),
+            ("one never read before", "crypto-bot.service", one("active", 90), None, None),
+            ("the button's path, failed", "crypto-run.path", one("failed"), None, "failed"),
+            ("a listed timer that is off", "crypto-score.timer", one("inactive"), None, "inactive"),
+            ("a unit systemd does not know", "crypto-score.timer", {}, None, "absent"),
+            ("a program at rest", "crypto-score.service", one("inactive", 0), None, None),
+            ("a program whose last run failed", "crypto-score.service", one("failed", 0), None, "failed")):
+        s.check("health: %s: %s" % (label, want), health.why_still(unit, got, enabled, before) == want)
+    fine = {u: one("active" if u in enabled else "inactive", 0) for u in units}
+    down = dict(fine, **{"crypto-etf.service": one("failed", 0), "crypto-run.path": one("failed"), "crypto-run.service": one("failed", 0)})
+    r0, t0 = health.read(fine, enabled, {}, "2099-01-01", "T0")
+    r1, t1 = health.read(down, enabled, r0, "2099-01-01", "T1")
+    r2, t2 = health.read(down, enabled, r1, "2099-01-01", "T2")
+    r3, t3 = health.read(down, enabled, r2, "2099-01-01", "T3")
+    r4, t4 = health.read(down, enabled, r3, "2099-01-02", "T4")
+    r5, t5 = health.read(fine, enabled, r4, "2099-01-02", "T5")
+    r6, t6 = health.read(down, enabled, r5, "2099-01-02", "T6")
+    s.check("health: a host at work tells nothing", (r0["still"], t0) == ({}, []) and r0["units"] == len(units))
+    s.check("health: one read alone is told to nobody", t1 == [] and set(r1["still"]) == {"crypto-etf.service", "crypto-run.path"})
+    s.check("health: the second read in a row tells both, since the first; the run's own failure is its own to tell",
+            t2 == ["crypto-etf.service", "crypto-run.path"] and r2["still"]["crypto-etf.service"] == {"why": "failed", "since": "T1"})
+    s.check("health: once a day each", t3 == [] and t4 == t2 and r4["still"]["crypto-run.path"]["since"] == "T1")
+    s.check("health: what works again leaves the record, and a new fault begins anew", r5["still"] == {} and t5 == [] and t6 == [])
+    s.check("health: his words, each once", health.words(["crypto-score.service", "crypto-score.timer", "crypto-etf.service"])
+            == "счёт сделок и утренний сигнал, потоки ETF")
+    s.check("health: the notice", common.S32.format(what="потоки ETF")
+            == "⚠️ На сервере не работает: потоки ETF. Перешли это Архитектору.")
+    # the program itself, over a systemctl of the fixture's
+    saved = common.OUTBOX_DIR, common.COPY_OUTBOX, common.HEALTH_JSON, os.environ.get("PATH")
+    common.OUTBOX_DIR, common.COPY_OUTBOX = os.path.join(tmp, "outbox"), os.path.join(tmp, "copy")
+    common.HEALTH_JSON = os.path.join(tmp, "health.json")
+    try:
+        for path in (common.OUTBOX_DIR, common.COPY_OUTBOX, os.path.join(tmp, "bin")):
+            os.makedirs(path)
+        table = os.path.join(tmp, "table.json")
+        with open(os.path.join(tmp, "bin", "systemctl"), "w") as fh:
+            fh.write("#!/usr/bin/env python3\nimport json, sys\nt = json.load(open(%r))\nassert sys.argv[1:3] == ['show', "
+                     "'--property=Id,ActiveState,Result,NRestarts']\nprint('\\n\\n'.join('NRestarts=0\\nResult=success\\nId=%%s\\n"
+                     "ActiveState=%%s' %% (u, t.get(u, 'active')) for u in sys.argv[3:]))\n" % table)
+        os.chmod(os.path.join(tmp, "bin", "systemctl"), 0o755)
+        os.environ["PATH"] = os.path.join(tmp, "bin") + os.pathsep + (saved[3] or "")
+        rest = {u: "inactive" for u in units if u not in enabled}
+
+        def look(states_, *args):
+            with open(table, "w") as fh:
+                json.dump(dict(rest, **states_), fh)
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                code = health.main(list(args))
+            return code, out.getvalue()
+        s.check("health.py: a host at work, read and written", look({}) == (0, "health: units=%d still=- told=-\n" % len(units))
+                and common.read_json(common.HEALTH_JSON)["units"] == len(units))
+        look({"crypto-liq.service": "failed"})
+        code, said = look({"crypto-liq.service": "failed"}, "--dry-run")
+        s.check("health.py --dry-run: read and printed, nobody told", code == 0 and "told=crypto-liq.service" in said
+                and notices(common.OUTBOX_DIR) == [])
+        look({"crypto-liq.service": "failed"})
+        s.check("health.py: the notice in the analysis bot's outbox", notices(common.OUTBOX_DIR)
+                == ["⚠️ На сервере не работает: ликвидации. Перешли это Архитектору."] and notices(common.COPY_OUTBOX) == [])
+        look({"crypto-bot.service": "activating"})
+        look({"crypto-bot.service": "activating"})
+        s.check("health.py: the analysis bot's own fault goes to the copy bot", notices(common.COPY_OUTBOX)
+                == ["⚠️ На сервере не работает: бот анализа. Перешли это Архитектору."] and len(notices(common.OUTBOX_DIR)) == 1)
+        with open(os.path.join(tmp, "bin", "systemctl"), "w") as fh:
+            fh.write("#!/bin/sh\nexit 1\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            s.check("health.py: a systemd that does not answer is no reading: exit 1", health.main([]) == 1)
+    finally:
+        common.OUTBOX_DIR, common.COPY_OUTBOX, common.HEALTH_JSON = saved[:3]
+        os.environ["PATH"] = saved[3] or ""
+
+
+def at_deploy(s, tmp):
+    """deploy.sh itself over a clone, a main and an install.sh of the fixture's, every path of the host replaced."""
+    with open(os.path.join(HERE, "deploy.sh"), encoding="utf-8") as fh:
+        text = fh.read()
+    origin, clone, work = (os.path.join(tmp, n) for n in ("origin.git", "clone", "work"))
+    calls, verdict = os.path.join(tmp, "calls"), os.path.join(tmp, "verdict")
+    for old, new in (("CLONE=/srv/crypto-auto\n", "CLONE=%s\n" % clone), ("/run/lock/crypto-auto-git.lock", tmp + "/lock"),
+                     ("/var/lib/crypto-auto/", tmp + "/state/"), ("/var/spool/crypto-auto/outbox", tmp + "/outbox"),
+                     ("/run/crypto-run ", tmp + "/no-run "), ("/var/tmp/crypto-stage", tmp + "/stage/s"),
+                     ('GNUPGHOME="$SIGNERS" git -C "$CLONE" verify-commit "$1" >/dev/null 2>&1', "true")):
+        s.check("deploy.sh names %s once" % old.strip()[:40], text.count(old) == (2 if old == "/var/lib/crypto-auto/" else 1))
+        text = text.replace(old, new)
+    for name in ("state", "outbox", "stage"):
+        os.makedirs(os.path.join(tmp, name))
+    script = os.path.join(tmp, "deploy.sh")
+    with open(script, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    _git(tmp, "init", "-q", "--bare", "-b", "main", origin)
+    _git(tmp, "clone", "-q", origin, work)
+    os.makedirs(os.path.join(work, "vps"))
+    with open(os.path.join(work, "vps", "install.sh"), "w") as fh:
+        fh.write("#!/bin/sh\nhere=$(cd -- \"$(dirname -- \"$0\")/..\" && pwd)\necho \"${1:-default} $here $(git -C %s rev-parse HEAD)\" >> %s\n"
+                 "[ -n \"$1\" ] && grep -q old \"$here/vps/tree\" && exit 9\n"
+                 "[ \"$1\" = --test ] && grep -q red \"$here/vps/tree\" && exit 1\n[ \"$1\" = --tested ] && [ -e %s ] && exit 1\nexit 0\n"
+                 % (clone, calls, verdict))
+
+    def commit(rel, body):
+        with open(os.path.join(work, rel), "w") as fh:
+            fh.write(body)
+        _git(work, "add", "-A")
+        _git(work, "commit", "-q", "-m", rel)
+        _git(work, "push", "-q", "origin", "HEAD:main")
+        return _v_head(work)
+
+    def tick():
+        open(calls, "w").close()
+        code = subprocess.run(["bash", script], capture_output=True, text=True)
+        with open(calls) as fh:
+            return code.returncode, [l.split() for l in fh.read().splitlines()], code.stdout
+    one = commit("vps/tree", "one\n")
+    _git(tmp, "clone", "-q", origin, clone)
+    two = commit("vps/tree", "two\n")
+    code, seen, said = tick()
+    s.check("a new tree is tried beside the clone, which has not moved, then installed from it", code == 0
+            and [x[0] for x in seen] == ["--test", "--tested"] and seen[0][1].startswith(tmp + "/stage/s.") and seen[0][2] == one
+            and seen[1][1:] == [clone, two] and _v_head(clone) == two)
+    tree = _v_git(clone, "rev-parse", "HEAD:vps").stdout.strip()
+    with open(os.path.join(tmp, "state", "deployed-vps-tree")) as fh:
+        s.check("the marker is written once it is installed", fh.read() == tree)
+    three = commit("page", "x\n")
+    code, seen, said = tick()
+    s.check("a commit outside vps/ moves the clone and tries nothing", (code, seen, _v_head(clone)) == (0, [], three))
+    red = commit("vps/tree", "red\n")
+    ticks = [tick(), tick()]
+    s.check("a tree whose test fails never reaches the clone, tick after tick", all(c == 1 and [x[0] for x in seen] == ["--test"]
+            and "refused, the clone stays at " + three in said for c, seen, said in ticks) and _v_head(clone) == three)
+    s.check("the owner is told once", notices(os.path.join(tmp, "outbox")) == [common.S10])
+    four = commit("vps/tree", "four\n")
+    open(verdict, "w").close()
+    code, seen, said = tick()
+    s.check("an install that fails after a passed test leaves the marker, and the press waits (TZ-104)", code == 1
+            and _v_head(clone) == four and "install refused" in said)
+    os.unlink(verdict)
+    code, seen, said = tick()
+    s.check("the next tick tries and installs it again", code == 0 and [x[0] for x in seen] == ["--test", "--tested"] and red != four)
+    old = commit("vps/tree", "old\n")
+    code, seen, said = tick()
+    s.check("an older tree put back, whose installer knows no --test, is installed by its own default mode", code == 0
+            and [x[0] for x in seen] == ["--test", "default"] and seen[1][1:] == [clone, old] and "installed vps tree" in said)
+    s.check("a word install.sh does not know is exit 9, before anything is touched", subprocess.run(
+        ["bash", os.path.join(HERE, "install.sh"), "--no-such-mode"], capture_output=True).returncode == 9)
+    s.check("no copy of a tree is left", os.listdir(os.path.join(tmp, "stage")) == [])
+
+
+def section_at(s):
+    for part in (at_push, at_run, at_health, at_deploy):
+        tmp = tempfile.mkdtemp(prefix="vps-selftest-at.")
+        try:
+            part(s, tmp)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+    at_units(s)
+    s.check("the spool the units name is the programs' own", PUSH_SPOOL == common.SPOOL_DIR + "/push")
 
 
 SECTIONS = (("A", section_a), ("B", section_b), ("C", section_c), ("D", section_d), ("E", section_e),
@@ -9232,7 +9759,7 @@ SECTIONS = (("A", section_a), ("B", section_b), ("C", section_c), ("D", section_
             ("AD", section_ad), ("AE", section_ae), ("AF", section_af), ("AG", section_ag), ("AH", section_ah),
             ("AI", section_ai), ("AJ", section_aj), ("AK", section_ak), ("AL", section_al),
             ("AM", section_am), ("AN", section_an), ("AO", section_ao),
-            ("AP", section_ap), ("AQ", section_aq), ("AR", section_ar), ("AS", section_as))
+            ("AP", section_ap), ("AQ", section_aq), ("AR", section_ar), ("AS", section_as), ("AT", section_at))
 
 
 def main():

@@ -1,0 +1,9 @@
+[Unit]
+Description=Crypto assistant: the hourly read of the units, after the hourly programs
+
+[Timer]
+OnCalendar=*-*-* *:40:00 UTC
+Unit=crypto-health.service
+
+[Install]
+WantedBy=timers.target

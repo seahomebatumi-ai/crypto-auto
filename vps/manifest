@@ -5,6 +5,7 @@ crypto-bot.service
 crypto-run.path
 crypto-announce.service
 crypto-stop.path
+crypto-push.path
 crypto-login.path
 crypto-login-check.timer
 crypto-paper.service
@@ -16,3 +17,4 @@ crypto-liq.service
 crypto-whales.service
 crypto-alarm.service
 crypto-states.timer
+crypto-health.timer
