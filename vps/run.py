@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The run unit's program (TZ-54 B3, TZ-55 B2, TZ-56 B2, TZ-59 B1, TZ-60 B3, TZ-83, TZ-84, TZ-87, TZ-98, TZ-99): the
+"""The run unit's program (TZ-54 B3, TZ-55 B2, TZ-56 B2, TZ-59 B1, TZ-60 B3, TZ-83, TZ-84, TZ-87, TZ-98, TZ-99, TZ-109): the
 writer, the press, then one headless role-2 session, admitted when the host's available memory less
 RESERVE_BYTES covers this unit's ceiling and its free swap covers this unit's swap
 ceiling, or when the free swap covers both (TZ-98); the answer goes to the outbox. The run has its own user and its
@@ -20,7 +20,9 @@ answer whose day log did not reach origin/main is followed by notice S16 (TZ-84)
 cards are ones the card ledger never scores. TZ-87: the press (vps/press.py) writes the run's numbers into
 analyst/press/ and they reach main before the session starts, so the session's tree is clean and the record precedes
 the answer; after it, on origin/main, the session's usage and every closed trade the ledger holds that main does not
-are committed beside them (contract section 2, rows press record and score record).
+are committed beside them (contract section 2, rows press record and score record). TZ-109: this unit's user holds no
+key, for the session's shell reads what that user reads: every file goes to main through common.hand_over(), the
+session's own two -- the state and the day log -- taken from its tree once it has answered, committed there or not.
 """
 import argparse
 import json
@@ -49,8 +51,8 @@ PRESS_TIMEOUT_S = 600
 PRESS_DIR = "analyst/press"
 # TZ-104: the tree the deployer last installed, written by deploy.sh once install.sh has passed.
 INSTALLED_TREE = os.path.join(common.STATE_DIR, "deployed-vps-tree")
-# TZ-87: the two ledgers the gate reads (map section 10), each closed trade a file written once, copied as it is.
-LEDGERS = (("score-cards", "analyst/score/cards"), ("score-held", "analyst/score/held"))
+STATE = "analyst/state.json"
+DAY_LOG = re.compile(r"analyst/log/[^/]+\.md")
 LOGIN_CREDENTIAL = "claude-oauth-token"   # TZ-55 B2.3: the run's own Claude login
 LOGIN_ENV = "CLAUDE_CODE_OAUTH_TOKEN"
 # TZ-55 B2.4: categorical fields of result.json for the second summary line; never `result`.
@@ -104,7 +106,10 @@ SUBAGENT_EFFORT = {"CLAUDE_CODE_SUBAGENT_EFFORT": EFFORT}
 # installs only where its SHA-256 is the one that script pins -- never the host's shared /usr/bin/claude.
 CLI_VERSION = "2.1.355"
 CLI = "/usr/local/libexec/crypto-auto/claude-code/" + CLI_VERSION + "/claude"
-CLAUDE = [CLI, "-p", PROMPT,
+# TZ-109: a session can write its user's home, and the CLI read that home at the next start: settings with their hooks, a
+# CLAUDE.md, MCP servers. From the repository's settings alone it reads none of the three, and what it sends from a clean
+# home stays byte for byte the same (measured on 2.1.355).
+CLAUDE = [CLI, "-p", PROMPT, "--setting-sources", "project",
           "--output-format", "json", "--model", MODEL, "--effort", EFFORT,
           "--allowedTools", "Bash Read Write Edit Glob Grep WebSearch WebFetch",
           "--append-system-prompt", APPEND]
@@ -374,34 +379,7 @@ def usage_record(stem, line, doc, extra, press_exit, press_s):
             "cache_creation_tokens": tokens.get("cache_creation_input_tokens"),
             "cost_usd": doc.get("total_cost_usd") if finite(doc.get("total_cost_usd")) != "-" else None,
             "models": models, "subtype": extra.get("subtype"), "api_error_status": extra.get("api_error_status"),
-            "why": extra.get("why"), "login": common.read_login()}
-
-
-def ledger_files(tree, state_dir=None):
-    """TZ-87: every closed trade of the two ledgers that the clone does not carry, copied in: [relative paths]. A
-    file main already holds is never rewritten -- a record is written once (inv. 38)."""
-    state_dir = state_dir or common.STATE_DIR
-    copied = []
-    for src_name, dst_rel in LEDGERS:
-        src = os.path.join(state_dir, src_name)
-        try:
-            names = sorted(n for n in os.listdir(src) if n.endswith(".json") and not n.startswith("."))
-        except OSError:
-            continue
-        for name in names:
-            dst = os.path.join(tree, dst_rel, name)
-            if os.path.exists(dst):
-                continue
-            try:
-                with open(os.path.join(src, name), "rb") as fh:
-                    blob = fh.read()
-                json.loads(blob)
-            except (OSError, ValueError):
-                continue
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            common.atomic_write(dst, blob, mode=0o644)
-            copied.append(os.path.join(dst_rel, name))
-    return copied
+            "why": extra.get("why"), "login": common.read_login(), "units": common.read_json(common.HEALTH_JSON)}
 
 
 def publish_press(tree, stem):
@@ -412,24 +390,49 @@ def publish_press(tree, stem):
              if os.path.exists(os.path.join(tree, p))]
     if not paths:
         return "-"
-    committed, pushed = common.publish(tree, paths, "analyst: press %s" % stem)
-    if not committed:
-        # The session starts on a clean tree (contract section 4b step 2): an uncommitted record leaves it, and the
-        # session presses in its own read (methodology section 15). A dropped commit has removed it already.
+    handed, pushed = common.hand_over(tree, paths, "analyst: press %s" % stem)
+    if not handed:
+        # The session starts on a clean tree (contract section 4b step 2): a record nobody took leaves it, and the
+        # session presses in its own read (methodology section 15). One main refused has left it already.
         for rel in paths:
             os.remove(os.path.join(tree, rel))
-    return "yes" if committed and pushed else "no"
+    return "yes" if pushed else "no"
+
+
+def session_files(tree, base):
+    """What the session changed since the commit of main it stood on, committed or not (TZ-109), and may leave there: the
+    state, and each new file of the day log. Whatever else it changed is named in the journal and stays here."""
+    moved = set(git(tree, "diff", "--name-only", base, capture=True).splitlines())
+    moved |= set(git(tree, "ls-files", "--others", "--exclude-standard", capture=True).splitlines())
+    held = set(git(tree, "ls-tree", "-r", "--name-only", base, "analyst/log/", capture=True).splitlines())
+    mine = sorted(rel for rel in moved if os.path.isfile(os.path.join(tree, rel))
+                  and (rel == STATE or DAY_LOG.fullmatch(rel) and rel not in held))
+    other = sorted(moved - set(mine))
+    if other:
+        common.log("crypto-run: left off main, not the session's to write: %d %s" % (len(other), " ".join(other)[:300]))
+    return mine
+
+
+def publish_session(tree, stem):
+    """The session's files on main (contract section 4b step 8): `yes` where the day log is among them, else `no`. The
+    state goes with the version of main it replaces, so that it never overwrites another run's."""
+    base = git(tree, "merge-base", "HEAD", "origin/main", capture=True).strip()
+    mine = session_files(tree, base)
+    logs = [rel for rel in mine if rel != STATE]
+    if not logs:
+        return "no"
+    was = git(tree, "rev-parse", "-q", "--verify", base + ":" + STATE, capture=True).strip()
+    named = stem or os.path.basename(min(logs, key=len))[:-len(".md")]
+    return "yes" if common.hand_over(tree, mine, "analyst: %s" % named, {STATE: was} if was else None)[1] else "no"
 
 
 def publish_record(tree, stem, record):
-    """TZ-87: the usage and the ledger's new trades, one commit on main (contract section 8). Returns the published
-    file count, or `-` when nothing could be committed."""
+    """TZ-87: the usage, with the ledger's new trades beside it, one commit on main (contract section 8). Returns the
+    count of that commit's files, or `-` when none reached main."""
     usage = os.path.join(PRESS_DIR, stem + "-usage.json")
     os.makedirs(os.path.join(tree, PRESS_DIR), exist_ok=True)
     common.atomic_write(os.path.join(tree, usage), record, mode=0o644)
-    paths = [usage] + ledger_files(tree)
-    committed, pushed = common.publish(tree, paths, "analyst: usage %s" % stem)
-    return len(paths) if committed and pushed else "-"
+    return common.hand_over(tree, [usage], "analyst: usage %s" % stem)[1] or "-"
 
 
 def record_stem(stem, new_logs, now):
@@ -623,9 +626,8 @@ def main(argv=None):
     if answered:
         common.write_outbox("answer", result)
         line["answer_chars"] = len(result)
-        # TZ-84: the commit the session pushed is the record's one source of this answer's cards.
-        git(tree, "fetch", "-q", "origin", "main")
-        line["log"] = "yes" if day_logs(tree) - logs_before else "no"
+        # TZ-84: the day log on main is the record's one source of this answer's cards.
+        line["log"] = publish_session(tree, stem)
         if line["log"] == "no":
             common.write_outbox("notice", common.S16)
     else:
@@ -637,7 +639,7 @@ def main(argv=None):
     except Exception as exc:
         common.log("crypto-run: record not published %s" % exc.__class__.__name__)
 
-    # Step 7: the run's own scratch; commits stay where the session put them.
+    # Step 7: the run's own scratch.
     git(tree, "clean", "-q", "-fdx")
     git(tree, "checkout", "-q", "--", ".")
     summary()

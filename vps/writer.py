@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The payload writer (TZ-54 B2): analyst/live.json from fapi.binance.com in the
-Shortcut's schema, proved by the unmodified gate, committed and pushed to main.
+Shortcut's schema, proved by the unmodified gate and handed over to main (TZ-109).
 
     writer.py --tree <dir>
 
@@ -109,12 +109,12 @@ def restore(tree):
 
 
 def publish(tree):
-    """Commit and push through common.publish (TZ-64: the one implementation); a commit that
-    fails restores the payload. Returns (committed, pushed)."""
-    committed, pushed = common.publish(tree, [PAYLOAD], COMMIT_MESSAGE)
-    if not committed:
+    """The payload to main through common.hand_over (TZ-109: this program runs in the run's unit, whose user holds no
+    key); one nobody took is restored. Returns (handed over, pushed)."""
+    handed, pushed = common.hand_over(tree, [PAYLOAD], COMMIT_MESSAGE)
+    if not handed:
         restore(tree)
-    return committed, pushed
+    return handed, bool(pushed)
 
 
 def main(argv=None):

@@ -38,8 +38,9 @@ Checks per scenario
  21  the board of the trade the system enters is that trade: its stop, its target,
      the press's own leverage and not a word of the August engine's; where it holds
      a coin or its entry is past, the board says which stop leads the position
-Checks 11-15 and 17-21 run production's own fetchers on a stub network (inv.
-48), 17-21 on the states vps/states.py writes and the cards vps/press.py deals.
+ 22  words in a board's right column wrap: nothing runs past a phone's screen (TZ-109)
+Checks 11-15 and 17-22 run production's own fetchers on a stub network (inv.
+48), 17-22 on the states vps/states.py writes and the cards vps/press.py deals.
 
 Scenarios: LONG and SHORT x {normal book, degraded rows present,
 off-side rows expanded}, plus an empty-bot-data run.
@@ -268,6 +269,14 @@ function probe107(s) {
                  plan:(/<div class="plan-line">([\s\S]*?)<\/div><\/div>/.exec(html) || [])[1] || null };
     }
     function words(html){ return html.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|'); }
+    function tight(html){                          // values beside a label, too long for one line and kept on one
+        var out = [], m, re = /<span class="bd-k"[^>]*>([\s\S]*?)<\/span>\s*<span class="bd-v( bd-txt)?"[^>]*>([\s\S]*?)<\/span><\/div>/g;
+        while ((m = re.exec(html))) {
+            var t = m[3].replace(/<[^>]+>/g, '');
+            if (m[1] && !m[2] && t.length > s.wide) out.push(t);
+        }
+        return out;
+    }
     function shot(name){
         var out = {};
         ['none', 'long', 'short'].forEach(function(side){
@@ -290,7 +299,7 @@ function probe107(s) {
                 renderBoard();
                 var b = CAPTURED['board'];
                 boards[r.t.name] = lines(b);
-                if (name === 'live') boards[r.t.name].text = words(b);
+                if (name === 'live') { boards[r.t.name].text = words(b); boards[r.t.name].tight = tight(b); }
                 boards[r.t.name].bad = (/<div class="bd-bad">(\u043d\u0435\u0442 \u0441\u0434[^<]*)<\/div>/.exec(b) || [])[1] || null;
                 boards[r.t.name].closed = b.indexOf('ops-line') >= 0 ? /<div class="ops-line"[^>]*>([^<]*)</.exec(b)[1] : null;
                 boardSym = null;
@@ -889,6 +898,7 @@ def audit97(rec, case):
 BOOK, PRESS, DAY = states.book, states.press, states.book.DAY_MS
 NOW107 = int(datetime.datetime(2026, 12, 31, 9, tzinfo=datetime.timezone.utc).timestamp() * 1000)
 CARD107 = {'lev_min': 3, 'lev_max': 15}
+WIDE = 24         # characters beside a label that stand on one line: figures take up to 21, words from 48 on (TZ-109)
 ENTRY_TXT = '\u0412\u0425\u041e\u0414 \u0421\u0415\u0419\u0427\u0410\u0421'                 # ВХОД СЕЙЧАС
 WHY_TXT = {'forming-day': 'стоп системы сегодня сработал', 'half-way': 'цена ушла к стопу, вход упущен',
            'liquidation': 'волатильность: безопасное плечо ниже 3X', 'target': 'цель системы уже пройдена',
@@ -946,7 +956,7 @@ def case107(seed):
     rows = dict((s, states.row_of(plan[s])) for s in names if kinds[s][0] != 'unread')
     doc = states.document(rows, [s for s in names if s not in rows], CARD107, NOW107)
     midnight = NOW107 // DAY * DAY
-    c.update(name='tz107-%d' % seed, probe=True, now=NOW107, entry=ENTRY_TXT, states=json.dumps(doc),
+    c.update(name='tz107-%d' % seed, probe=True, now=NOW107, entry=ENTRY_TXT, wide=WIDE, states=json.dumps(doc),
              midnight=midnight + 600000, next=midnight + DAY + 5000,
              old=json.dumps(dict(doc, asof=states.stamp(midnight - 2 * DAY))),
              bars=dict((s, [[t, repr(o), repr(h), repr(l), repr(p), '0'] for t, o, h, l, p in w[0][-89:] + [w[1]]])
@@ -1095,6 +1105,11 @@ def audit107(rec, case, want):
         ck('|Половина на цели %s|' % usd(mine) in own and '|1 : 2.0|' in own, '%s entered at a price of his own: its target is not %s' % (x, usd(mine)))
         ck('|Для такой цены входа у системы нет цели.|' in past and 'ПОТОЛОК' not in past, '%s entered past its stop' % x)
 
+    # 22. words beside a label wrap
+    for side in ('long', 'short'):
+        long_ = sorted({t for b in live[side]['boards'].values() for t in b['tight']})
+        ck(len(live[side]['boards']) == len(listed) and not long_, '%s: kept on one line past the screen: %r' % (side, long_[:3]))
+
     # 19. a closed layer: no entry anywhere, and the reason over the list and on the board
     for step, why in (('net', 'нет связи'), ('404', 'HTTP 404'), ('broken', 'файл не разобрался'), ('schema', 'версия схемы не 1'),
                       ('old', 'последний расчёт на закрытие 29.12'), ('midnight', 'день закрылся, идёт пересчёт'),
@@ -1202,6 +1217,10 @@ def main():
     total += 1
     if not need or not got or int(got.group(1)) < int(need.group(1)):
         fails.append('the system\'s lines run under the right column')
+    # 22. The rule that wraps them: every value under an empty label, and the class of the ones beside a label.
+    total += 1
+    if '.bd-k:empty + .bd-v, .bd-v.bd-txt { white-space: normal;' not in src:
+        fails.append('no rule wraps the words of a board')
 
     # 17-20. TZ-107, on eight books of thirty states each.
     trades = 0

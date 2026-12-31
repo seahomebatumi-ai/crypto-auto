@@ -4,7 +4,8 @@
 # /usr/local/libexec/crypto-auto/deploy.sh and run by crypto-deploy.timer.
 # Merge is deployment (contract §7 item 15): this acts on origin/main only, and
 # installs a vps tree only when every commit that changed vps/ since the one it last
-# accepted carries GitHub's signature.
+# accepted carries GitHub's signature. A new tree is tried beside the clone first (TZ-109):
+# every unit starts its program from the clone, so a tree that fails never stands there.
 #
 #   deploy.sh                                one tick
 #   deploy.sh --check                        steps 2 and 4 only, on the deployer's clone
@@ -126,18 +127,35 @@ if [ "$unsigned" -ne 0 ]; then
     exit 1
 fi
 
-# 5. Fast-forward.
-git -C "$CLONE" merge -q --ff-only origin/main
-
-# 6. Install only when the vps tree moved.
+# 5. A vps tree that moved is tried from a copy of origin/main; red, the clone keeps the commit it stands on, and so
+#    does every unit. An installer that knows no --test (exit 9) is an older tree's, put back by a rollback: it tests
+#    the tree itself as it installs. The refused-tree marker serves this refusal, step 7's and step 4's.
 deployed="$(cat "$MARKER" 2>/dev/null || true)"
+how=--tested
+if [ "$tree" != "$deployed" ]; then
+    stage="$(mktemp -d /var/tmp/crypto-stage.XXXXXX)"
+    trap 'rm -rf -- "$stage"' EXIT
+    git -C "$CLONE" archive origin/main | tar -x -C "$stage"
+    code=0
+    bash "$stage/vps/install.sh" --test || code=$?
+    if [ "$code" -eq 9 ]; then
+        how=""
+    elif [ "$code" -ne 0 ]; then
+        tell_once "$tree" "$S10_JSON"
+        echo "deploy: vps tree $tree refused, the clone stays at $base"
+        exit 1
+    fi
+fi
+
+# 6. Fast-forward; install only when the vps tree moved.
+git -C "$CLONE" merge -q --ff-only origin/main
 if [ "$tree" = "$deployed" ]; then
     echo "deploy: vps tree $tree already installed"
     exit 0
 fi
 
-# 7. Install; the refused-tree marker serves this refusal and step 4's.
-if bash "$CLONE/vps/install.sh"; then
+# 7. Install what step 5 passed.
+if bash "$CLONE/vps/install.sh" ${how:+"$how"}; then
     atomic_write "$MARKER" "$tree" 0644
     echo "deploy: installed vps tree $tree"
     exit 0

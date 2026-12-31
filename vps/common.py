@@ -26,11 +26,13 @@ LOGIN_DIR = SPOOL_DIR + "/login"          # TZ-99: .start asks for a new Claude 
 COPY_DIR = SPOOL_DIR + "/copy"            # TZ-90: the copy bot's spool, written by the paper test, read by the feed
 COPY_OUTBOX = COPY_DIR + "/outbox"        # TZ-90: the paper test's notices, delivered by the copy bot
 COPY_VIEW = COPY_DIR + "/view.json"       # TZ-90: the paper test's picks and open episodes
+PUSH_DIR = SPOOL_DIR + "/push"            # TZ-109: .push asks crypto-push.service to put files on main, .done answers
 RUNS_ENABLED = STATE_DIR + "/runs-enabled"
 RUN_ACTIVE = "/run/crypto-run"            # crypto-run.service's RuntimeDirectory
 STOP_ACTIVE = "/run/crypto-stop"          # crypto-stop.service's RuntimeDirectory
 LOGIN_ACTIVE = "/run/crypto-login"        # crypto-login.service's RuntimeDirectory (TZ-99)
 LOGIN_JSON = STATE_DIR + "/login.json"    # TZ-99: when the login was born, last taken and first refused
+HEALTH_JSON = STATE_DIR + "/health.json"  # TZ-109: which units stand still, by vps/health.py's hourly read
 RUN_UNIT = "crypto-run.service"
 CREDENTIALS_ROOT = "/etc/crypto-auto/credentials"
 OWNER_BINDING = CREDENTIALS_ROOT + "/owner-chat-id"
@@ -44,6 +46,7 @@ GIT_LOCK = "/run/lock/crypto-auto-git.lock"
 RECORD_PATH = os.path.join(VPS_DIR, "memory-record.txt")
 
 HTTP_TIMEOUT_S = 20                       # rule 3: every program read times out at 20 s
+PUSH_WAIT_S, PUSH_TAKEN_S = 240, 30       # TZ-109: a run's wait for crypto-push.service, and for it to begin
 MiB = 1048576
 # TZ-55 §12.4. [Architect's decision: headroom left to the host's page cache and the small
 # services, whose ceilings are 128M each and whose measured peaks were 13-22 MB.]
@@ -132,6 +135,8 @@ S30 = "\u042d\u0442\u0430 \u0441\u0441\u044b\u043b\u043a\u0430 \u0443\u0436\u043
 # methodology prints wrong figures.
 S31 = ("\u0410\u043d\u0430\u043b\u0438\u0437 \u043d\u0435 \u0437\u0430\u043f\u0443\u0449\u0435\u043d: \u043f\u043e\u0441\u043b\u0435 \u0441\u043b\u0438\u044f\u043d\u0438\u044f \u0441\u0435\u0440\u0432\u0435\u0440 \u0435\u0449\u0451 \u043d\u0435 \u043e\u0431\u043d\u043e\u0432\u0438\u043b\u0441\u044f. \u041d\u0430\u0436\u043c\u0438 \u0435\u0449\u0451 \u0440\u0430\u0437 \u0447\u0435\u0440\u0435\u0437 "
        "5 \u043c\u0438\u043d\u0443\u0442; \u0435\u0441\u043b\u0438 \u043f\u043e\u0432\u0442\u043e\u0440\u0438\u0442\u0441\u044f, \u043f\u0435\u0440\u0435\u0448\u043b\u0438 \u044d\u0442\u043e \u0410\u0440\u0445\u0438\u0442\u0435\u043a\u0442\u043e\u0440\u0443.")
+# TZ-109: units that stand still, each by what the owner loses with it; vps/health.py holds the words.
+S32 = "\u26a0\ufe0f \u041d\u0430 \u0441\u0435\u0440\u0432\u0435\u0440\u0435 \u043d\u0435 \u0440\u0430\u0431\u043e\u0442\u0430\u0435\u0442: {what}. \u041f\u0435\u0440\u0435\u0448\u043b\u0438 \u044d\u0442\u043e \u0410\u0440\u0445\u0438\u0442\u0435\u043a\u0442\u043e\u0440\u0443."
 # Alert templates: TZ-54 §12.1's placeholders (the Tbilisi time, the date, SYMBOL, OLD,
 # NEW, catalogName and title) are the format fields below.
 A1 = ("\u26a1 Binance \u00b7 {hhmm} \u0422\u0431\u0438\u043b\u0438\u0441\u0438 \u00b7 "
@@ -451,12 +456,13 @@ def spooled(directory, suffix):
 
 
 def leave(directory, source, suffix, doc):
-    """One file for another unit to take, named the way a request is named."""
+    """One file for another unit to take, named the way a request is named; returns its name."""
     created_ms = int(time.time() * 1000)
     while os.path.exists(os.path.join(directory, "%d-%s-%d%s" % (created_ms, source, os.getpid(), suffix))):
         created_ms += 1
     name = "%d-%s-%d%s" % (created_ms, source, os.getpid(), suffix)
     atomic_write(os.path.join(directory, name), dict(doc, source=source, created_ms=created_ms), mode=0o660)
+    return name
 
 
 def take(path):
@@ -478,14 +484,59 @@ def request_login(source, why=None):
     leave(LOGIN_DIR, source, ".start", {"why": why})
 
 
-def read_login():
-    """login.json, or {} where it is not there or not readable."""
+def read_json(path):
+    """The object a program of this host keeps at path, or {} where it is not there or not readable."""
     try:
-        with open(LOGIN_JSON, encoding="utf-8") as fh:
+        with open(path, encoding="utf-8") as fh:
             doc = json.load(fh)
     except (OSError, ValueError):
         return {}
     return doc if isinstance(doc, dict) else {}
+
+
+def read_login():
+    """login.json, or {} where it is not there or not readable."""
+    return read_json(LOGIN_JSON)
+
+
+# --- TZ-109: the run's way to main -------------------------------------------------
+def hand_over(tree, paths, message, was=None):
+    """What publish() does, for the clone of a user that holds no key: the files at paths go whole to
+    crypto-push.service, which alone puts them on main, and the clone then stands on main as it is, nothing of a file
+    main did not take left in it. was names main's own version, {path: blob}, that a file replaces. Returns
+    (handed over, how many files that commit put on main)."""
+    try:
+        files = {}
+        for rel in paths:
+            with open(os.path.join(tree, rel), encoding="utf-8") as fh:
+                files[rel] = fh.read()
+        name = leave(PUSH_DIR, "run", ".push", {"message": message, "files": files, "was": was or {}})
+    except (OSError, ValueError) as exc:
+        log("hand over: %s not left, %s" % (message, exc.__class__.__name__))
+        return False, 0
+    request, answer = (os.path.join(PUSH_DIR, name[:-len(".push")] + ext) for ext in (".push", ".done"))
+    begun, said = time.monotonic(), None
+    while said is None:
+        waited = time.monotonic() - begun
+        if os.path.exists(answer):
+            said = take(answer)
+        elif waited > PUSH_WAIT_S or waited > PUSH_TAKEN_S and os.path.exists(request):
+            take(request)                     # nobody serves the spool: an old file is never pushed later
+            said = {"why": "no answer in %d s" % waited}
+        else:
+            time.sleep(0.25)
+    pushed, head = said.get("files") if isinstance(said.get("files"), int) else 0, str(said.get("head"))
+    begun = time.monotonic()
+    while True:                               # GitHub can serve the fetch from a copy a moment behind the push
+        git_quiet(tree, "fetch", "-q", "origin", "main")
+        if not pushed or git_quiet(tree, "merge-base", "--is-ancestor", head, "origin/main") == 0 \
+                or time.monotonic() - begun > PUSH_TAKEN_S:
+            break
+        time.sleep(1)
+    git_quiet(tree, "reset", "-q", "--hard", "origin/main")
+    git_quiet(tree, "clean", "-q", "-fd")
+    log("hand over: %s files=%d why=%s" % (message, pushed, said.get("why") or "-"))
+    return True, pushed
 
 
 def _write_request(source):
