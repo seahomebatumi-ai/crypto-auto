@@ -29,14 +29,17 @@ Checks per scenario
  15  prices that stopped updating say so: header, list and open board
  16  the system's sentence and the plan line keep clear of the card's right column
  17  an entry prints where the press's own card stands unrefused today and nowhere
-     else, with the numbers of states.json, alike on the card and on the board
+     else, with that card's numbers, alike on the card and on the board
  18  every coin says what the system does, and stands on one side at most
  19  a file that is missing, broken or a day old prints no entry anywhere, and
      the list says why
  20  a day's stop once seen, a day bar not read and a confirmed event refuse the
      entry; the file is asked for only while the layer is closed
-Checks 11-15 and 17-20 run production's own fetchers on a stub network (inv.
-48), 17-20 on the states vps/states.py writes and the cards vps/press.py deals.
+ 21  the board of the trade the system enters is that trade: its stop, its target,
+     the press's own leverage and not a word of the August engine's; where it holds
+     a coin or its entry is past, the board says which stop leads the position
+Checks 11-15 and 17-21 run production's own fetchers on a stub network (inv.
+48), 17-21 on the states vps/states.py writes and the cards vps/press.py deals.
 
 Scenarios: LONG and SHORT x {normal book, degraded rows present,
 off-side rows expanded}, plus an empty-bot-data run.
@@ -264,6 +267,7 @@ function probe107(s) {
         return { sys:(/<div class="sys-line">([\s\S]*?)<\/div>/.exec(html) || [])[1] || null,
                  plan:(/<div class="plan-line">([\s\S]*?)<\/div><\/div>/.exec(html) || [])[1] || null };
     }
+    function words(html){ return html.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|'); }
     function shot(name){
         var out = {};
         ['none', 'long', 'short'].forEach(function(side){
@@ -281,10 +285,12 @@ function probe107(s) {
                 boardSym = r.t.name; boardSide = side === 'long' ? 'short' : 'long'; CAPTURED['board'] = '';
                 renderBoard();
                 flips[r.t.name] = lines(CAPTURED['board']);
+                if (name === 'live') flips[r.t.name].text = words(CAPTURED['board']);
                 boardSide = side; CAPTURED['board'] = '';
                 renderBoard();
                 var b = CAPTURED['board'];
                 boards[r.t.name] = lines(b);
+                if (name === 'live') boards[r.t.name].text = words(b);
                 boards[r.t.name].bad = (/<div class="bd-bad">(\u043d\u0435\u0442 \u0441\u0434[^<]*)<\/div>/.exec(b) || [])[1] || null;
                 boards[r.t.name].closed = b.indexOf('ops-line') >= 0 ? /<div class="ops-line"[^>]*>([^<]*)</.exec(b)[1] : null;
                 boardSym = null;
@@ -301,27 +307,37 @@ function probe107(s) {
     }
     try {
         botData = s.botData; cachedFunding = {}; currentStress = 'normal'; currentLev = 3; currentSide = 'none'; boardSym = null;
-        botOk = true; entryState = {}; perpLevels = {}; SYS = null; SYS_ERR = null; sysTouched = {}; CATALYSTS = {};
+        botOk = true; entryState = {}; perpLevels = {}; perpDay = {}; SYS = null; SYS_ERR = null; sysTouched = {}; CATALYSTS = {};
         refreshMarketData();
         [['net', null], ['404', [404, '']], ['broken', [200, '<html>']], ['schema', [200, '{"v":2,"k":"states"}']],
          ['old', [200, s.old]]].forEach(function(c){
             answer = c[1]; loadSystem(); shot(c[0]);
         });
         clock = tickAt = s.midnight; shot('midnight'); clock = tickAt = s.now;
-        answer = [200, s.states]; asked = []; perpLevels = {};
+        answer = [200, s.states]; asked = []; perpLevels = {}; perpDay = {};
         loadSystem();
         o.askedFirst = asked.slice(0);
         shot('live');
         asked = []; loadSystem(); o.askedLive = asked.slice(0);
+        // an entry price of the owner's own: under half-way to the stop, past the open and past the stop
+        o.own = (s.own || []).map(function(c){
+            currentSide = boardSide = c[1]; boardSym = c[0];
+            setEntry(c[0], c[2]);
+            return words(CAPTURED['board']);
+        });
+        entryState = {}; boardSym = null;
         // the levels' clock: a pair the system enters is asked again after four minutes, any other after the hour
         clock = s.now + 300000; asked = []; fetchLevels(); o.asked5 = asked.slice(0);
         clock = s.now + 3700000; asked = []; fetchLevels(); o.asked60 = asked.slice(0);
         clock = s.now;
-        // a day bar that is yesterday's says nothing of today's stop
-        var kept = {};
-        Object.keys(perpLevels).forEach(function(p){ kept[p] = perpLevels[p].day; perpLevels[p].day = { t:kept[p].t - 86400000, hi:0, lo:1e9 }; });
+        // a day bar that is yesterday's, or did not parse, says nothing of today's stop
+        var kept = perpDay;
+        perpDay = {};
+        Object.keys(kept).forEach(function(p, i){
+            perpDay[p] = i % 2 ? { t:kept[p].t - 86400000, hi:1e9, lo:0 } : { t:kept[p].t, hi:NaN, lo:kept[p].lo };
+        });
         shot('nobar');
-        Object.keys(kept).forEach(function(p){ perpLevels[p].day = kept[p]; });
+        perpDay = kept;
         // an event of the registry against the entry's side: confirmed it refuses, disputed it does not
         catalystsApply(s.veto); shot('veto');
         catalystsApply(s.disputed); shot('disputed');
@@ -877,10 +893,15 @@ ENTRY_TXT = '\u0412\u0425\u041e\u0414 \u0421\u0415\u0419\u0427\u0410\u0421'     
 WHY_TXT = {'forming-day': 'стоп системы сегодня сработал', 'half-way': 'цена ушла к стопу, вход упущен',
            'liquidation': 'волатильность: безопасное плечо ниже 3X', 'target': 'цель системы уже пройдена',
            'nobar': 'система входит, но свеча дня ещё не прочитана', 'exit': 'система вышла сегодня'}
+LEADS_TXT = 'Открытую позицию ведёт эта строка, всё ниже — расчёт новой сделки.'
+AUGUST_TXT = ('ПРОТИВ СТРУКТУРЫ', 'ВНИМАНИЕ', 'СОЗРЕЕТ', 'ЗАЩИТА ПОЗИЦИИ', 'ОТКУДА ПЛЕЧО', 'Жёстче всего', 'структурн',
+              'выше порога', 'в порог ', 'горизонт 7 дней', 'катализаторов')
+SYSTEM_TXT = ('стопом системы', 'стоп системы|', 'Половина на цели', 'от капитала', 'закрой половину', 'даёт система')
 ENTRIES = [('enter', side, m) for side in (1, -1) for m in (0.0, 0.5, -0.5, -0.97, -1.03, 1.9, 3.9, 4.1)]
 KINDS = ENTRIES + [('touched', 1, 0.3), ('touched', -1, 0.3), ('wild', 1, 0.0), ('wild', -1, 0.0), ('flat', 0, 0.3),
                    ('flat', 0, -0.3), ('flat', 0, 0.7), ('hold', 1, 0.1), ('hold', -1, 0.1), ('stopped', -1, 0.1),
-                   ('scaled', 1, 0.1), ('exit', 1, 0.0), ('short', 0, 0.0), ('unread', 0, 0.0)]
+                   ('scaled', 1, 0.1), ('exit', 1, 0.0), ('short', 0, 0.0), ('unread', 0, 0.0),
+                   ('young', 1, 0.0)]            # entered under ninety days old, as GRAM was on 27.09.2026
 
 
 def world107(kind, side, m, rnd, px):
@@ -888,9 +909,9 @@ def world107(kind, side, m, rnd, px):
     then closes moved by so many quiet days' ranges. m places the price now: in ATR from today's open where the coin is
     entered, in quiet ranges from its close elsewhere."""
     a = 0.14 if kind == 'wild' else rnd.uniform(0.02, 0.06)
-    moves = {'enter': [0.9], 'touched': [0.9], 'wild': [0.9], 'hold': [0.9, 0.2, -0.1, 0.1], 'stopped': [0.9, 0.2, -0.1, 0.1],
+    moves = {'enter': [0.9], 'young': [0.9], 'touched': [0.9], 'wild': [0.9], 'hold': [0.9, 0.2, -0.1, 0.1], 'stopped': [0.9, 0.2, -0.1, 0.1],
              'scaled': [0.9] + [0.7] * 8, 'exit': [0.9] + [0.7] * 8 + [0.05] * 22 + [-1.2]}.get(kind, [])
-    days = [(px, px * (1 + a / 2), px * (1 - a / 2), px)] * (50 if kind == 'short' else 90)
+    days = [(px, px * (1 + a / 2), px * (1 - a / 2), px)] * {'short': 50, 'young': 60}.get(kind, 90)
     c = px
     for k in moves:
         o, c = c, c * (1 + side * k * a)
@@ -940,6 +961,8 @@ def case107(seed):
         item = {'d': states.stamp(NOW107 + 3 * DAY), 't': 'EVENT', 'dir': 'short' if st['state'] == 'long' else 'long'}
         c['veto'], c['disputed'] = [json.dumps({'v': 1, 'items': {x[:-4]: [dict(item, conf=w)]}}) for w in ('confirmed', 'disputed')]
         c['touch'] = [x, st['stop'], prices[x]]
+        c['own'] = [[x[:-4], st['state'], p] for p in ((rows[x]['limit'] + st['stop']) / 2, 2 * st['entry'] - rows[x]['limit'],
+                                                     2 * st['stop'] - rows[x]['limit'])]
     else:
         c['veto'] = c['disputed'] = '{"v":1,"items":{}}'
     return c, dict(names=names, prices=prices, plan=plan, rows=rows, now=now, target=target, trade=trade, today=dict(
@@ -976,19 +999,23 @@ def audit107(rec, case, want):
         cd = want['now'][s]
         return cd['refusal'] or ('target' if s in want['target'] else None)
 
+    def deal(s, side):
+        """Whether the press's card of the coin stands unrefused on this side."""
+        return bool(kind(s) in ('enter', 'stop') and plan[s].get('entry_due') and plan[s]['state'] == side and refusal(s) is None)
+
     # 17. the entry is the press's card, no more and no less
     for s in listed:
         for side in ('long', 'short'):
             r, b = live[side]['rows'][s[:-4]], live[side]['boards'][s[:-4]]
             card, mine = live[side]['cards'].get(s[:-4]), plan[s].get('state') == side
-            trade = kind(s) in ('enter', 'stop') and plan[s].get('entry_due') and mine and refusal(s) is None
-            ck((r['action'] == 'trade') == bool(trade), '%s %s is %s (%s), the press says %r'
+            trade = deal(s, side)
+            ck((r['action'] == 'trade') == trade, '%s %s is %s (%s), the press says %r'
                % (s, side, r['action'], r['why'], want['now'][s]['refusal'] if s in want['now'] else None))
             flip = live['short' if side == 'long' else 'long']['flips'][s[:-4]]
             for where, got in (('card', card), ('board', b), ('board opened from the other list', flip)):
                 line = text(got['plan']) if got else None
                 exp = ENTRY_TXT + (' не ниже ' if side == 'long' else ' не выше ') + ' \u00b7 '.join(
-                    [usd(rows[s]['limit']), 'СТОП ' + usd(rows[s]['stop']), 'ЦЕЛЬ ' + usd(rows[s]['target'])]) if trade else None
+                    [usd(rows[s]['limit']), 'СТОП ' + usd(rows[s]['stop']), 'ЦЕЛЬ ' + usd(want['now'][s]['target'])]) if trade else None
                 ck((line or '').split('Сначала')[0] == (exp or '') and (not trade or 'Анализ рынка' in line),
                    '%s %s: the %s prints %r for %r' % (s, side, where, line, exp))
             if not trade and mine and plan[s].get('entry_due') and s in rows:
@@ -1004,7 +1031,7 @@ def audit107(rec, case, want):
         want_txt = {'none': 'СИСТЕМА: НЕТ ДАННЫХ', 'wait': 'СИСТЕМА ЖДЁТ', 'exit': 'СИСТЕМА ВЫШЛА СЕГОДНЯ',
                     'stop': 'СТОП СИСТЕМЫ СРАБОТАЛ', 'enter': 'СИСТЕМА ВХОДИТ СЕГОДНЯ: %s' % name, 'hold': 'СИСТЕМА: %s' % name}[k]
         ck(said.startswith(want_txt), '%s is %s and the card says %r' % (s, k, said))
-        for v in ([st['long_trigger'], st['short_trigger']] if k == 'wait' else [row['stop']] if k in ('stop', 'hold') else []):
+        for v in ([st['long_trigger'], st['short_trigger']] if k == 'wait' else [row['stop']] if k in ('stop', 'hold', 'enter') else []):
             ck(usd(v) in said, '%s lost %s: %r' % (s, usd(v), said))
         if k == 'hold':
             ck((usd(row['exit_level']) in said) == (side * (row['exit_level'] - row['stop']) > 0),
@@ -1012,8 +1039,9 @@ def audit107(rec, case, want):
             ck(('цель взята' in said) == ('scale_date' in row), '%s and its target: %r' % (s, said))
         for sd in ('long', 'short'):
             r = live[sd]['rows'][s[:-4]]
+            here = said.replace(' \u00b7 стоп ' + usd(row['stop']), '') if deal(s, sd) else said      # the plan line under it says the stop
             for where, got in (('card', live[sd]['cards'].get(s[:-4])), ('board', live[sd]['boards'][s[:-4]])):
-                ck(got is None or text(got['sys']) == said, '%s %s: the %s says %r' % (s, sd, where, got))
+                ck(got is None or text(got['sys']) == here, '%s %s: the %s says %r' % (s, sd, where, got['sys']))
             if k in ('enter', 'hold'):
                 ck(r['closed'] == (sd != st['state']), '%s held %s is %s on the %s list' % (s, st['state'], r['closed'], sd))
             if k == 'enter':
@@ -1038,6 +1066,34 @@ def audit107(rec, case, want):
         'ждут сигнала', 'flat'))), 'the list says %r' % top)
     enter = [s for s in listed if s in rows and plan[s].get('entry_due')]
     ck(all('%s %s' % (s[:-4], 'ЛОНГ' if plan[s]['state'] == 'long' else 'ШОРТ') in top[0] for s in enter), 'the list names %r of %r' % (top, enter))
+
+    # 21. the board of the trade the system enters is that trade and no other
+    for s in listed:
+        for side, other in (('long', 'short'), ('short', 'long')):
+            b, flip = live[side]['boards'][s[:-4]]['text'], live[other]['flips'][s[:-4]]['text']
+            ck(re.sub(r'#\d+ · ', '', b) == re.sub(r'#\d+ · ', '', flip), '%s %s: two boards of one trade' % (s, side))
+            ours = deal(s, side)
+            for w in AUGUST_TXT if ours else SYSTEM_TXT:
+                ck(w not in b, '%s %s, %s: the board still says «%s»' % (s, side, 'entered' if ours else kind(s), w))
+            ck((LEADS_TXT in b) == (not ours and kind(s) in ('hold', 'enter') and plan[s]['state'] == side),
+               '%s %s, %s: which stop leads is %s' % (s, side, kind(s), 'said' if LEADS_TXT in b else 'not said'))
+            if not ours:
+                continue
+            st, cd, px = rows[s], want['now'][s], want['prices'][s]
+            gap, far, qty = abs(px - st['stop']), abs(cd['target'] - px), 300 / px                    # 100 USDT at 3X
+            for line in ('ПОТОЛОК|%dX|Ликвидация остаётся за стопом системы' % min(cd['lmax'], 7),
+                         'ПОРА ВЫХОДИТЬ|%s|%.1f%% от входа · стоп системы|' % (usd(st['stop']), gap / px * 100),
+                         'Выход по стопу %s|−$%.2f|' % (usd(st['stop']), qty * gap),
+                         'Половина на цели %s|+$%.2f|' % (usd(cd['target']), qty * far * 0.5),
+                         'Риск / прибыль|1 : %.1f|На цели закрой половину' % (far / gap)):
+                ck(line in b, '%s %s: the board lost «%s»' % (s, side, line))
+    if case.get('own'):
+        (x, side, _), (late, own, past) = case['own'][0], rec['own']
+        mine = BOOK.card_of(plan[x + 'USDT'], case['own'][1][2])['target']
+        ck('|ВХОД УПУЩЕН|Система входит %s %s.|' % ('не ниже' if side == 'long' else 'не выше', usd(rows[x + 'USDT']['limit'])) in late
+           and 'ПОТОЛОК' not in late and 'выше потолка' in late, '%s entered half-way to its stop: %r' % (x, late[:300]))
+        ck('|Половина на цели %s|' % usd(mine) in own and '|1 : 2.0|' in own, '%s entered at a price of his own: its target is not %s' % (x, usd(mine)))
+        ck('|Для такой цены входа у системы нет цели.|' in past and 'ПОТОЛОК' not in past, '%s entered past its stop' % x)
 
     # 19. a closed layer: no entry anywhere, and the reason over the list and on the board
     for step, why in (('net', 'нет связи'), ('404', 'HTTP 404'), ('broken', 'файл не разобрался'), ('schema', 'версия схемы не 1'),
