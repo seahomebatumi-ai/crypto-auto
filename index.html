@@ -2769,7 +2769,7 @@ function boardHtml(row, pos) {
     var E  = st ? st.price : cur;
     // The day the system enters, on its side, the board is that trade and no other (TZ-108).
     var plan = bv.vd ? bv.vd.plan : null;
-    var dec = false ? systemDecision(plan, E, isLong, cd.volatility) : leverageDecision(cd, E, isLong, btcStats);
+    var dec = plan ? systemDecision(plan, E, isLong, cd.volatility) : leverageDecision(cd, E, isLong, btcStats);
 
     // Предупреждения, которые раньше жили в блоке входа.
     if (dec.inv && dec.inv.src === 'вход') {
