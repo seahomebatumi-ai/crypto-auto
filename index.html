@@ -945,7 +945,7 @@ function systemStatus(pair, cur, nowMs) {
     if (out.side * (cur - st.stop) <= 0) sysTouched[key] = true;
     if (st.exit_due) out.kind = 'out';
     else if (sysTouched[key] || (bar && (out.side > 0 ? bar.lo <= st.stop : bar.hi >= st.stop))) out.kind = 'stop';
-    else out.kind = st.entry_due ? 'enter' : 'hold';
+    else out.kind = 'enter';
     return out;
 }
 
