@@ -15,3 +15,4 @@ crypto-radar.timer
 crypto-liq.service
 crypto-whales.service
 crypto-alarm.service
+crypto-states.timer

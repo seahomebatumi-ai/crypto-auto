@@ -173,6 +173,14 @@
         .side-btn.a-none { color: #000; background: #c7c7cc; }
         .reason-line { font-size: 0.76em; color: var(--cyan); margin: 3px 0 5px;
                        line-height: 1.35; padding-right: 84px; }
+        /* The system's sentence and its plan: clear of the card's right column, centred on the board. */
+        .sys-line, .plan-line { font-size: 0.78em; line-height: 1.45; padding-right: 110px; }
+        .sys-line  { color: #9a9aa8; margin: 3px 0 5px; }
+        .plan-line { font-weight: 700; letter-spacing: 0.02em; margin: 3px 0 5px; }
+        .plan-ask  { font-weight: 400; letter-spacing: 0; color: #c8c8d4; }
+        .bd-hero .sys-line, .bd-hero .plan-line {
+            position: relative; z-index: 1; text-align: center; padding-right: 0; margin-top: 10px;
+        }
         .qbtn {
             background: #26262c; border: 1px solid #3d3d47; color: #d0d0d8;
             padding: 7px 10px; border-radius: 8px; font-size: 11px;
@@ -870,6 +878,176 @@ function catalystBanner() {
          + why + '; \u0432\u0435\u0442\u043e \u043e\u0442\u043a\u043b\u044e\u0447\u0435\u043d\u043e</div>';
 }
 
+// ── The tested system's state (TZ-107, map §3.18) ──────────────────────────
+// What the trend system does on each coin: the side it holds, its stop and its exit, or the two closes it
+// waits for. vps/states.py writes the file after the daily close from vps/book.py, the function the archive
+// replays, the alert prints and the analysis takes its cards from; this page computes no level of it, it
+// compares the price with what it read (inv. 38). An entry prints on the day the system itself enters and on
+// no other. A file that does not stand on the last closed UTC day closes the layer: no entry on any card, and
+// one line over the list says why (inv. 40).
+var SYS        = null;     // { asof, lev_min, lev_max, rows: { pair: state } }
+var SYS_ERR    = null;
+var sysTouched = {};       // UTC day + pair -> true once the price itself was seen at that day's stop
+
+function systemApply(txt) {
+    var d;
+    try { d = JSON.parse(txt); }
+    catch (e) { SYS_ERR = '\u0444\u0430\u0439\u043b \u043d\u0435 \u0440\u0430\u0437\u043e\u0431\u0440\u0430\u043b\u0441\u044f'; return false; }
+    if (!d || d.v !== 1 || d.k !== 'states') { SYS_ERR = '\u0432\u0435\u0440\u0441\u0438\u044f \u0441\u0445\u0435\u043c\u044b \u043d\u0435 1'; return false; }
+    if (!d.rows || typeof d.rows !== 'object' || !has(d.lev_min) || !has(d.lev_max)) {
+        SYS_ERR = '\u0432 \u0444\u0430\u0439\u043b\u0435 \u043d\u0435\u0442 \u0441\u043e\u0441\u0442\u043e\u044f\u043d\u0438\u0439';
+        return false;
+    }
+    SYS = d;
+    SYS_ERR = null;
+    return true;
+}
+
+// Asked at the start and every five minutes, and only while the layer is closed: a day's states do not change.
+function loadSystem() {
+    if (systemLive(Date.now())) return;
+    fetch('states.json?t=' + Date.now())
+        .then(function(res) {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.text();
+        })
+        .then(function(txt) { if (systemApply(txt)) fetchLevels(); })
+        .catch(function(e) { SYS_ERR = /^HTTP/.test(e && e.message) ? e.message : '\u043d\u0435\u0442 \u0441\u0432\u044f\u0437\u0438'; })
+        .then(function() { update(); });
+}
+
+function utcDay(nowMs) { return Math.floor(nowMs / 86400000) * 86400000; }
+function systemLive(nowMs) {
+    return !!SYS && SYS.asof === new Date(utcDay(nowMs) - 86400000).toISOString().slice(0, 10);
+}
+function ddmm(iso) { return iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) : '?'; }
+
+// Today's bar of the perpetual, or null where it was not read today.
+function dayBarOf(pair, nowMs) {
+    var lv = perpLevels[pair];
+    return (lv && lv.day && lv.day.t === utcDay(nowMs)) ? lv.day : null;
+}
+
+// What the state means at this minute: 'down' the layer is closed, 'unread' this coin has no state, 'wait'
+// no position, 'hold', 'enter' a signal filled at today's open, 'out' the position today's open closed,
+// 'stop' the one whose stop today's bar or the price itself has reached.
+function systemStatus(pair, cur, nowMs) {
+    var out = { kind: 'down', side: 0, st: null };
+    if (!systemLive(nowMs)) return out;
+    var st = SYS.rows[pair];
+    out.kind = 'unread';
+    if (!st) return out;
+    out.st = st;
+    if (st.state === 'flat' && has(st.long_trigger) && has(st.short_trigger)) out.kind = 'wait';
+    if ((st.state !== 'long' && st.state !== 'short') || !has(st.stop) || !has(st.exit_level)) return out;
+    out.side = st.state === 'long' ? 1 : -1;
+    var bar = dayBarOf(pair, nowMs), key = utcDay(nowMs) + pair;
+    if (out.side * (cur - st.stop) <= 0) sysTouched[key] = true;
+    if (st.exit_due) out.kind = 'out';
+    else if (sysTouched[key] || (bar && (out.side > 0 ? bar.lo <= st.stop : bar.hi >= st.stop))) out.kind = 'stop';
+    else out.kind = st.entry_due ? 'enter' : 'hold';
+    return out;
+}
+
+// The layer over the August engine's verdict (§3.12): the score still orders the list, and the side, the
+// reason and the entry are the system's. A coin belongs to one side at most (inv. 30): the side held or
+// entered; with no position the side whose close stands nearer; where the system says neither, the verdict's
+// own. The entry passes the tests the analysis puts to the same card: the stop not reached today, the price
+// not half-way to it, the leverage of cardLev. directionVerdict stays as it is: the journal cuts it.
+function systemVerdict(v, pair, name, cur, isLong, nowMs) {
+    var out = {}, k, s = systemStatus(pair, cur, nowMs), st = s.st, mine = isLong ? 1 : -1;
+    for (k in v) if (Object.prototype.hasOwnProperty.call(v, k)) out[k] = v[k];
+    out.action = 'none'; out.wait = null; out.note = null; out.enter = false; out.plan = null;
+    if (s.kind === 'down')   { out.why = '\u0441\u043b\u043e\u0439 \u0441\u0438\u0441\u0442\u0435\u043c\u044b \u0437\u0430\u043a\u0440\u044b\u0442'; return out; }
+    if (s.kind === 'unread') { out.why = '\u043f\u043e \u043c\u043e\u043d\u0435\u0442\u0435 \u043d\u0435\u0442 \u0434\u0430\u043d\u043d\u044b\u0445 \u0441\u0438\u0441\u0442\u0435\u043c\u044b'; return out; }
+    if (s.kind === 'out')    { out.why = '\u0441\u0438\u0441\u0442\u0435\u043c\u0430 \u0432\u044b\u0448\u043b\u0430 \u0441\u0435\u0433\u043e\u0434\u043d\u044f'; return out; }
+    if (s.kind === 'stop')   { out.why = '\u0441\u0442\u043e\u043f \u0441\u0438\u0441\u0442\u0435\u043c\u044b \u0441\u0435\u0433\u043e\u0434\u043d\u044f \u0441\u0440\u0430\u0431\u043e\u0442\u0430\u043b'; return out; }
+    if (s.kind === 'wait') {
+        var near = st.long_trigger - cur <= cur - st.short_trigger ? 1 : -1;
+        out.closed = near !== mine;
+        out.why = near === mine ? '\u0441\u0438\u0441\u0442\u0435\u043c\u0430 \u0436\u0434\u0451\u0442 \u0441\u0438\u0433\u043d\u0430\u043b\u0430' : near > 0 ? '\u0431\u043b\u0438\u0436\u0435 \u0441\u0438\u0433\u043d\u0430\u043b \u0432 \u043b\u043e\u043d\u0433' : '\u0431\u043b\u0438\u0436\u0435 \u0441\u0438\u0433\u043d\u0430\u043b \u0432 \u0448\u043e\u0440\u0442';
+        return out;
+    }
+    out.closed = s.side !== mine;
+    if (out.closed) { out.why = s.side > 0 ? '\u0441\u0438\u0441\u0442\u0435\u043c\u0430 \u0432 \u043b\u043e\u043d\u0433\u0435' : '\u0441\u0438\u0441\u0442\u0435\u043c\u0430 \u0432 \u0448\u043e\u0440\u0442\u0435'; return out; }
+    if (s.kind === 'hold') {
+        out.why = (isLong ? '\u0441\u0438\u0441\u0442\u0435\u043c\u0430 \u0443\u0436\u0435 \u0432 \u043b\u043e\u043d\u0433\u0435, \u0432\u0445\u043e\u0434 \u0431\u044b\u043b ' : '\u0441\u0438\u0441\u0442\u0435\u043c\u0430 \u0443\u0436\u0435 \u0432 \u0448\u043e\u0440\u0442\u0435, \u0432\u0445\u043e\u0434 \u0431\u044b\u043b ') + ddmm(st.entry_date);
+        return out;
+    }
+    out.enter = true;
+    var cat = catalystCheck(name, isLong, nowMs);
+    out.why = cat.veto ? cat.veto
+        : !has(st.target) || !has(st.limit) || !has(st.vol) ? '\u043f\u043e \u043c\u043e\u043d\u0435\u0442\u0435 \u043d\u0435\u0442 \u0434\u0430\u043d\u043d\u044b\u0445 \u0441\u0438\u0441\u0442\u0435\u043c\u044b'
+        : !dayBarOf(pair, nowMs) ? '\u0441\u0438\u0441\u0442\u0435\u043c\u0430 \u0432\u0445\u043e\u0434\u0438\u0442, \u043d\u043e \u0441\u0432\u0435\u0447\u0430 \u0434\u043d\u044f \u0435\u0449\u0451 \u043d\u0435 \u043f\u0440\u043e\u0447\u0438\u0442\u0430\u043d\u0430'
+        : s.side * (cur - st.limit) < 0 ? '\u0446\u0435\u043d\u0430 \u0443\u0448\u043b\u0430 \u043a \u0441\u0442\u043e\u043f\u0443, \u0432\u0445\u043e\u0434 \u0443\u043f\u0443\u0449\u0435\u043d'
+        : cardLev(Math.abs(cur - st.stop) / cur, st.vol / cur, SYS.lev_max) < SYS.lev_min
+            ? '\u0432\u043e\u043b\u0430\u0442\u0438\u043b\u044c\u043d\u043e\u0441\u0442\u044c: \u0431\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0435 \u043f\u043b\u0435\u0447\u043e \u043d\u0438\u0436\u0435 ' + SYS.lev_min + 'X'
+        : s.side * (st.target - cur) <= 0 ? '\u0446\u0435\u043b\u044c \u0441\u0438\u0441\u0442\u0435\u043c\u044b \u0443\u0436\u0435 \u043f\u0440\u043e\u0439\u0434\u0435\u043d\u0430' : '';
+    if (out.why) return out;
+    out.action = 'trade';
+    out.note = cat.note;
+    out.plan = { stop: st.stop, target: st.target, limit: st.limit };
+    return out;
+}
+
+// What the system does on the coin, in one sentence: the same words on the card and on the board.
+function systemLine(pair, cur, nowMs) {
+    var s = systemStatus(pair, cur, nowMs), st = s.st, up = s.side > 0;
+    if (s.kind === 'down') return '';
+    var head = function(txt, c, cls) {
+        return '<span class="' + (cls || '') + '" style="color:' + c + ';font-weight:800;">' + txt + '</span>';
+    };
+    var far = function(level, side) {
+        return fmtP(level) + ' (' + (side * (cur - level) > 0 ? '\u0446\u0435\u043d\u0430 \u0443\u0436\u0435 \u0442\u0430\u043c' : pctTxt(level / cur - 1)) + ')';
+    };
+    var side = up ? '\u041b\u041e\u041d\u0413' : '\u0428\u041e\u0420\u0422', col = up ? 'var(--green)' : 'var(--red)', txt;
+    if (s.kind === 'unread')     txt = head('\u0421\u0418\u0421\u0422\u0415\u041c\u0410: \u041d\u0415\u0422 \u0414\u0410\u041d\u041d\u042b\u0425', '#888');
+    else if (s.kind === 'wait')  txt = head('\u0421\u0418\u0421\u0422\u0415\u041c\u0410 \u0416\u0414\u0401\u0422', '#c8c8d4') + ' \u00b7 \u043b\u043e\u043d\u0433 \u0432\u044b\u0448\u0435 ' + far(st.long_trigger, 1)
+                                     + ' \u00b7 \u0448\u043e\u0440\u0442 \u043d\u0438\u0436\u0435 ' + far(st.short_trigger, -1);
+    else if (s.kind === 'out')   txt = head('\u0421\u0418\u0421\u0422\u0415\u041c\u0410 \u0412\u042b\u0428\u041b\u0410 \u0421\u0415\u0413\u041e\u0414\u041d\u042f', '#c8c8d4') + (up ? ' \u00b7 \u043b\u043e\u043d\u0433 \u0437\u0430\u043a\u0440\u044b\u0442' : ' \u00b7 \u0448\u043e\u0440\u0442 \u0437\u0430\u043a\u0440\u044b\u0442');
+    else if (s.kind === 'stop')  txt = head('\u0421\u0422\u041e\u041f \u0421\u0418\u0421\u0422\u0415\u041c\u042b \u0421\u0420\u0410\u0411\u041e\u0422\u0410\u041b', '#c8c8d4') + ' ' + fmtP(st.stop)
+                                     + (up ? ' \u00b7 \u043b\u043e\u043d\u0433 \u0437\u0430\u043a\u0440\u044b\u0442' : ' \u00b7 \u0448\u043e\u0440\u0442 \u0437\u0430\u043a\u0440\u044b\u0442');
+    else if (s.kind === 'enter') txt = head('\u0421\u0418\u0421\u0422\u0415\u041c\u0410 \u0412\u0425\u041e\u0414\u0418\u0422 \u0421\u0415\u0413\u041e\u0414\u041d\u042f: ' + side, col, 'light-blink');
+    else txt = head('\u0421\u0418\u0421\u0422\u0415\u041c\u0410: ' + side, col) + ' \u0441 ' + ddmm(st.entry_date) + (st.scale_date ? ' \u00b7 \u0446\u0435\u043b\u044c \u0432\u0437\u044f\u0442\u0430' : '')
+             + ' \u00b7 \u0441\u0442\u043e\u043f ' + fmtP(st.stop) + (s.side * (st.exit_level - st.stop) > 0
+                 ? (up ? ' \u00b7 \u0432\u044b\u0445\u043e\u0434 \u043d\u0438\u0436\u0435 ' : ' \u00b7 \u0432\u044b\u0445\u043e\u0434 \u0432\u044b\u0448\u0435 ') + fmtP(st.exit_level) : '');
+    return '<div class="sys-line">' + txt + '</div>';
+}
+
+// One line over the list in every mode: the layer is closed and why, or what the system does today.
+function systemBanner(nowMs) {
+    var why, col = 'var(--red)', day = 86400000;
+    if (!systemLive(nowMs)) {
+        if (!SYS) why = SYS_ERR || '\u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0430';
+        else if (nowMs - utcDay(nowMs) < 1800000 && SYS.asof === new Date(utcDay(nowMs) - 2 * day).toISOString().slice(0, 10)) {
+            why = '\u0434\u0435\u043d\u044c \u0437\u0430\u043a\u0440\u044b\u043b\u0441\u044f, \u0438\u0434\u0451\u0442 \u043f\u0435\u0440\u0435\u0441\u0447\u0451\u0442';
+            col = 'var(--accent)';
+        } else why = '\u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0438\u0439 \u0440\u0430\u0441\u0447\u0451\u0442 \u043d\u0430 \u0437\u0430\u043a\u0440\u044b\u0442\u0438\u0435 ' + ddmm(SYS.asof) + (SYS_ERR ? ', ' + SYS_ERR : '');
+        return warnLine('\u0421\u041e\u0421\u0422\u041e\u042f\u041d\u0418\u0415 \u0421\u0418\u0421\u0422\u0415\u041c\u042b \u041d\u0415\u0414\u041e\u0421\u0422\u0423\u041f\u041d\u041e \u2014 ' + why + '. \u0412\u0445\u043e\u0434\u043e\u0432 \u043f\u043e \u043a\u0430\u043b\u044c\u043a\u0443\u043b\u044f\u0442\u043e\u0440\u0443 \u043d\u0435\u0442', col);
+    }
+    var enter = [], n = { long: 0, short: 0, flat: 0 };
+    tokens.forEach(function(t) {
+        var st = SYS.rows[t.s];
+        if (!st || st.exit_due) return;
+        if (st.entry_due) enter.push(t.name + (st.state === 'long' ? ' \u041b\u041e\u041d\u0413' : ' \u0428\u041e\u0420\u0422'));
+        else if (has(n[st.state])) n[st.state]++;
+    });
+    return warnLine('\u0421\u0418\u0421\u0422\u0415\u041c\u0410, \u0437\u0430\u043a\u0440\u044b\u0442\u0438\u0435 ' + ddmm(SYS.asof) + ' \u2014 '
+        + (enter.length ? '\u0432\u0445\u043e\u0434\u0438\u0442 \u0441\u0435\u0433\u043e\u0434\u043d\u044f: ' + enter.join(', ') : '\u0432\u0445\u043e\u0434\u043e\u0432 \u0441\u0435\u0433\u043e\u0434\u043d\u044f \u043d\u0435\u0442')
+        + ' \u00b7 \u0432 \u043b\u043e\u043d\u0433\u0435 ' + n.long + ' \u00b7 \u0432 \u0448\u043e\u0440\u0442\u0435 ' + n.short + ' \u00b7 \u0436\u0434\u0443\u0442 \u0441\u0438\u0433\u043d\u0430\u043b\u0430 ' + n.flat
+        + '. \u0421\u0438\u0433\u043d\u0430\u043b \u0438 \u0432\u044b\u0445\u043e\u0434 \u2014 \u043f\u043e \u0437\u0430\u043a\u0440\u044b\u0442\u0438\u044e \u0434\u043d\u044f \u0432 04:00, \u0441\u0442\u043e\u043f \u2014 \u0441\u0440\u0430\u0437\u0443', enter.length ? 'var(--green)' : '#c8c8d4');
+}
+
+// While the system decides, the regime is a fact about the market and no permission: its name stays, the
+// clause that opened or closed a side goes.
+function regimeFact(reg, isLong) {
+    var parts = regimeBanner(reg, isLong).split('</div>');
+    if (!reg.known) return parts.join('</div>');
+    parts[0] = parts[0].replace(/ \u2014 .*$/, ' \u2014 \u0444\u043e\u043d \u0440\u044b\u043d\u043a\u0430, \u0441\u0434\u0435\u043b\u043a\u0443 \u0440\u0435\u0448\u0430\u0435\u0442 \u0441\u0438\u0441\u0442\u0435\u043c\u0430')
+                       .replace(/var\(--(green|red|accent)\)/g, reg.mode === 'stress' ? 'var(--accent)' : '#888');
+    return parts.join('</div>');
+}
+
 // ── Ticker: Binance USD-M perpetuals, one request ──────────────────────────
 // Every number the board prints comes from the perpetual the owner trades,
 // BTC included (owner's decision of 11.12.2026, map §3.14, inv. 5, 12). The
@@ -911,7 +1089,8 @@ var LEVEL_BARS       = 90;
 var LEVEL_BARS_30    = 30;
 var LEVEL_TTL_MS     = 3600000;
 var LEVEL_MAX_AGE_MS = 86400000;
-var perpLevels       = {};      // pair -> { min90, max90, min30, max30, at }
+var LEVEL_TTL_IN_MS  = 240000;    // a pair the system enters today: its bar decides the entry
+var perpLevels       = {};      // pair -> { min90, max90, min30, max30, at, day }
 var levelsTried      = false;   // the first pass has ended
 
 function levelPairs() { return [{ name: 'BTC', s: 'BTCUSDT' }].concat(tokens); }
@@ -958,11 +1137,17 @@ function withLevels(cd, lv, hi24, lo24) {
     return out;
 }
 
+// The day still forming, the last row of the same answer: the system's stop is an intraday one.
+function dayOf(bars) {
+    var b = bars[bars.length - 1];
+    return { t: parseInt(b[0], 10), hi: parseFloat(b[2]), lo: parseFloat(b[3]) };
+}
+
 function fetchLevels() {
     var now = Date.now(), left = 0;
     levelPairs().forEach(function(t) {
-        var p = t.s;
-        if (perpLevels[p] && now - perpLevels[p].at < LEVEL_TTL_MS) return;
+        var p = t.s, st = systemLive(now) ? SYS.rows[p] : null;
+        if (perpLevels[p] && now - perpLevels[p].at < (st && st.entry_due ? LEVEL_TTL_IN_MS : LEVEL_TTL_MS)) return;
         left++;
         fetch(levelsUrl(p))
             .then(function(res) {
@@ -971,7 +1156,7 @@ function fetchLevels() {
             })
             .then(function(bars) {
                 var lv = levelsOf(bars);
-                if (lv) { lv.at = Date.now(); perpLevels[p] = lv; }
+                if (lv) { lv.at = Date.now(); lv.day = dayOf(bars); perpLevels[p] = lv; }
             })
             .catch(function() {})
             .then(function() {
@@ -1056,6 +1241,7 @@ document.addEventListener('visibilitychange', function() {
         fetchFundingRates();
         fetchFundingHours();
         fetchLevels();
+        loadSystem();
     }
 });
 
@@ -1317,13 +1503,15 @@ function sideRelevant(pos, isLong) {
 // Why a scored row leaves the ranked list of the pressed side, or '' when it
 // stays (TZ-95). The order is the precedence, so a folded row belongs to
 // exactly one group: 'side' — the regime layer gave the coin no place on this
-// side (directionVerdict's `closed`), the owner's rule of 11.12.2026 that one
+// side (the verdict's `closed`), the owner's rule of 11.12.2026 that one
 // coin is ranked on one side at most (inv. 30); 'low' — a score under TIER_MIN
 // (inv. 36); 'pos' — the wrong edge of its 90-day range. Degraded rows never
-// fold: they are operational warnings, not candidates.
+// fold: they are operational warnings, not candidates; nor does a coin the
+// system enters today (TZ-107), whatever its score or its place in the range.
 function offWhyOf(row, isLong) {
     if (row.state !== 'ok' || !row.cd || !row.coin) return '';
     if (row.vd && row.vd.closed) return 'side';
+    if (row.vd && row.vd.enter) return '';
     if (!row.sc || !has(row.sc.score) || row.sc.score < TIER_MIN) return 'low';
     if (!sideRelevant(rangePos(row.cd, row.cur), isLong)) return 'pos';
     return '';
@@ -1551,6 +1739,14 @@ function liqTouchProb(vol, L, isLong, hours) {
 function lStruct(dist, vol) {
     var den = dist + RISK_Z * vol * Math.sqrt(H_REACT) + LIQ_MMR;
     return den > 0 ? 1 / den : null;
+}
+
+// Плечо карточки, чей стоп стоит на расстоянии dist при часовой волатильности vol, под потолком владельца:
+// карточки анализа (vps/press.py) и вход этой страницы берут его отсюда (инв. 38). Ноль — плечо не выдаётся.
+function cardLev(dist, vol, levMax) {
+    if (!(vol > 0) || vol >= VOL_STOP) return 0;
+    var L = Math.floor(Math.min(lStruct(dist, vol) || 0, levMax));
+    return vol >= VOL_HARD ? Math.min(L, 2) : L;
 }
 
 // Потолок по ШУМУ: 10% вероятности касания за 7 суток, если не выйти вовсе.
@@ -2285,6 +2481,8 @@ function directionVerdict(cd, pair, name, cur, p24, qv, isLong, reg, dec, hi24, 
 // Прежний порядок «сначала торгуемые» ронял лучшего кандидата вниз, если
 // его вход требовал отката: LIT со счётом выше ETH стоял под ним.
 function byScore(a, b) {
+    var ea = (a.vd && a.vd.enter) ? 1 : 0, eb = (b.vd && b.vd.enter) ? 1 : 0;
+    if (ea !== eb) return eb - ea;                  // what the system enters today first (TZ-107)
     var ga = (a.sc && has(a.sc.score)) ? a.sc.score : -1;
     var gb = (b.sc && has(b.sc.score)) ? b.sc.score : -1;
     if (Math.abs(gb - ga) > 0.05) return gb - ga;
@@ -2423,49 +2621,18 @@ function regimeBanner(reg, isLong) {
     return out;
 }
 
-// Строка плана сделки. Печатается ТОЛЬКО когда модель сделку разрешила
-// (`trade` или `wait`) и только для тиров Сильный/Средний — требование Босса
-// 20.08. Ни одно число здесь не вычисляется заново: цель — тот же экстремум
-// 90д, что берёт `tradeGeometry`, R:R — тот же `geo.rr` (инв. 20).
-// При `action === 'none'` строка пуста: печатать «вход» там, где движок
-// отказал, значило бы выдумать рекомендацию.
-//
-// TZ-33. THE STOP IS THE ANCHORED ONE — `vd.decA.inv.price`, the decision taken
-// at the price this very line names as the entry. It was `dec.inv.price` until
-// TZ-33, i.e. the decision taken at `cur`, and on a `ЖДАТЬ` row that printed an
-// entry from one price beside a stop from another: invalidationInfo clips its
-// distance FROM AN ENTRY, so the published distance sat under the INV_FLOOR_SD
-// floor on every waiting card. On a `СЕЙЧАС` row the anchor IS `cur`, `decA` is
-// `dec` object-identically, and nothing on the line moves. `row.dec` is left
-// alone deliberately: the board, the card and every leverage control read it
-// (инв. 14) and this line is the only surface the anchored decision reaches.
+// The plan line: the trade the system enters today, in the system's own numbers (TZ-107): the price past
+// which it is too late, the stop, the target. It prints on no other day and for no score, and no number here
+// is computed anew: they are systemVerdict's, so the card and the board print one plan (inv. 33, 35). News
+// and the large players' side are read by the analysis alone, so the line sends to it before the trade.
 function planLine(row, isLong) {
-    if (!row.vd || !row.sc || !has(row.sc.score)) return '';
-    if (row.sc.score < TIER_MID) return '';
-    var act = row.vd.action;
-    if (act !== 'trade' && act !== 'wait') return '';
-    var geo = row.vd.geo;
-    if (!geo) return '';
-    var tgt = isLong ? row.cd.max_price : row.cd.min_price;
-    if (!has(tgt) || !(tgt > 0) || (isLong ? tgt <= 0 : false)) return '';
-    var out = [];
-    if (act === 'trade') {
-        out.push('<span class="light-blink" style="color:var(--green);font-weight:800;">'
-               + '\u0412\u0425\u041e\u0414 \u0421\u0415\u0419\u0427\u0410\u0421</span>');
-    } else {
-        if (!has(row.vd.wait)) return '';
-        out.push('<span class="light-blink" style="color:var(--orange);font-weight:800;">'
-               + '\u0412\u0425\u041e\u0414 ' + fmtP(row.vd.wait) + '</span>');
-    }
-    out.push('<span style="color:var(--green);">\u0426\u0415\u041b\u042c ' + fmtP(tgt) + '</span>');
-    var decA = row.vd.decA;
-    if (decA && decA.inv && has(decA.inv.price) && decA.inv.price > 0) {
-        out.push('<span style="color:var(--red);">\u0421\u0422\u041e\u041f ' + fmtP(decA.inv.price) + '</span>');
-    }
-    if (has(geo.rr)) out.push('<span style="color:#9a9aa8;">R:R 1:' + geo.rr.toFixed(1) + '</span>');
-    // The right column belongs to the card's absolute labels, exactly as on .reason-line.
-    return '<div style="font-size:0.78em;font-weight:700;letter-spacing:0.02em;'
-         + 'margin:3px 0 5px;line-height:1.5;padding-right:110px;">' + out.join(' \u00B7 ') + '</div>';
+    var p = row.vd ? row.vd.plan : null;
+    if (!p || row.vd.action !== 'trade') return '';
+    return '<div class="plan-line"><span class="light-blink" style="color:var(--green);">' + '\u0412\u0425\u041e\u0414 \u0421\u0415\u0419\u0427\u0410\u0421' + '</span>'
+         + (isLong ? ' \u043d\u0435 \u043d\u0438\u0436\u0435 ' : ' \u043d\u0435 \u0432\u044b\u0448\u0435 ') + fmtP(p.limit)
+         + ' \u00B7 <span style="color:var(--red);">' + '\u0421\u0422\u041e\u041f ' + fmtP(p.stop) + '</span>'
+         + ' \u00B7 <span style="color:var(--green);">' + '\u0426\u0415\u041b\u042c ' + fmtP(p.target) + '</span>'
+         + '<div class="plan-ask">' + '\u0421\u043d\u0430\u0447\u0430\u043b\u0430 \u00ab\u0410\u043d\u0430\u043b\u0438\u0437 \u0440\u044b\u043d\u043a\u0430\u00bb: \u043d\u043e\u0432\u043e\u0441\u0442\u0438 \u0438 \u043a\u0440\u0443\u043f\u043d\u044b\u0445 \u0438\u0433\u0440\u043e\u043a\u043e\u0432 \u043a\u0430\u043b\u044c\u043a\u0443\u043b\u044f\u0442\u043e\u0440 \u043d\u0435 \u0432\u0438\u0434\u0438\u0442' + '</div></div>';
 }
 
 // Режим последнего рендера — читается доской, не пересчитывается там (инв. 15).
@@ -2553,6 +2720,7 @@ function boardVerdict(row, isLong) {
     var vd = directionVerdict(cd, t.s, t.name, row.cur, parseFloat(coin.priceChangePercent),
                               parseFloat(coin.quoteVolume), isLong, reg, dec,
                               row.hi24, row.lo24, residual7(cd, btcStats), null, btcStats);
+    vd = systemVerdict(vd, t.s, t.name, row.cur, isLong, Date.now());
     return { vd: vd, sc: has(vd.score) ? { score: vd.score, reasons: vd.reasons } : null };
 }
 
@@ -2603,7 +2771,7 @@ function boardHtml(row, pos) {
        + (has(cd.volatility) ? ' \u00B7 Vol ' + (cd.volatility * 100).toFixed(2) + '%/\u0447' : '')
        + '</div></div>';
 
-    h += '<div class="bd-wrap">' + tickBanner();
+    h += '<div class="bd-wrap">' + tickBanner() + (systemLive(Date.now()) ? '' : systemBanner(Date.now()));
 
 
     var sHero = '';
@@ -2629,6 +2797,7 @@ function boardHtml(row, pos) {
        + '<span class="bd-k">\u0412\u044B\u0431\u0440\u0430\u043D\u043E</span>'
        + '<span class="bd-v" style="color:' + (okSelHero ? 'var(--green)' : 'var(--red)') + ';font-size:1.15em;">'
        + currentLev + 'X ' + (okSelHero ? '\u2713 \u043F\u0440\u043E\u0445\u043E\u0434\u0438\u0442' : '\u2715 \u0432\u044B\u0448\u0435 \u043F\u043E\u0442\u043E\u043B\u043A\u0430') + '</span></div>';
+    sHero += systemLine(pair, cur, Date.now()) + planLine(bv, isLong);
     sHero += '<div class="bd-seg">'
        + '<button class="bd-sbtn' + (isLong ? ' on-long' : '') + '" onclick="setBoardSide(\'long\')">\u041B\u041E\u041D\u0413</button>'
        + '<button class="bd-sbtn' + (isLong ? '' : ' on-short') + '" onclick="setBoardSide(\'short\')">\u0428\u041E\u0420\u0422</button>'
@@ -3561,6 +3730,7 @@ function update() {
             row.vd  = directionVerdict(row.cd, t.s, t.name, curP, p24v, qvv, isLong,
                                        reg, row.dec, hi24, lo24,
                                        residual7(row.cd, btcStats), null, btcStats);
+            row.vd  = systemVerdict(row.vd, t.s, t.name, curP, isLong, nowMs);
             row.sc  = has(row.vd.score)
                     ? { score: row.vd.score, reasons: row.vd.reasons } : null;
         }
@@ -3618,8 +3788,8 @@ function update() {
     // Unconditional, unlike the regime banner: a layer that is off has to say so
     // whichever side is selected, and it is an operational warning, not a
     // candidate (same standing as the degraded rows, inv. 36 / 40).
-    html += tickBanner() + levelsBanner() + catalystBanner();
-    if (sideOn) html += regimeBanner(reg, isLong);
+    html += tickBanner() + levelsBanner() + catalystBanner() + systemBanner(nowMs);
+    if (sideOn) html += systemLive(nowMs) ? regimeFact(reg, isLong) : regimeBanner(reg, isLong);
 
     shownRows.forEach(function(row, pos) {
         var t = row.t;
@@ -3818,7 +3988,7 @@ function update() {
         if (sideOn && row.vd && (row.vd.why || (row.sc && row.sc.reasons.length))) {
             reasonHtml = '<div class="reason-line">' + verdictLine(row) + '</div>';
         }
-        if (sideOn) reasonHtml = planLine(row, isLong) + reasonHtml;
+        reasonHtml = systemLine(t.s, cur, nowMs) + (sideOn ? planLine(row, isLong) : '') + reasonHtml;
 
         // Блок входа переехал в полноэкранную доску: карточка остаётся витриной.
         // Подпись кнопки следует за режимом (правка Босса 09.08).
@@ -3893,7 +4063,7 @@ function update() {
         var nCand = 0;
         for (var ci = 0; ci < shownRows.length; ci++) {
             var cr = shownRows[ci];
-            if (!cr.off && cr.sc && has(cr.sc.score) && cr.sc.score >= TIER_MIN) nCand++;
+            if (!cr.off && ((cr.vd && cr.vd.enter) || (cr.sc && has(cr.sc.score) && cr.sc.score >= TIER_MIN))) nCand++;
         }
         // Деградированные строки (нет пары / мёртвый рынок / нет метрик) НЕ
         // прячутся: это операционные предупреждения, а не кандидаты.
@@ -3942,6 +4112,7 @@ function update() {
 
 function init() {
     loadCatalysts();
+    loadSystem();
     applySavedOrder();
     renderButtons();
     fetchBotData();
@@ -3955,6 +4126,7 @@ function init() {
     setInterval(fetchFundingHours,   3600000);
     // Every five minutes, and only a pair with no set or one older than LEVEL_TTL_MS is asked.
     setInterval(fetchLevels,          300000);
+    setInterval(loadSystem,           300000);
     setInterval(updateFreshnessDisplay, 30000);
 }
 

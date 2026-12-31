@@ -27,17 +27,28 @@ Checks per scenario
  14  funding prints its true interval, and a 4-hour coin's week costs twice as
      much as an 8-hour coin's at the same rate
  15  prices that stopped updating say so: header, list and open board
- 16  the plan line keeps clear of the card's right column
-Checks 11-15 run production's own fetchers on a stub network (inv. 48).
+ 16  the system's sentence and the plan line keep clear of the card's right column
+ 17  an entry prints where the press's own card stands unrefused today and nowhere
+     else, with the numbers of states.json, alike on the card and on the board
+ 18  every coin says what the system does, and stands on one side at most
+ 19  a file that is missing, broken or a day old prints no entry anywhere, and
+     the list says why
+ 20  a day's stop once seen, a day bar not read and a confirmed event refuse the
+     entry; the file is asked for only while the layer is closed
+Checks 11-15 and 17-20 run production's own fetchers on a stub network (inv.
+48), 17-20 on the states vps/states.py writes and the cards vps/press.py deals.
 
 Scenarios: LONG and SHORT x {normal book, degraded rows present,
 off-side rows expanded}, plus an empty-bot-data run.
 """
-import io, json, math, os, random, re, subprocess, sys
+import datetime, io, json, math, os, random, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 HTML = os.path.join(ROOT, 'index.html')
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(ROOT, 'vps'))
+import states                                   # noqa: E402  the program that writes states.json
 
 SCORE_EPS = 0.05          # byScore tie window — production, not a tolerance
 
@@ -229,12 +240,112 @@ function probe97(s) {
     return o;
 }
 
+// ── TZ-107: the system's layer on a stub network and a clock of its own ────
+function probe107(s) {
+    var o = { name:s.name, probe:true, ok:true, err:null, seen:{} }, clock = s.now, asked = [], answer = null;
+    o.missing = ['systemApply','loadSystem','systemLive','systemStatus','systemVerdict','systemLine','systemBanner',
+                 'regimeFact','cardLev','dayOf'].filter(function(n){ return eval('typeof ' + n) !== 'function'; });
+    if (o.missing.length) return o;
+    var real = Date.now;
+    Date.now = function(){ return clock; };
+    global.fetch = function(url){
+        asked.push(url);
+        var m = /\/fapi\/v1\/klines\?symbol=([A-Z0-9]+)&/.exec(url);
+        if (m && s.bars[m[1]]) return settled(true, { ok:true, json:function(){ return settled(true, s.bars[m[1]]); } });
+        if (url.indexOf('/fapi/v1/ticker/24hr') > 0) {
+            return settled(true, { ok:true, json:function(){ return settled(true, s.market); } });
+        }
+        if (url.indexOf('states.json?') === 0 && answer) {
+            return settled(true, { ok:answer[0] === 200, status:answer[0], text:function(){ return settled(true, answer[1]); } });
+        }
+        return settled(false, new Error('net'));
+    };
+    function lines(html){
+        return { sys:(/<div class="sys-line">([\s\S]*?)<\/div>/.exec(html) || [])[1] || null,
+                 plan:(/<div class="plan-line">([\s\S]*?)<\/div><\/div>/.exec(html) || [])[1] || null };
+    }
+    function shot(name){
+        var out = {};
+        ['none', 'long', 'short'].forEach(function(side){
+            currentSide = side; showOff = true; boardSym = null; CAPTURED['results'] = '';
+            update();
+            var html = CAPTURED['results'], cards = {}, rows = {}, boards = {}, flips = {};
+            html.split('token-name tap"').slice(1).forEach(function(c){
+                cards[/^[^>]*>([A-Z0-9]+)</.exec(c)[1]] = lines(c);
+            });
+            lastRows.forEach(function(r){
+                if (r.state !== 'ok') return;
+                rows[r.t.name] = { action:r.vd ? r.vd.action : null, why:r.vd ? r.vd.why : null, enter:!!(r.vd && r.vd.enter),
+                                   note:r.vd ? r.vd.note : null, closed:!!(r.vd && r.vd.closed), off:!!r.off, no:r.no || 0 };
+                if (side === 'none') return;
+                boardSym = r.t.name; boardSide = side === 'long' ? 'short' : 'long'; CAPTURED['board'] = '';
+                renderBoard();
+                flips[r.t.name] = lines(CAPTURED['board']);
+                boardSide = side; CAPTURED['board'] = '';
+                renderBoard();
+                var b = CAPTURED['board'];
+                boards[r.t.name] = lines(b);
+                boards[r.t.name].bad = (/<div class="bd-bad">(\u043d\u0435\u0442 \u0441\u0434[^<]*)<\/div>/.exec(b) || [])[1] || null;
+                boards[r.t.name].closed = b.indexOf('ops-line') >= 0 ? /<div class="ops-line"[^>]*>([^<]*)</.exec(b)[1] : null;
+                boardSym = null;
+            });
+            out[side] = { top:(html.match(/<div class="ops-line"[^>]*>[^<]*</g) || []).concat(
+                              [html.slice(0, html.indexOf('token-name tap"')).replace(/<[^>]+>/g, '|')]),
+                          cards:cards, rows:rows, boards:boards, flips:flips, shown:lastShownSyms.slice(0), entries:html.split(s.entry).length - 1 };
+        });
+        o.seen[name] = JSON.parse(JSON.stringify(out));      // a copy: a slice would hold the page it was cut from
+    }
+    function price(pair, p){
+        s.market.forEach(function(t){ if (t.symbol === pair) t.lastPrice = String(p); });
+        refreshMarketData();
+    }
+    try {
+        botData = s.botData; cachedFunding = {}; currentStress = 'normal'; currentLev = 3; currentSide = 'none'; boardSym = null;
+        botOk = true; entryState = {}; perpLevels = {}; SYS = null; SYS_ERR = null; sysTouched = {}; CATALYSTS = {};
+        refreshMarketData();
+        [['net', null], ['404', [404, '']], ['broken', [200, '<html>']], ['schema', [200, '{"v":2,"k":"states"}']],
+         ['old', [200, s.old]]].forEach(function(c){
+            answer = c[1]; loadSystem(); shot(c[0]);
+        });
+        clock = tickAt = s.midnight; shot('midnight'); clock = tickAt = s.now;
+        answer = [200, s.states]; asked = []; perpLevels = {};
+        loadSystem();
+        o.askedFirst = asked.slice(0);
+        shot('live');
+        asked = []; loadSystem(); o.askedLive = asked.slice(0);
+        // the levels' clock: a pair the system enters is asked again after four minutes, any other after the hour
+        clock = s.now + 300000; asked = []; fetchLevels(); o.asked5 = asked.slice(0);
+        clock = s.now + 3700000; asked = []; fetchLevels(); o.asked60 = asked.slice(0);
+        clock = s.now;
+        // a day bar that is yesterday's says nothing of today's stop
+        var kept = {};
+        Object.keys(perpLevels).forEach(function(p){ kept[p] = perpLevels[p].day; perpLevels[p].day = { t:kept[p].t - 86400000, hi:0, lo:1e9 }; });
+        shot('nobar');
+        Object.keys(kept).forEach(function(p){ perpLevels[p].day = kept[p]; });
+        // an event of the registry against the entry's side: confirmed it refuses, disputed it does not
+        catalystsApply(s.veto); shot('veto');
+        catalystsApply(s.disputed); shot('disputed');
+        catalystsApply('{"v":1,"items":{}}');
+        // the price itself seen at the stop, and back
+        if (s.touch) { price(s.touch[0], s.touch[1]); price(s.touch[0], s.touch[2]); }
+        shot('touched');
+        // the day closes under an open page
+        clock = tickAt = s.next; shot('next');
+        asked = []; answer = null; loadSystem(); o.askedNext = asked.slice(0);
+    } catch (e) {
+        o.ok = false;
+        o.err = String(e && e.stack || e);
+    }
+    Date.now = real;
+    return o;
+}
+
 // ── driver ────────────────────────────────────────────────────────────────
 var SC = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
 var OUT = [];
 for (var i = 0; i < SC.length; i++) {
     var s = SC[i];
-    if (s.probe) { OUT.push(probe97(s)); continue; }
+    if (s.probe) { OUT.push(s.states ? probe107(s) : probe97(s)); continue; }
     var rec = { name:s.name, ok:true, err:null, html:'', rows:[],
                 ticker:(typeof marketTickerUrl === 'function') ? marketTickerUrl() : null };
     try {
@@ -758,6 +869,213 @@ def audit97(rec, case):
     return n[0], fails
 
 
+# ── TZ-107: the tested system on the page ──────────────────────────────────
+BOOK, PRESS, DAY = states.book, states.press, states.book.DAY_MS
+NOW107 = int(datetime.datetime(2026, 12, 31, 9, tzinfo=datetime.timezone.utc).timestamp() * 1000)
+CARD107 = {'lev_min': 3, 'lev_max': 15}
+ENTRY_TXT = '\u0412\u0425\u041e\u0414 \u0421\u0415\u0419\u0427\u0410\u0421'                 # ВХОД СЕЙЧАС
+WHY_TXT = {'forming-day': 'стоп системы сегодня сработал', 'half-way': 'цена ушла к стопу, вход упущен',
+           'liquidation': 'волатильность: безопасное плечо ниже 3X', 'target': 'цель системы уже пройдена',
+           'nobar': 'система входит, но свеча дня ещё не прочитана', 'exit': 'система вышла сегодня'}
+ENTRIES = [('enter', side, m) for side in (1, -1) for m in (0.0, 0.5, -0.5, -0.97, -1.03, 1.9, 3.9, 4.1)]
+KINDS = ENTRIES + [('touched', 1, 0.3), ('touched', -1, 0.3), ('wild', 1, 0.0), ('wild', -1, 0.0), ('flat', 0, 0.3),
+                   ('flat', 0, -0.3), ('flat', 0, 0.7), ('hold', 1, 0.1), ('hold', -1, 0.1), ('stopped', -1, 0.1),
+                   ('scaled', 1, 0.1), ('exit', 1, 0.0), ('short', 0, 0.0), ('unread', 0, 0.0)]
+
+
+def world107(kind, side, m, rnd, px):
+    """(closed bars, today's bar) of a coin whose book stands, at the last close, where `kind` says: ninety quiet days,
+    then closes moved by so many quiet days' ranges. m places the price now: in ATR from today's open where the coin is
+    entered, in quiet ranges from its close elsewhere."""
+    a = 0.14 if kind == 'wild' else rnd.uniform(0.02, 0.06)
+    moves = {'enter': [0.9], 'touched': [0.9], 'wild': [0.9], 'hold': [0.9, 0.2, -0.1, 0.1], 'stopped': [0.9, 0.2, -0.1, 0.1],
+             'scaled': [0.9] + [0.7] * 8, 'exit': [0.9] + [0.7] * 8 + [0.05] * 22 + [-1.2]}.get(kind, [])
+    days = [(px, px * (1 + a / 2), px * (1 - a / 2), px)] * (50 if kind == 'short' else 90)
+    c = px
+    for k in moves:
+        o, c = c, c * (1 + side * k * a)
+        days.append((o, max(o, c) * (1 + a / 20), min(o, c) * (1 - a / 20), c))
+    t0 = NOW107 // DAY * DAY
+    bars = [(t0 - (len(days) - i) * DAY,) + d for i, d in enumerate(days)]
+    o = c * (1 + side * a / 20)
+    st = BOOK.state_of('X', bars, o, BOOK.SCALE_R)[0]
+    now = o + side * m * st['atr20'] if kind in ('enter', 'touched', 'wild') else c * (1 + (side or 1) * m * a)
+    hi, lo = max(o, now) * 1.0001, min(o, now) * 0.9999
+    if kind in ('touched', 'stopped'):
+        hi, lo = (hi, st['stop'] * 0.999) if side > 0 else (st['stop'] * 1.001, lo)
+    return bars, (t0, o, hi, lo, now)
+
+
+def case107(seed):
+    """One book: a world a coin, its row of states.json by vps/states.py and its card by the press's own functions."""
+    c, rnd = build(seed, 'long'), random.Random(seed * 7)
+    names = [t['symbol'] for t in c['market'][1:]] + list(c['fut'])
+    kinds = list(KINDS)
+    rnd.shuffle(kinds)
+    kinds = dict(zip(names, kinds + kinds))
+    worlds = dict((s, world107(*kinds[s], rnd, 10 ** rnd.uniform(-0.7, 3))) for s in names)
+    c['market'] = c['market'][:1] + [
+        dict(t, lastPrice=repr(worlds[t['symbol']][1][4]), highPrice=repr(worlds[t['symbol']][1][2]),
+             lowPrice=repr(worlds[t['symbol']][1][3])) for t in c['market'][1:] + list(c['fut'].values())]
+    prices = dict((s, worlds[s][1][4]) for s in names)
+    read = PRESS.read_book(names, prices, NOW107, lambda s, now: worlds[s])
+    cards = PRESS.candidates(names, read, prices, {}, {})
+    PRESS.liquidation(cards, CARD107, io.open(HTML, encoding='utf-8').read())
+    plan = dict((s, BOOK.state_of(s, worlds[s][0], worlds[s][1][1], BOOK.SCALE_R)[0]) for s in names)
+    rows = dict((s, states.row_of(plan[s])) for s in names if kinds[s][0] != 'unread')
+    doc = states.document(rows, [s for s in names if s not in rows], CARD107, NOW107)
+    midnight = NOW107 // DAY * DAY
+    c.update(name='tz107-%d' % seed, probe=True, now=NOW107, entry=ENTRY_TXT, states=json.dumps(doc),
+             midnight=midnight + 600000, next=midnight + DAY + 5000,
+             old=json.dumps(dict(doc, asof=states.stamp(midnight - 2 * DAY))),
+             bars=dict((s, [[t, repr(o), repr(h), repr(l), repr(p), '0'] for t, o, h, l, p in w[0][-89:] + [w[1]]])
+                       for s, w in worlds.items()))
+    c['bars']['BTCUSDT'] = daily_bars(rnd, 68000.0)
+    target = [s for s in names if plan[s].get('entry_due') and s in rows
+              and (1 if plan[s]['state'] == 'long' else -1) * (rows[s]['target'] - prices[s]) <= 0]
+    now = dict((cd['sym'], cd) for cd in cards if cd['kind'] == 'now' and cd['sym'] in rows)
+    trade = sorted(s for s in now if now[s]['refusal'] is None and s not in target)
+    if trade:
+        x, st = trade[0], plan[trade[0]]
+        item = {'d': states.stamp(NOW107 + 3 * DAY), 't': 'EVENT', 'dir': 'short' if st['state'] == 'long' else 'long'}
+        c['veto'], c['disputed'] = [json.dumps({'v': 1, 'items': {x[:-4]: [dict(item, conf=w)]}}) for w in ('confirmed', 'disputed')]
+        c['touch'] = [x, st['stop'], prices[x]]
+    else:
+        c['veto'] = c['disputed'] = '{"v":1,"items":{}}'
+    return c, dict(names=names, prices=prices, plan=plan, rows=rows, now=now, target=target, trade=trade, today=dict(
+        (s, w[1]) for s, w in worlds.items()))
+
+
+def audit107(rec, case, want):
+    fails, n = [], [0]
+
+    def ck(ok, what):
+        n[0] += 1
+        if not ok:
+            fails.append('%s: %s' % (rec['name'], what))
+        return ok
+    if not ck(not rec['missing'], 'the page has no %s' % ', '.join(rec['missing'])) or not ck(rec['ok'], 'the probe threw\n%s' % rec['err']):
+        return n[0], fails
+    listed = [s for s in want['names'] if s[:-4] in rec['seen']['live']['none']['rows']]
+    ck(len(listed) > 20, 'only %d of the coins stand in the book' % len(listed))
+    usd = lambda v: '$%.4f' % v                                                                   # noqa: E731
+    text = lambda h: re.sub(r'<[^>]+>', '', h).replace('&lt;', '<') if h else h                    # noqa: E731
+    plan, rows, live = want['plan'], want['rows'], rec['seen']['live']
+
+    def kind(s):
+        """What the coin's day is, by the press's own test of it."""
+        st, day = plan[s], want['today'][s]
+        if s not in rows or st['state'] == 'short-history':
+            return 'none'
+        if st['state'] == 'flat':
+            return 'wait'
+        gone = PRESS.gone(dict(st, side=1 if st['state'] == 'long' else -1), day)
+        return gone or ('enter' if st['entry_due'] else 'hold')
+
+    def refusal(s):
+        cd = want['now'][s]
+        return cd['refusal'] or ('target' if s in want['target'] else None)
+
+    # 17. the entry is the press's card, no more and no less
+    for s in listed:
+        for side in ('long', 'short'):
+            r, b = live[side]['rows'][s[:-4]], live[side]['boards'][s[:-4]]
+            card, mine = live[side]['cards'].get(s[:-4]), plan[s].get('state') == side
+            trade = kind(s) in ('enter', 'stop') and plan[s].get('entry_due') and mine and refusal(s) is None
+            ck((r['action'] == 'trade') == bool(trade), '%s %s is %s (%s), the press says %r'
+               % (s, side, r['action'], r['why'], want['now'][s]['refusal'] if s in want['now'] else None))
+            flip = live['short' if side == 'long' else 'long']['flips'][s[:-4]]
+            for where, got in (('card', card), ('board', b), ('board opened from the other list', flip)):
+                line = text(got['plan']) if got else None
+                exp = ENTRY_TXT + (' не ниже ' if side == 'long' else ' не выше ') + ' \u00b7 '.join(
+                    [usd(rows[s]['limit']), 'СТОП ' + usd(rows[s]['stop']), 'ЦЕЛЬ ' + usd(rows[s]['target'])]) if trade else None
+                ck((line or '').split('Сначала')[0] == (exp or '') and (not trade or 'Анализ рынка' in line),
+                   '%s %s: the %s prints %r for %r' % (s, side, where, line, exp))
+            if not trade and mine and plan[s].get('entry_due') and s in rows:
+                ck(r['why'] == WHY_TXT[refusal(s)], '%s %s is refused for %r, the press for %r' % (s, side, r['why'], refusal(s)))
+            ck(b['bad'] == (None if trade else 'нет сделки: ' + r['why']), '%s %s: the board says %r' % (s, side, b['bad']))
+
+    # 18. the sentence, the side and the order
+    for s in listed:
+        k, st, row = kind(s), plan[s], rows.get(s)
+        name = {'long': 'ЛОНГ', 'short': 'ШОРТ'}.get(st['state'])
+        said = text(live['none']['cards'][s[:-4]]['sys'])
+        side = 1 if st['state'] == 'long' else -1
+        want_txt = {'none': 'СИСТЕМА: НЕТ ДАННЫХ', 'wait': 'СИСТЕМА ЖДЁТ', 'exit': 'СИСТЕМА ВЫШЛА СЕГОДНЯ',
+                    'stop': 'СТОП СИСТЕМЫ СРАБОТАЛ', 'enter': 'СИСТЕМА ВХОДИТ СЕГОДНЯ: %s' % name, 'hold': 'СИСТЕМА: %s' % name}[k]
+        ck(said.startswith(want_txt), '%s is %s and the card says %r' % (s, k, said))
+        for v in ([st['long_trigger'], st['short_trigger']] if k == 'wait' else [row['stop']] if k in ('stop', 'hold') else []):
+            ck(usd(v) in said, '%s lost %s: %r' % (s, usd(v), said))
+        if k == 'hold':
+            ck((usd(row['exit_level']) in said) == (side * (row['exit_level'] - row['stop']) > 0),
+               '%s: an exit behind the stop is no exit: %r' % (s, said))
+            ck(('цель взята' in said) == ('scale_date' in row), '%s and its target: %r' % (s, said))
+        for sd in ('long', 'short'):
+            r = live[sd]['rows'][s[:-4]]
+            for where, got in (('card', live[sd]['cards'].get(s[:-4])), ('board', live[sd]['boards'][s[:-4]])):
+                ck(got is None or text(got['sys']) == said, '%s %s: the %s says %r' % (s, sd, where, got))
+            if k in ('enter', 'hold'):
+                ck(r['closed'] == (sd != st['state']), '%s held %s is %s on the %s list' % (s, st['state'], r['closed'], sd))
+            if k == 'enter':
+                ck(r['enter'] == (sd == st['state']) and (sd != st['state'] or not r['off']), '%s left the list it enters' % s)
+        ck(not (live['long']['rows'][s[:-4]]['no'] and live['short']['rows'][s[:-4]]['no']), '%s is ranked on both sides' % s)
+        if k == 'wait':
+            for w, v, there in (('лонг выше ', st['long_trigger'], want['prices'][s] > st['long_trigger']),
+                                ('шорт ниже ', st['short_trigger'], want['prices'][s] < st['short_trigger'])):
+                ck((w + usd(v) + ' (цена уже там)' in said) == there, '%s: %r' % (s, said))
+            up = st['long_trigger'] - want['prices'][s] <= want['prices'][s] - st['short_trigger']
+            ck(live['long']['rows'][s[:-4]]['closed'] != up and live['short']['rows'][s[:-4]]['closed'] == up,
+               '%s waits on the farther side' % s)
+    for sd in ('long', 'short'):
+        order = [live[sd]['rows'][x]['enter'] for x in live[sd]['shown'] if x in live[sd]['rows'] and not live[sd]['rows'][x]['off']]
+        ck(order == sorted(order, reverse=True), 'the %s list opens on a coin the system does not enter' % sd)
+        ck(live[sd]['entries'] == sum(1 for r in live[sd]['rows'].values() if r['action'] == 'trade'), '%s entries over the list' % sd)
+        ck(any('фон рынка' in t for t in live[sd]['top']), 'the regime still speaks as a permission')
+    top = [t for t in live['none']['top'] if 'СИСТЕМА, закрытие 30.12' in t and t.startswith('<div')]
+    held = lambda side: sum(1 for s in listed if s in rows and plan[s]['state'] == side and not plan[s].get('entry_due')           # noqa: E731
+                            and not plan[s].get('exit_due'))
+    ck(len(top) == 1 and all('%s %d' % (w, held(k)) in top[0] for w, k in (('в лонге', 'long'), ('в шорте', 'short'), (
+        'ждут сигнала', 'flat'))), 'the list says %r' % top)
+    enter = [s for s in listed if s in rows and plan[s].get('entry_due')]
+    ck(all('%s %s' % (s[:-4], 'ЛОНГ' if plan[s]['state'] == 'long' else 'ШОРТ') in top[0] for s in enter), 'the list names %r of %r' % (top, enter))
+
+    # 19. a closed layer: no entry anywhere, and the reason over the list and on the board
+    for step, why in (('net', 'нет связи'), ('404', 'HTTP 404'), ('broken', 'файл не разобрался'), ('schema', 'версия схемы не 1'),
+                      ('old', 'последний расчёт на закрытие 29.12'), ('midnight', 'день закрылся, идёт пересчёт'),
+                      ('next', 'день закрылся, идёт пересчёт')):
+        got = rec['seen'][step]
+        for sd in ('none', 'long', 'short'):
+            line = [t for t in got[sd]['top'] if 'СОСТОЯНИЕ СИСТЕМЫ НЕДОСТУПНО' in t and t.startswith('<div')]
+            ck(len(line) == 1 and why in line[0], '%s: the %s list says %r' % (step, sd, got[sd]['top'][:3]))
+            ck(got[sd]['entries'] == 0 and not any(c['plan'] or c['sys'] for c in got[sd]['cards'].values()), '%s: an entry or a state prints' % step)
+            for name, b in got[sd]['boards'].items():
+                ck(not b['plan'] and not b['sys'] and why in (b['closed'] or ''), '%s: the board of %s prints %r' % (step, name, b))
+                ck(got[sd]['rows'][name]['action'] == 'none' and b['bad'], '%s: %s is %r' % (step, name, got[sd]['rows'][name]))
+        both = [x for x in got['long']['rows'] if got['long']['rows'][x]['no'] and got['short']['rows'][x]['no']]
+        ck(not both, '%s: ranked on both sides %r' % (step, both))
+
+    # 20. what refuses an entry beside the press's card, and what the page asks for
+    x = case['touch'][0] if case.get('touch') else None
+    for step, why in (('nobar', WHY_TXT['nobar']), ('veto', 'EVENT'), ('touched', WHY_TXT['forming-day'])):
+        for s in want['trade']:
+            r = rec['seen'][step][plan[s]['state']]['rows'].get(s[:-4])
+            if r is None:
+                continue
+            hit = step == 'nobar' or s == x
+            ck(r['action'] == ('none' if hit else 'trade') and (not hit or r['why'] == why), '%s: %s is %s for %r' % (step, s, r['action'], r['why']))
+    for s in want['trade']:
+        r = rec['seen']['disputed'][plan[s]['state']]['rows'].get(s[:-4])
+        ck(r is None or r['action'] == 'trade', 'a disputed event refused %s' % s)
+    pairs = lambda urls: sorted(set(re.search(r'symbol=([A-Z0-9]+)&', u).group(1) for u in urls if 'klines' in u) & set(want['names']))   # noqa: E731
+    ck(rec['askedFirst'][0].startswith('states.json?t=') and len(rec['askedFirst']) > 20, 'the file brings no levels: %r' % rec['askedFirst'][:2])
+    ck(rec['askedLive'] == [], 'a day already read is asked for again')
+    young = [s for s in want['names'] if plan[s]['state'] == 'short-history']                     # under ninety days no set stands
+    ck(pairs(rec['asked5']) == sorted(s for s in pairs(rec['asked60']) if s in young or s in rows and plan[s].get('entry_due')), 'after five minutes the page asks %r, the system enters %r' % (rec['asked5'], enter))
+    ck(set(listed) <= set(pairs(rec['asked60'])), 'after an hour the page asks %d pairs' % len(rec['asked60']))
+    ck(len(rec['askedNext']) == 1 and rec['askedNext'][0].startswith('states.json?t='), 'a new day asks %r' % rec['askedNext'])
+    return n[0], fails
+
+
 def main():
     cases = []
     for seed in range(11, 31):
@@ -769,9 +1087,9 @@ def main():
     cases.append(build(999, 'short', empty_bot=True))
     cases.append(build(998, 'none'))
 
-    case97 = probe_case()
-    recs = run(cases + [case97])
-    rec97 = recs.pop()
+    case97, probes = probe_case(), [case107(seed) for seed in range(301, 309)]
+    recs = run(cases + [case97] + [c for c, _ in probes])
+    recs, rec97, recs107 = recs[:len(cases)], recs[len(cases)], recs[len(cases) + 1:]
     total, fails = 0, []
     for rec in recs:
         c, f = audit(rec)
@@ -820,23 +1138,28 @@ def main():
     total += c
     fails += f
 
-    # 16. The plan line keeps clear of the card's right column: it reserves at
-    # least what .reason-line, the line under it, reserves in the page's CSS.
+    # 16. The system's sentence and the plan line keep clear of the card's right
+    # column: they reserve at least what .reason-line, the line under them, does.
     src = io.open(HTML, encoding='utf-8').read()
-    need = re.search(r'\.reason-line \{[^}]*padding-right: (\d+)px', src)
-    plans = 0
-    for rec in recs:
-        for st in re.findall(r'<div style="([^"]*line-height:1\.5;[^"]*)">(?=(?:(?!</div>).)*R:R 1:)', rec['html'], re.S):
-            plans += 1
-            total += 1
-            got = re.search(r'padding-right:(\d+)px', st)
-            if not need or not got or int(got.group(1)) < int(need.group(1)):
-                fails.append('%s: a plan line runs under the right column (%r)' % (rec['name'], st))
-    if plans == 0:
-        fails.append('no plan line was compared')
+    need, got = [re.search(sel + r' \{[^}]*padding-right: (\d+)px', src) for sel in (
+        r'\.reason-line', r'\.sys-line, \.plan-line')]
+    total += 1
+    if not need or not got or int(got.group(1)) < int(need.group(1)):
+        fails.append('the system\'s lines run under the right column')
+
+    # 17-20. TZ-107, on eight books of thirty states each.
+    trades = 0
+    for (case, want), rec in zip(probes, recs107):
+        c, f = audit107(rec, case, want)
+        total += c
+        fails += f
+        trades += len(want['trade'])
+    if trades == 0:
+        fails.append('no entry was compared')
     print('render_bench: %d scenarios, %d checks, %d failures'
           % (len(recs), total, len(fails)))
     print('render_bench: one coin, one list -- %d book pairs compared' % paired)
+    print('render_bench: the system\'s layer -- %d books, %d entries compared' % (len(probes), trades))
     for f in fails[:20]:
         print('  FAIL', f)
     # Invariant 22: a validator that passes with no data is a failed validator.
