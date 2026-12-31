@@ -1,13 +1,13 @@
 # EXECUTOR INSTRUCTIONS — Pro Crypto Tool
 
-**Version 38.** Permanent operating contract for the Claude Code Executor. It is read from the repository root and
+**Version 39.** Permanent operating contract for the Claude Code Executor. It is read from the repository root and
 supersedes every earlier version; it is never attached to a session, re-sent or restated in a TZ. **Role 1 reads all of
 it at the start of every task, before the TZ; role 2 reads Part A alone (§4b step 1).**
 
 **Kit:** `EXECUTOR-KIT.py`, SHA-256 `3716dc4b6b98de3021615f87e8803abfb6b7503d9b77ee5ea23b02d96f6cd531`.
 
-**v38: `states.json` and its carrier, the third unit the deploy key reaches (§2, §7 items 6 and 10, §8).** No rule of
-v37 is withdrawn.
+**v39: an analysis run holds no key to `main`; a carrier without a model takes its files there (§2, §4b step 8, §7
+items 6 and 15, §8) — from TZ-109's merge, `vps/push.py` in the tree. Nothing else of v38 is withdrawn.**
 
 A clause that names no role governs role 1. Role 2 is granted only what this file grants it by name and is otherwise
 bound by the same hard floor, repository rules and evidence standard.
@@ -129,16 +129,17 @@ around it.
    longer publish.
 7. Write `analyst/state.json` and the day log — the trader's file and the hunter's record beside it (methodology §12)
    — **before** sending the answer: an answer sent against an unwritten state is one the next run cannot see.
-8. Commit `analyst/**` directly to `main`, one commit, message `analyst: <date>`, pushed with the destination inside the
-   command: **`git push origin HEAD:main`.** **The commit is the session's alone** and carries everything its
-   subagents wrote. The refspec is mandatory: it makes the landing place a property of the command rather than of the
-   checkout, and inv. 54 forbids the day log from reporting its own push. **A rejected push is rebased and pushed
-   again — never a branch.** A rejection means `main` moved, almost always a newer payload, which this run's files
-   cannot conflict with: rebase, confirm the tree clean, push again. **A rebase that stops on
-   `analyst/state.json` means another analysis run wrote it first** — a unit's run beside the Boss's: abort the rebase
-   and send the answer; the next run reads the other's state. **A second rejection is reported in one line and the
-   answer is still sent.** Never fall through to §8's pull-request fallback: a state behind a human merge is invisible
-   to the next run.
+8. **The files on `main`, by one command** — `<stem>` is the day log's:
+
+   ```
+   [ "$(id -un)" = cryptorun ] && [ -f vps/push.py ] || { git add analyst && git commit -q -m "analyst: <stem>" && git push origin HEAD:main; }
+   ```
+   **A unit's run commits and pushes nothing:** its user holds no key; once the answer is sent the unit hands the state
+   and the day log's new files to the carrier (§8), and whatever else the session changed stays off `main`. **The Boss's
+   own session** commits `analyst/**`, everything its subagents wrote in one commit. **A rejected push is rebased and
+   pushed again — never a branch;** a rebase that stops on `analyst/state.json` means another run wrote it first: abort
+   it and send the answer, as after a second rejection. Never fall through to §8's pull-request fallback: a state
+   behind a human merge is invisible to the next run.
 9. Send the answer. It is the whole message — no closing line, report path, status or stage report — **and the
    session's last message: the turn ends here and nowhere earlier.** A headless session's turn is its whole run, so a
    status written while a subagent works becomes the run's last word, and the unit refuses it (§4).
@@ -166,13 +167,13 @@ and stand in Part B (§7b).
    SoSoValue API key, read only by the ETF lane's unit, which runs no model. Each value lives in its own file under
    `/etc/crypto-auto/credentials/`, outside the repository, mode `0600`, owned by root — the deploy key also where
    root's clones read it — and reaches the unit that uses it as a systemd credential (`LoadCredential=`), never as an
-   environment variable; the deploy key reaches three units, the run unit and, both of the user `cryptopaper` and
-   running no model, the paper-test recorder and the state's carrier; the Claude login two, the run unit and the
-   twice-daily check of `vps/login.py`, each handing it to the CLI it starts and to nothing else. **No value is ever printed, logged, committed or quoted**
+   environment variable; the deploy key reaches three units, all of the user `cryptopaper` and none running a model: the
+   paper-test recorder, the state's carrier and the run's; the Claude login two, the run unit and the twice-daily check
+   of `vps/login.py`, each handing it to the CLI it starts and to nothing else. **No value is ever printed, logged, committed or quoted**
    — in a report, a day log, a commit, a unit file or the chat. **A unit that runs a model session runs as its own
-   unprivileged user, never root, and holds exactly two credentials, its own Claude login and the deploy key:** a
-   session that can read a file can print it, and root reads every file; `InaccessiblePaths=` is defence in depth on
-   such a unit, never the boundary, because a privileged process can undo it. **A value arrives once, from the Boss, in
+   unprivileged user, never root, and holds exactly one credential, its own Claude login:** a session that can read a
+   file can print it or use it, and root reads every file; `InaccessiblePaths=` is defence in depth on such a unit,
+   never the boundary, because a privileged process can undo it. **A value arrives once, from the Boss, in
    the trigger message of the TZ that names it** — one `NAME=value` line under the trigger line, the only place a
    credential is typed. **The Claude login never travels and no session handles it:** on the Boss's «ВХОД» in the
    analysis bot's chat, or after a run the API refused, `vps/login.py` runs `claude setup-token` on the VPS as the
@@ -269,11 +270,11 @@ Every file belongs to exactly one class. Nothing outside this table is created w
 | Journal records | `journal/data/**`, `journal/out/**`, `journal/runs.jsonl` | `journal.yml` | machine, direct to `main` | **permanent, immutable** |
 | Analyst methodology | `ANALYST-INSTRUCTIONS.md` | Architect | Boss upload to `main` | one copy, replaced in place |
 | Live payload | `analyst/live.json` | Boss's Shortcut · the VPS writer (`vps/writer.py`) | machine, direct to `main` | one copy, replaced in place |
-| Analytical state | `analyst/state.json` | you (role 2) | you, direct to `main` | one copy, replaced in place |
-| Day log | `analyst/log/**` | you (role 2) | you, direct to `main` | **permanent, immutable** |
+| Analytical state | `analyst/state.json` | you (role 2) | the run's carrier (`vps/push.py`), or you (§4b step 8) | one copy, replaced in place |
+| Day log | `analyst/log/**` | you (role 2) | the run's carrier, or you (§4b step 8) | **permanent, immutable** |
 | Paper-test record | `analyst/paper/**` | the paper-test recorder (`vps/paper.py`) | machine, direct to `main` | **permanent, immutable** |
-| Press record | `analyst/press/**` | the run unit (`vps/press.py`, `vps/run.py`) | machine, direct to `main` | **permanent, immutable** |
-| Score record | `analyst/score/**` | the run unit (`vps/run.py`), copying the scorecard's closed trades | machine, direct to `main` | **permanent, immutable** |
+| Press record | `analyst/press/**` | the run unit (`vps/press.py`, `vps/run.py`) | the run's carrier | **permanent, immutable** |
+| Score record | `analyst/score/**` | the run's carrier, copying the scorecard's closed trades | the run's carrier | **permanent, immutable** |
 | Owner channel | `analyst/owner.json` | Architect | Boss upload to `main` | one copy, replaced in place |
 | Live-data gate | `analyst/live-gate.sh` | you | branch + PR | live |
 | Analyst README | `analyst/README.md` | you | branch + PR | live |
@@ -357,10 +358,10 @@ The Boss clears the conversation and sends `EXECUTE TZ-NN` and nothing else — 
     **The deployer installs a `vps` tree only from commits GitHub signed:** each commit on `main`'s first-parent line
     that changed `vps/` since the commit it last accepted — its own clone's `HEAD` — must carry GitHub's signature, a
     pull request merged on GitHub or a file the Boss uploaded there, verified against GitHub's key, which the TZ adding
-    the check installed outside the repository and which is never read from the tree it verifies. The analysis run
-    pushes with the deploy key and the deployer installs as root, so without this check one push from a model session
-    would run as root on the next tick. **Every commit, never the newest alone:** a signed merge carries whatever
-    reached `main` before it. A tree that fails is neither fast-forwarded into the deployer's clone nor installed, the
+    the check installed outside the repository and which is never read from the tree it verifies. The deploy key pushes
+    to every path of `main` and the deployer installs as root, so without this check one push with it would run as root
+    on the next tick. **Every commit, never the newest alone:** a signed merge carries whatever
+    reached `main` before it. A tree that fails, this check or its own selftest, is neither fast-forwarded into the deployer's clone nor installed, the
     Boss is told once per tree, and it stays refused until a TZ names the unsigned commit and what is done with it.
 
 ---
@@ -470,12 +471,13 @@ report-only TZ — and that silence is never a deviation.
   facts hold: Pages serves `index.html`, so neither tree reaches the live calculator; and neither can start the bot, **a claim about `main.yml`'s trigger filter
   that is verified, not assumed:** it is a `paths` ALLOW-LIST of two literals, `main.py` and
   `.github/workflows/main.yml`, so everything unnamed is out. Confirm it is still one before the first
-  push of a session; if either fact stops holding, report instead of pushing. **The VPS
-  writer pushes `analyst/live.json` on this path under the same rules** — `git push origin HEAD:main`, a rebase on
-  rejection, never a branch or a force — and a rebase that conflicts with the Shortcut's payload discards the writer's
-  commit, the payload on `main` being gated on `ts` like its own (inv. 51). **The paper-test recorder pushes
-  `analyst/paper/**` the same way, and the run unit `analyst/press/**` and `analyst/score/**`, the
-  state's carrier `states.json`;** no other writer touches what one of them writes, so its rebase cannot conflict.
+  push of a session; if either fact stops holding, report instead of pushing. **On the
+  VPS three programs without a model push on this path** — `git push origin HEAD:main`, never a branch or a force: the
+  paper-test recorder `analyst/paper/**` and the state's carrier `states.json`, which no other writer touches, and **the
+  run's carrier, `vps/push.py`, what an analysis run leaves:** the payload and `analyst/state.json` in place of
+  `main`'s, a press record and a day log once and never again, the ledger's closed trades. It leaves off a payload
+  `main` has a later one of (inv. 51) and a state another run wrote since, and refuses whole a request that names any
+  other path.
 - The report is on `main` **before** the closing message, so its path resolves when the Boss opens it — one report,
   one path, one copy, never also on the branch or under another name.
 - **A TZ is one of two classes, and the report names it in `## Scope Executed`.** A **branch TZ** authorises at least
