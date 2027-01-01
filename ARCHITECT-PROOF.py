@@ -13,6 +13,10 @@ into the folder it is given and calls the repository's own rule (vps/book.py), n
                                   archive; a clone of another commit with this file laid in it reads that commit
     watch DIR                     vps/alarm.py itself on the last month of the two sources it reads: every alert, its
                                   minutes after the line and where the coin went in the four hours after
+    whales DIR [--to DAY]         the search for whales worth following: every living account of Hyperliquid's leaderboard by
+                                  the year of its whole money, those that pass by their own trades copied 30 minutes late on
+                                  Binance; three hours, nearly all of them the API's rate; begun again it goes on
+    copytest                      the copy test as it stands and the whales followed, for the owner's report; JSON
     chain                         the monthly audit's first command: every part of the chain by what it left behind
 
 The universe is point in time: on each day the 30 coins with the largest median turnover of the 30 days BEFORE it,
@@ -28,6 +32,7 @@ map section 10 beforehand; K counts every reading ever made of that window, this
 A candidate is adopted only if all four clauses read PASS. Any look into the future stops the reading.
 """
 import argparse
+import bisect
 import collections
 import concurrent.futures
 import csv
@@ -1278,13 +1283,368 @@ def watch(folder, to):
           len(told), " · ".join("%s %s %d" % (*k, n) for k, n in sorted(count.items()))))
 
 
+# ---------------------------------------------------------------- whales worth following
+
+POOL_USD, VALUE_USD = 10e6, 50_000         # all-time volume -- the leaderboard keeps the dead above it --, value now
+YEAR, HALF, LIFE = 364, 182, 182           # days: the record read, its later half, the shortest life
+FALL, TURNOVER = 0.35, 2.5                 # the deepest fall of the year; volume a day over the value
+HOLD_H, A_YEAR, SHARE = 4, 400, 0.05       # for a hand to follow: hours held, positions a year; its share on Binance's coins
+LATE_MS, SEEN_MS, SPAN = 30 * MIN, 5 * MIN, 45    # the copy's delay; the owner's, reading his bot; days a trade is compared over
+TRADES, DAYS, T_EACH, T_BOTH = 30, 15, 1.65, 3.0      # worth following: two periods, the year and the life before it, and both
+T_YEAR, T_EXIT = 3.0, 2.0                  # a candidate: the year alone, nothing behind it (map section 10)
+DUST_USD = 1000                            # a position that never reached it is a remainder, not a trade
+# The forward test, registered 01.01.2027 before any trade of it: the twenty of that day's search first by t over other days
+# of every trade the API served. Judged once, at GROUP_TRADES and not before GROUP_DAY (map section 10).
+GROUP_SINCE, GROUP_TRADES, GROUP_DAY = "2027-01-01", 300, "2027-04-01"
+GROUP = ("0xc9ac7d67d204257cb1063c710630c676e05fb378 0x2fcb6898d5a0623de19c3691904927685014c4d8 "
+         "0x643430283b19fa5bd70a1138b495c2b43523cdd5 0x24555b39d91e53c4c7811219ece75b15fd9eabc3 "
+         "0x6e4d47dad1e97833f4ecb0ef56347ba8e6fd1c0e 0x69b05701f8175c276ecd0138387a197948e240bb "
+         "0x2bdf0cb47d8c06488022852e9048ef1f7eef9f2a 0xe676708ea7611c93ee106b1d7a2c6f721fc10c18 "
+         "0xd46979f07f5d1e86ae2dcc5e6e0f3af5fe270471 0x92ec1dd166d6271a4f2780e8223d00f4ba3d3f44 "
+         "0xf83858e57d9f804f5ca1603bce82558119aeac7b 0x1e5cf44f64a66dae56104ed91bf15f6147200ac1 "
+         "0xbc26aa64cdb55f160ccbbc4ee31aeb7e4609bde1 0x9a568bfeb8cb19e4bafcb57ee69498d57d9591ca "
+         "0x3e6805e8694bb2b717a828c1bfa32df5d6580cc9 0x353bd2e5da5f01707dfad0dd86907561ac66cc38 "
+         "0x1223776bf953ee798a53a34109de5e680cf58180 0xba939edf38c0ae0cc689c98b492e0535f43e4550 "
+         "0x0c87080e84ad8e91f54c4af0aa921e1f183d601b 0xce508465b243216fcf372d3146fd62e8f7a7b8e2").split()
+
+
+class Bars:
+    """One coin's five-minute bars of the archive, as book_delay() reads them, and its daily sigma as the paper test's."""
+
+    def __init__(self, web, own, symbol, first, to):
+        file = lambda kind, when_: "data/futures/um/%s/klines/%s/5m/%s-5m-%s.zip" % (kind, symbol, symbol, when_)
+        here = lambda key: os.path.join(own, os.path.basename(key))
+        days = [first + timedelta(k) for k in range((to - first).days + 1)]
+        month = datetime.now(timezone.utc).date().replace(day=1)
+        fresh = {month.strftime("%Y-%m"), (month - timedelta(1)).strftime("%Y-%m")}      # the archive's month may not be out yet
+        with concurrent.futures.ThreadPoolExecutor(16) as pool:
+            full = sorted({d.strftime("%Y-%m") for d in days if d < month})
+            keys = [file("monthly", m) for m in full]
+            keys = [k for k, x in zip(keys, pool.map(lambda k: keep(web, k, here(k)), keys)) if not x]
+            by_day = [file("daily", d.isoformat()) for d in days if d.strftime("%Y-%m") in fresh
+                      and file("monthly", d.strftime("%Y-%m")) not in keys]
+            keys += [k for k, x in zip(by_day, pool.map(lambda k: keep(web, k, here(k)), by_day)) if not x]
+        rows = sorted((int(x[0]), float(x[1]), float(x[2]), float(x[3]), float(x[4])) for k in keys for x in Past.lines(here(k)))
+        self.times, self.rows = [r[0] for r in rows], [r[1:] for r in rows]
+        self.daily = {r[0] // DAY: r[4] for r in rows}
+
+    def sigma(self, t):
+        x = [self.daily.get(t // DAY - k) for k in range(paper.SIGMA_DAYS + 2, 1, -1)]
+        return None if None in x else paper.daily_sigma(x)
+
+    def close(self, t):
+        i = bisect.bisect_right(self.times, t) - 1
+        return None if i < 0 or t - self.times[i] > HOUR else self.rows[i][3]
+
+
+def copied(ep, bars, end, floor):
+    """One episode copied LATE_MS late on Binance with the paper test's own booking: (R held to his exit, R under the stop,
+    the same side of the same coin over the same hours begun on other days near it, hours held, the move his way over the day
+    that begins SEEN_MS after his entry less other days'), None where unpriced."""
+    sigma = bars.sigma(ep["t_open"])
+    if not sigma or bars.close(ep["t_open"] + LATE_MS) is None:
+        return None
+    dist = floor * sigma
+    b = paper.book_delay(ep, LATE_MS // 1000, dist, (bars.times, bars.rows), 1.0, 1.0, book.COST_SIDE, end)
+    if b is None:
+        return None
+    def others(a, z):
+        moves = []
+        for k in range(-SPAN, SPAN + 1, 3):
+            p, q = bars.close(a + k * DAY), bars.close(z + k * DAY) if z + k * DAY <= end else None
+            if k and p and q:
+                moves.append(ep["side"] * (q / p - 1))
+        return sum(moves) / len(moves) if len(moves) >= 8 else None
+    a, z, day = b["entry_ms"], b["src"]["exit_ms"], None
+    near = others(a, z)
+    if near is None:
+        return None
+    t = ep["t_open"] + SEEN_MS
+    p, q = bars.close(t), bars.close(t + DAY) if t + DAY <= end else None
+    if p and q and others(t, t + DAY) is not None:
+        day = ep["side"] * (q / p - 1) - others(t, t + DAY)
+    return b["src"]["gross"] - b["src"]["fee"], b["stop"]["gross"] - b["stop"]["fee"], near / dist, (z - a) / HOUR, day
+
+
+def priced(web, store, jobs, floor, end):
+    """{account: [(episode, *copied())]} of every episode Binance prices, one coin's bars in memory at a time."""
+    coins, out = collections.defaultdict(list), collections.defaultdict(list)
+    for a, eps in jobs.items():
+        for ep in eps:
+            coins[ep["symbol"]].append((a, ep))
+    day = lambda ms: datetime.fromtimestamp(ms / 1000, timezone.utc).date()
+    for symbol, pairs in sorted(coins.items()):
+        bars = Bars(web, store, symbol, day(min(ep["t_open"] for _, ep in pairs)) - timedelta(SPAN + paper.SIGMA_DAYS + 3),
+                    day(min(end, max(ep["t_close"] for _, ep in pairs) + (SPAN + 1) * DAY)))
+        for a, ep in pairs:
+            c = copied(ep, bars, end, floor)
+            if c:
+                out[a].append((ep, *c))
+    return out
+
+
+def by_day(values, days):
+    """(mean, its t with the trades opened on one day as one draw)."""
+    v, mean, sums = np.array(values), float(np.mean(values)), collections.defaultdict(float)
+    for x, d in zip(v, days):
+        sums[d] += x - mean
+    k = len(sums)
+    se = math.sqrt(sum(x * x for x in sums.values()) * k / (k - 1)) / len(v) if k > 1 else 0
+    return mean, mean / se if se else 0.0
+
+
+def whales(folder, to):
+    """Three readings. The year of every account alive on the leaderboard, on its whole money: its result with deposits
+    never a gain, its deepest fall, its later half. Then the year's trades of those that pass, plain and TWAP, copied as the
+    paper test copies: an account's own past foretells nothing by itself (map section 10), so the word is its trades', whose
+    entries must beat the same trades begun on other days. Then, of those that do, the trades of the life before that year,
+    which chose nobody: the best of one year alone showed nothing in the years before it, so WORTH is one that stands in
+    both, and YEAR a candidate that the year alone speaks for. Beside them the whales followed now, by their trades since
+    they are. Worth following is not worth money: map section 10 names what is."""
+    if not hasattr(paper, "whole"):
+        sys.exit("whales: vps/paper.py of this tree reads neither TWAP orders nor the whole account (TZ-110)")
+    own, store = os.path.join(folder, "whales", str(to)), os.path.join(folder, "whales", "bars")
+    os.makedirs(os.path.join(own, "trades"), exist_ok=True)
+    os.makedirs(store, exist_ok=True)
+    limiter, end, web = paper.Limiter(1100), stamp(to) + DAY - 1, session()
+    first = end - YEAR * DAY
+    ask = lambda call: paper.retrying(call, give_up=True)
+
+    def once(name, make):
+        path = os.path.join(own, name)
+        if not os.path.exists(path):
+            made = make()
+            with open(path + ".part", "w") as fh:
+                json.dump(made, fh)
+            os.replace(path + ".part", path)
+        with open(path) as fh:
+            return json.load(fh)
+
+    def alive():
+        out = []
+        for row in paper.iter_rows(paper.leaderboard_chunks()):
+            w = dict(row["windowPerformances"])
+            value, spent, won, month = (float(x) for x in (row["accountValue"], w["allTime"]["vlm"], w["allTime"]["pnl"],
+                                                           w["month"]["vlm"]))
+            if spent >= POOL_USD and value >= VALUE_USD and won > 0 and 0 < month <= 30 * 10 * value:
+                out.append(row["ethAddress"].lower())
+        return sorted(out)
+    pool, path = once("pool.json", alive), os.path.join(own, "accounts.jsonl")
+    known = {x["a"]: x for x in paper.read_work(path)}
+    with open(path, "a") as fh:
+        for n, a in enumerate([x for x in pool if x not in known]):
+            pf = ask(lambda: dict(paper.info({"type": "portfolio", "user": a}, limiter)))
+            known[a] = dict(a=a, **year_of(pf, first, end)) if pf else {"a": a, "unread": True}
+            fh.write(json.dumps(known[a]) + "\n")
+            fh.flush()
+            if n % 500 == 499:
+                print("  %d of %d accounts read" % (len(known), len(pool)), flush=True)
+    good = {a: x for a, x in known.items() if x.get("life", 0) >= LIFE and x["low"] >= 10_000 and x["year"] > 0 and x["half"] > 0
+            and x["fall"] <= FALL and x["turnover"] <= TURNOVER}
+    print("%s: %d accounts alive above %.0f M USD of volume, %d unread, %d of a life of %d days; %d with a year and a half-year in "
+          "gain and no fall past %.0f %%" % (to, len(pool), POOL_USD / 1e6, sum(1 for x in known.values() if x.get("unread")),
+          sum(1 for x in known.values() if x.get("life", 0) >= LIFE), LIFE, len(good), 100 * FALL), flush=True)
+    with open(os.path.join(ROOT, "analyst", "paper", "selection.json"), encoding="utf-8") as fh:
+        test = json.load(fh)
+    with open(os.path.join(ROOT, "analyst", "owner.json"), encoding="utf-8") as fh:
+        mine = json.load(fh).get("whales") or ()
+    symbols, floor = set(test["symbols"]), test["rule"]["inv_floor_sd"]
+    since = {p["address"]: test["follow_from_ms"] for p in test["picks"]}
+    since.update((w["address"].lower(), paper.day_start(w["since"])) for w in mine)
+    named = set(since) | set(GROUP)
+    got = {a: once("trades/%s.json" % a, lambda: ask(lambda: trades_of(a, first, end, symbols, limiter, a not in named)))
+           for a in sorted(set(good) | named)}
+    got = {a: x for a, x in got.items() if x and not x["cut"]}
+    year = priced(web, store, {a: x["eps"] for a, x in got.items()}, floor, end)
+    table = {a: judge(rows) for a, rows in year.items() if len(rows) >= TRADES}
+    stands = lambda j: bool(j and j["days"] >= DAYS and j["t"] >= T_EACH and j["own"] > 0)
+    chosen = [a for a in sorted(table, key=lambda a: -table[a]["t"]) if a in good and stands(table[a]) and table[a]["hours"] >= HOLD_H]
+    older = {a: once("trades/%s-before.json" % a, lambda: ask(lambda: trades_of(a, 0, first - 1, symbols, limiter, False)))
+             for a in chosen}
+    older = priced(web, store, {a: x["eps"] for a, x in older.items() if x}, floor, end)
+    print("%d of them read whole and followable by hand, %d with %d trades on Binance's coins; t of their entries over the same "
+          "trades begun on other days: mean %+.2f, at 2 and more %d, at -2 and less %d\n\n  copied 30 minutes late, in R of the "
+          "paper test's stop, costs paid" % (sum(1 for a in good if a in got), sum(1 for a in good if a in table), TRADES,
+          np.mean([table[a]["t"] for a in good if a in table] or [0]), sum(1 for a in good if a in table and table[a]["t"] >= 2),
+          sum(1 for a in good if a in table and table[a]["t"] <= -2)))
+    for a in chosen + [a for a in sorted(table, key=lambda a: -table[a]["t"]) if a in good and a not in chosen][:20]:
+        x, y, word, j = good[a], table[a], "-", judge(older[a]) if a in chosen and len(older.get(a, ())) >= TRADES else None
+        if stands(j) and judge(older[a] + year[a])["t"] >= T_BOTH:
+            word = "WORTH"
+        elif a in chosen and y["t"] >= T_YEAR and y["t_own"] >= T_EXIT and min(y["halves"]) > 0:
+            word = "YEAR"
+        print("  %-5s %s value %7.0f year %+5.0f%% half %+5.0f%% fall %2.0f%% | Binance %3.0f%% | %s%s" % (word, a, x["value"],
+              100 * x["year"], 100 * x["half"], 100 * x["fall"], 100 * got[a]["share"], told(table[a]),
+              "" if a not in chosen else " | the life before: " + (told(j) if j else "%d trades" % len(older.get(a, ())))))
+    group = [[r for r in year.get(a, ()) if r[0]["t_open"] >= paper.day_start(GROUP_SINCE)] for a in GROUP]
+    n, over, own = sum(map(len, group)), anew([[r[1] - r[3] for r in x] for x in group]), anew([[r[1] for r in x] for x in group])
+    ripe = n >= GROUP_TRADES and str(to) >= GROUP_DAY
+    print("\n  the group of %d frozen on %s: %d trades of %d; over %+.3f [%+.3f; %+.3f], his exit %+.3f [%+.3f; %+.3f] -- %s" % (
+        len(GROUP), GROUP_SINCE, n, GROUP_TRADES, *over, *own, "not judged before %s" % GROUP_DAY if not ripe else
+        "PASS" if min(over[1], own[1]) > 0 else "FAIL"))
+    print("\n  the whales followed, by their trades since they are")
+    for a, t in sorted(since.items(), key=lambda x: x[1]):
+        rows = [r for r in year.get(a, ()) if r[0]["t_open"] >= t]
+        print("  %s since %s: %s" % (a, paper.utc_date(t), told(judge(rows)) if len(rows) > 2 else "%d trades" % len(rows)))
+
+
+def anew(accounts):
+    """The mean of every trade and its 90 % interval with the accounts drawn anew; zeros where there is none."""
+    sums = np.array([(sum(x), len(x)) for x in accounts if x], dtype=float)
+    if not len(sums):
+        return 0.0, 0.0, 0.0
+    drawn = sums[np.random.default_rng(7).integers(0, len(sums), (DRAWS, len(sums)))].sum(axis=1)
+    return (sums[:, 0].sum() / sums[:, 1].sum(), *np.percentile(drawn[:, 0] / drawn[:, 1], (5, 95)))
+
+
+def told(j):
+    return ("%3d trades on %3d days, %4.0f h: over %+.2f t %+.1f, halves %+.2f %+.2f, his exit %+.2f t %+.1f, the stop %+.2f t %+.1f, the "
+            "day after his entry %+.1f%% t %+.1f" % (j["n"], j["days"], j["hours"], j["over"], j["t"], *j["halves"], j["own"], j["t_own"],
+                                                     j["stop"], j["t_stop"], 100 * j["day"], j["t_day"]))
+
+
+def year_of(pf, first, end):
+    """What the search asks of one account's whole money: its life, its lowest value, the year and its later half, the
+    deepest fall, the futures' turnover a day."""
+    pts = [p for p in paper.points_from(pf, 0) if p[0] <= end]
+    alive = [p for p in pts if p[1] > 0]
+    if len(alive) < 2:
+        return {"life": 0}
+    born, near = alive[0][0], [p for p in paper.points_from(pf, max(first, alive[0][0])) if p[0] <= end]
+    year, fall = paper.standing(near)
+    half, _ = paper.standing([p for p in paper.points_from(pf, end - HALF * DAY) if p[0] <= end])
+    mean, days = sum(p[1] for p in alive) / len(alive), max(1, (end - born) / DAY)
+    return {"life": days, "value": pts[-1][1], "low": min(p[1] for p in near), "year": year, "half": half, "fall": fall,
+            "turnover": float(pf["perpAllTime"]["vlm"]) / mean / days}
+
+
+def trades_of(a, first, end, symbols, limiter, by_hand):
+    """One account's episodes on Binance's coins, one still open closed at the end; Binance's share of its volume; whether it
+    was left after its first page of fills because no hand follows it -- asked of an account the search reads, by_hand.
+    Positions are counted and never fills: one resting order is as many fills as there are takers."""
+    coins, eps, size, all_, mine, n, start = {}, [], {}, 0.0, 0.0, 0, None
+    for f in paper.iter_fills(a, first, limiter, end, whole=True):
+        if "/" in f["coin"] or f["coin"].startswith("@"):
+            continue
+        n, t = n + 1, int(f["time"])
+        start = start or t
+        usd, s = float(f["px"]) * float(f["sz"]), paper.symbol_for(f["coin"], symbols)
+        all_ += usd
+        if s:
+            mine += usd
+            for kind, ep in paper.apply_fill(coins, f, s):
+                if kind == "close" and size.pop(f["coin"], 0) >= DUST_USD:
+                    eps.append(ep)
+            if coins[f["coin"]]:
+                size[f["coin"]] = max(size.get(f["coin"], 0), float(abs(paper.position_after(f))) * float(f["px"]))
+        if by_hand and n == paper.FILLS_PAGE and (
+                mine < SHARE * all_ or len(eps) > A_YEAR * max(t - start, DAY) / (365 * DAY)
+                or (eps and np.median([e["t_close"] - e["t_open"] for e in eps]) < HOLD_H * HOUR)):
+            return {"eps": [], "share": mine / all_, "cut": True}
+    eps += [dict(ep, t_close=end) for c, ep in coins.items() if ep and size.get(c, 0) >= DUST_USD]
+    return {"eps": eps, "share": mine / all_ if all_ else 0.0, "cut": False}
+
+
+def judge(rows):
+    days = [r[0]["t_open"] // DAY for r in rows]
+    over, mid = [r[1] - r[3] for r in rows], sorted(days)[len(days) // 2]
+    mean, t = by_day(over, days)
+    own, t_own = by_day([r[1] for r in rows], days)
+    stop, t_stop = by_day([r[2] for r in rows], days)
+    parts = [[o for o, d in zip(over, days) if (d >= mid) == late] for late in (False, True)]
+    halves = [sum(x) / len(x) if x else 0.0 for x in parts]
+    hours, after = float(np.median([r[4] for r in rows])), [(r[5], d) for r, d in zip(rows, days) if r[5] is not None]
+    day, t_day = by_day(*zip(*after)) if len(after) > 1 else (0.0, 0.0)
+    return {"n": len(rows), "days": len(set(days)), "hours": hours, "over": mean, "t": t, "halves": halves, "own": own, "t_own": t_own,
+            "stop": stop, "t_stop": t_stop, "day": day, "t_day": t_day}
+
+
+# ---------------------------------------------------------------- the copy test as it stands
+
+def copytest():
+    """What the owner's report of the 1st and the 15th says, as JSON: the copy test's records, its interim by production's own
+    verdict function on a temporary copy, and the whales followed -- the picks and the owner's -- by their whole accounts."""
+    root = os.path.join(ROOT, paper.RECORD_DIR)
+
+    def load(*path):
+        with open(os.path.join(ROOT, "analyst", *path), encoding="utf-8") as fh:
+            return json.load(fh)
+
+    def days(sub):
+        return sorted(f[:-6] for f in os.listdir(os.path.join(root, sub)) if f.endswith(".jsonl"))
+    sel, now = load("paper", "selection.json"), paper.now_ms()
+    rescans = [load("paper", "rescan", f) for f in sorted(os.listdir(os.path.join(root, "rescan")))]
+    accounts = {p["address"]: {"role": "pick", "rank": p["rank"]} for p in sel["picks"]}
+    accounts.update((x["address"], {"role": "pick", "rank": x["rank"], "join_ms": r["joined_ms"]}) for r in rescans for x in r["added"])
+    picks, joins = paper.pick_joins({"accounts": accounts}, sel)
+    booked, other = dict.fromkeys(picks, 0), 0
+    for day in days("book"):
+        for b in paper.book_lines(root, day):
+            if paper.booked_at(b, paper.READABLE_AT_S) is not None:
+                if b["a"] in booked:
+                    booked[b["a"]] += 1
+                else:
+                    other += 1
+    first, last, today = paper.utc_date(sel["follow_from_ms"]), paper.utc_date(sel["window_end_ms"]), paper.utc_date(now)
+    out = {"today": today, "day": len(paper.days_between(first, min(today, last))), "days": len(paper.days_between(first, last)),
+           "window_end": last, "last_file": {k: days(k)[-1] for k in ("episodes", "book", "funding")},
+           "booked_30min": booked, "needed": paper.EPISODES_MIN, "booked_of_random_accounts": other,
+           "verdict": load("paper", "verdict.json") if os.path.exists(os.path.join(root, "verdict.json")) else None}
+    back = os.path.join(root, "restore-twap.json")
+    if os.path.exists(back):
+        out["trades_given_back"] = {a[:10]: len(x["closed"]) for a, x in load("paper", "restore-twap.json")["accounts"].items()
+                                    if x["applied"] and a in picks}
+    with tempfile.TemporaryDirectory(prefix="copytest.") as tmp:
+        here = os.path.join(tmp, "records", paper.RECORD_DIR)
+        shutil.copytree(root, here)
+        if out["verdict"] is None:
+            to = out["last_file"]["funding"]
+            paper.produce_verdict({"accounts": accounts, "verdict": False, "written": {"funding": to}, "pending": []}, tmp,
+                                  dict(sel, window_end_ms=paper.day_start(to) + DAY - 1), sel["rule"])
+            with open(os.path.join(here, "verdict.json"), encoding="utf-8") as fh:
+                doc = json.load(fh)
+            out["interim"] = {"to": to, "would_pass": doc["passed"], "stop": {
+                k: {"whales": v["top"], "random": v["null_median"], "random_at_or_above": v["null_share_at_or_above"],
+                    "each": {a[:10]: x for a, x in v["picks"].items()}} for k, v in doc["cells"].items() if k.endswith("/stop")}}
+    closed = [load("score", d, f)["r"] for d in ("held", "cards") for f in sorted(os.listdir(os.path.join(ROOT, "analyst", "score", d)))]
+    out["system_record"] = {"closed": len(closed), "sum_r": round(sum(closed), 2)}
+    since = paper.add_days(today, -16)
+    out["closed_since_" + since] = ["%s %s %s %s -> %s%s" % (e["a"][:6], e["coin"], "LONG" if e["side"] > 0 else "SHORT", e["px_open"],
+                                    e["px_close"], " (cut by the window)" if e.get("cut") else "")
+                                    for d in days("episodes") if d >= since
+                                    for e in paper.read_jsonl(os.path.join(root, "episodes", d + ".jsonl"))
+                                    if e["k"] == "ep" and e["role"] == "pick"]
+    follow = [(a, accounts[a]["rank"], joins[a], "pick") for a in picks] + [
+        (w["address"].lower(), w["rank"], paper.day_start(w["since"]), "candidate") for w in load("owner.json").get("whales") or ()]
+    limiter, symbols, out["whales"] = paper.Limiter(), set(sel["symbols"]), []
+    for a, rank, t, role in follow:
+        ask = lambda body: paper.retrying(lambda: paper.info(dict(body, user=a), limiter), give_up=True)
+        pf, state = ask({"type": "portfolio"}), ask({"type": "clearinghouseState"})
+        row = {"rank": rank, "address": a, "role": role, "since": paper.utc_date(t)}
+        out["whales"].append(row)
+        if not pf or not state:
+            row["unread"] = True
+            continue
+        whole, held = dict(pf)["allTime"], [x["position"] for x in state["assetPositions"]]
+        value = float(whole["accountValueHistory"][-1][1])          # the whole account: a unified one's futures part is its margin
+        row.update(account_usd=round(value), leverage=round(sum(float(x["positionValue"]) for x in held) / value, 2), positions=len(held),
+                   long=sum(1 for x in held if float(x["szi"]) > 0))
+        if hasattr(paper, "standing"):
+            row["result"], row["deepest_fall"] = (round(x, 4) for x in paper.standing(paper.points_from(dict(pf), t)))
+        row["largest"] = ["%s %s from %s, %.1f%% of the account%s" % (
+            x["coin"], "LONG" if float(x["szi"]) > 0 else "SHORT", x["entryPx"], 100 * float(x["positionValue"]) / value,
+            "" if paper.symbol_for(x["coin"], symbols) else ", not on Binance")
+            for x in sorted(held, key=lambda x: -float(x["positionValue"]))[:5]]
+    print(json.dumps(out, indent=1, ensure_ascii=False))
+
+
 # ---------------------------------------------------------------- the whole chain, by what each part left behind
 
 def chain():
     """The first command of the monthly audit (CANON, the golden rule): the calculator's data and its page, its journal,
-    the copy test, the presses' lanes, hunts, price and models, the searches that find nothing, the closed trades, the
-    fingerprints, work outside main, the workflows' actions, the run's CLI and the calendar. LOOK asks for a reason; what
-    does not answer is unread, never failed (map inv. 70). A press before TZ-87 left no record here."""
+    the copy test, the presses' lanes, hunts, price and models, the server's units, the searches that find nothing, the
+    closed trades, the fingerprints, work outside main, the workflows' actions, the run's CLI and the calendar. LOOK asks for
+    a reason; what does not answer is unread, never failed (map inv. 70). A press before TZ-87 left no record here."""
     import hashlib
     import urllib.request
     import common
@@ -1341,6 +1701,11 @@ def chain():
         return used <= set(run.PINS.values()), "USD a run: %s; searches %s; models %s" % (
             " ".join("%.2f" % u["cost_usd"] for u in usage),
             " ".join(str(sum(m.get("web_searches", 0) for m in u["models"].values())) for u in usage), " ".join(sorted(used)))
+
+    def units():
+        last = usage[-1]["units"]
+        return not last["still"], "%d units read %s, the last paid press's hour; standing still: %s" % (
+            last["units"], last["ts"][:16], " ".join(last["still"]) or "none")
 
     def searches():
         found = collections.defaultdict(list)
@@ -1426,7 +1791,7 @@ def chain():
     for name, read_ in (("calculator data", bot), ("calculator's system", board), ("documents and page", documents),
                         ("the roles' reads", reads), ("calculator journal", journal),
                         ("copy test", copy), ("press lanes", lanes), ("answers and hunts", hunts), ("price and models", price),
-                        ("searches", searches), ("closed trades", trades), ("work outside main", work),
+                        ("the server's units", units), ("searches", searches), ("closed trades", trades), ("work outside main", work),
                         ("workflow actions", actions), ("the run's CLI", cli), ("calendar", calendar)):
         try:
             ok, said = read_()
@@ -1513,7 +1878,7 @@ def attempt(folder, path, holdout, to):
 
 def main():
     ap = argparse.ArgumentParser(description="the proof bench")
-    ap.add_argument("mode", choices=("fetch", "rule", "markets", "try", "replay", "watch", "chain"))
+    ap.add_argument("mode", choices=("fetch", "rule", "markets", "try", "replay", "watch", "whales", "copytest", "chain"))
     ap.add_argument("folder", nargs="?")
     ap.add_argument("file", nargs="?")
     ap.add_argument("--to", type=date.fromisoformat, default=datetime.now(timezone.utc).date() - timedelta(2))
@@ -1522,6 +1887,8 @@ def main():
     a = ap.parse_args()
     if a.mode == "chain":
         chain()
+    elif a.mode == "copytest":
+        copytest()
     elif not a.folder:
         ap.error("%s needs its folder" % a.mode)
     elif a.mode == "fetch":
@@ -1534,6 +1901,8 @@ def main():
         sys.exit(replay(a.folder, a.to, a.per))
     elif a.mode == "watch":
         watch(a.folder, a.to)
+    elif a.mode == "whales":
+        whales(a.folder, a.to)
     elif a.file:
         attempt(a.folder, a.file, a.holdout, a.to)
     else:
