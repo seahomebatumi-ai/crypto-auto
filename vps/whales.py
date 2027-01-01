@@ -41,13 +41,18 @@ import exchange  # noqa: E402
 import paper  # noqa: E402
 
 WS_URL = "wss://api.hyperliquid.xyz/ws"
-SUBSCRIPTIONS = ("userFills", "clearinghouseState", "userNonFundingLedgerUpdates")
+SUBSCRIPTIONS = {"userFills": "fills", "clearinghouseState": "state", "userNonFundingLedgerUpdates": "ledger",
+                 "userTwapSliceFills": "slices", "userTwapHistory": "twaps"}   # TZ-110: a TWAP order's slices and plan
+                              # stand in channels of their own: of 21 live slices userFills carried none (01.01.2027)
 WEIGHT_PER_MIN = 120          # a tenth of the info API's documented 1 200 per IP; the paper test holds 600
 PING_S = 30                   # the stream drops a connection silent for 60 s
 STALE_S = 90                  # no frame for this long: the connection is dead
 RECONNECT_MAX_S = 60
 BURST_GAP_S = 60              # one coin's actions no further apart join one message (measured 02.12.2026: 123
 BURST_MAX_S = 900             # messages in 30 days for whale 1 against 870 orders); a message grows 15 min at most
+TWAP_GAP_S = 300              # TZ-110: a TWAP order's slices, one every 30 s, are one message from the first to the
+TWAP_MAX_S = 3 * 86400        # last -- the longest order seen ran 48.5 h --, its text brought up to date once a minute
+TWAP_EDIT_S = 60
 EDIT_EVERY_S = 3
 SEND_SPACING_S = 1.05         # Telegram's one message a second to one chat
 LATE_S = 120                  # an action read this long after it happened says so
@@ -67,6 +72,7 @@ MARK_RGB = {True: (52, 199, 89), False: (255, 59, 48)}     # the whale's gain gr
 VIEW_EVERY_S = 30
 SYMBOLS_EVERY_S = 900
 NOTICES_EVERY_S = 5
+STAND_EVERY_S = 3600          # TZ-110: the whale's whole account, its result since he is followed and the rule that chose him
 POLL_TIMEOUT_S = 25
 MAX_AGE_S = 600               # a button pressed longer ago than this is not answered
 SEEN_KEEP_MS = 2 * 3600000
@@ -75,6 +81,8 @@ STATE_PATH = os.path.join(common.STATE_DIR, "whales.json")
 OFFSET_PATH = os.path.join(common.STATE_DIR, "whales-offset")
 PERPETUALS_PATH = os.path.join(common.STATE_DIR, exchange.PERPETUALS)
 SELECTION_PATH = os.path.join(common.DEPLOY_CLONE, paper.RECORD_DIR, "selection.json")
+OWNER_FILE = os.path.join(common.DEPLOY_CLONE, "analyst", "owner.json")   # TZ-110: the whales followed beside the test's
+USERS_MAX = 10                # the accounts one address may follow on Hyperliquid's stream
 TOKEN, OWNER = "copy-bot-token", "copy-owner-chat-id"
 NO_PREVIEW = {"is_disabled": True}
 
@@ -124,6 +132,8 @@ T_STOP_NONE = "\u0421\u0442\u043e\u043f" + NB + "\u043d\u0435\u0442"
 T_EXITS_NONE = "\u0422\u0435\u0439\u043a \u0438 \u0441\u0442\u043e\u043f:" + NB + "\u043d\u0435\u0442"
 T_EXITS_NA = "\u0422\u0435\u0439\u043a \u0438 \u0441\u0442\u043e\u043f:" + NB + "\u043d/\u0434"
 T_MORE = SEP + "\u0435\u0449\u0451" + NB + "{n}"
+T_TWAP = {True: "\u23f3" + NB + "\u041d\u0430\u0431\u0438\u0440\u0430\u0435\u0442 \u0447\u0430\u0441\u0442\u044f\u043c\u0438", False: "\u23f3" + NB + "\u0417\u0430\u043a\u0440\u044b\u0432\u0430\u0435\u0442 \u0447\u0430\u0441\u0442\u044f\u043c\u0438"}   # TZ-110
+T_TWAP_PLAN = "\u041f\u043b\u0430\u043d:" + NB + "{value} \u0437\u0430" + NB + "{held}"
 T_LIQ_LINE = "\u041b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u044f" + NB + "<code>{px}</code>" + SEP + "\u0434\u043e \u043d\u0435\u0451" + NB + "{room}"
 T_LIQ_NONE = "\u041b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u044f:" + NB + "\u043d\u0435" + NB + "\u0433\u0440\u043e\u0437\u0438\u0442"
 T_ADD_LINE = "\u0414\u043e\u0431\u0430\u0432\u0438\u043b" + NB + POINT + NB + "{value} \u043f\u043e" + NB + "<code>{px}</code>"
@@ -158,6 +168,16 @@ T_PANEL_UPNL = "\u041e\u0442\u043a\u0440\u044b\u0442\u044b\u0439 \u0440\u0435\u0
 T_PANEL_TEST = "\U0001f9ea" + NB + "=" + NB + "\u0432 \u0437\u0430\u0447\u0451\u0442\u0435 \u0442\u0435\u0441\u0442\u0430:" + NB + "{n}" + NB + "\u0438\u0437" + NB + "{total}"
 T_PANEL_OFF = "\u0412\u043d\u0435 Binance Futures:" + NB + "{coins}"
 T_PANEL_AT = "<i>\u0414\u0430\u043d\u043d\u044b\u0435 \u043d\u0430" + NB + "{hhmm}" + NB + "\u0422\u0431\u0438\u043b\u0438\u0441\u0438</i>"
+# TZ-110: how the whale himself has fared since he is followed, and the rule that chose him, read on him again
+H_UNFIT = {False: "\u26a0\ufe0f \u0411\u041e\u041b\u042c\u0428\u0415 \u041d\u0415 \u041f\u0420\u041e\u0425\u041e\u0414\u0418\u0422 \u041e\u0422\u0411\u041e\u0420", True: "\u2705 \u0421\u041d\u041e\u0412\u0410 \u041f\u0420\u041e\u0425\u041e\u0414\u0418\u0422 \u041e\u0422\u0411\u041e\u0420"}
+T_SINCE = "\u0421" + NB + "{date}:" + NB + "{mark}" + NB + "{pct}"
+T_SINCE_FALL = SEP + "\u043f\u0440\u043e\u0441\u0430\u0434\u043a\u0430" + NB + "{fall}"
+T_RULE_FALL = "\u041f\u0440\u043e\u0441\u0430\u0434\u043a\u0430 \u0437\u0430 \u0433\u043e\u0434:" + NB + "{fall}" + SEP + "\u043c\u043e\u0436\u043d\u043e" + NB + "{most}"
+T_RULE_BLOCKS = "\u041c\u0435\u0441\u044f\u0446\u0435\u0432 \u0432 \u043f\u043b\u044e\u0441:" + NB + "{n}" + NB + "\u0438\u0437" + NB + "{of}" + SEP + "\u043d\u0443\u0436\u043d\u043e" + NB + "{least}"
+T_UNFIT = "\u26a0\ufe0f" + NB + "\u041d\u0435 \u043f\u0440\u043e\u0445\u043e\u0434\u0438\u0442 \u043e\u0442\u0431\u043e\u0440"
+T_CANDIDATE = "\U0001f50e" + NB + "\u041a\u0430\u043d\u0434\u0438\u0434\u0430\u0442: \u0438\u0434\u0451\u0442 \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0430"
+T_UNFIT_FOOT = "\u0415\u0433\u043e \u0441\u0434\u0435\u043b\u043a\u0438 \u2014 \u043d\u0435 \u043e\u043f\u043e\u0440\u0430 \u0434\u043b\u044f \u0432\u0445\u043e\u0434\u0430."
+I_FALL, I_RULE, I_UNFIT = "\u041f\u0440\u043e\u0441\u0430\u0434\u043a\u0430", "\u041e\u0442\u0431\u043e\u0440", "\u043d\u0435 \u043f\u0440\u043e\u0445\u043e\u0434\u0438\u0442"
 T_PANEL_UNREAD = "\u0421\u0447\u0451\u0442 \u043a\u0438\u0442\u0430 \u0441\u0435\u0439\u0447\u0430\u0441 \u043d\u0435 \u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044f \u2014 Hyperliquid \u043d\u0435 \u043e\u0442\u0432\u0435\u0442\u0438\u043b. \u041d\u0430\u0436\u043c\u0438 \u043a\u043d\u043e\u043f\u043a\u0443 \u0435\u0449\u0451 \u0440\u0430\u0437 \u0447\u0435\u0440\u0435\u0437 \u043c\u0438\u043d\u0443\u0442\u0443."
 # TZ-93, the feed's own card: its title, the price line with its mark, and the details in a quote -- a quote holds no
 # code and no custom emoji (the Bot API's rules on nesting), so the copyable prices and the mark stand above it
@@ -214,6 +234,7 @@ T_HELLO = ("<b>\U0001f40b \u041b\u0435\u043d\u0442\u0430 \u043a\u0438\u0442\u043
            "\U0001f195 \u043d\u043e\u0432\u0430\u044f \u043f\u043e\u0437\u0438\u0446\u0438\u044f \u00b7 \u2795 \u0434\u043e\u0431\u043e\u0440 \u00b7 \u2796 \u0447\u0430\u0441\u0442\u0438\u0447\u043d\u043e\u0435 \u0437\u0430\u043a\u0440\u044b\u0442\u0438\u0435 \u00b7 \u2705 / \u274c \u0437\u0430\u043a\u0440\u044b\u0442\u0438\u0435 \u00b7 \U0001f501 \u0440\u0430\u0437\u0432\u043e\u0440\u043e\u0442 \u00b7 \U0001f4b0 \u043c\u0430\u0440\u0436\u0430 \u00b7 "
            "\u26a0\ufe0f \u043b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u044f\n"
            "\U0001f7e2 / \U0001f534 \u2014 \u0441\u0442\u043e\u0440\u043e\u043d\u0430 \u0441\u0434\u0435\u043b\u043a\u0438, \U0001f7e9 / \U0001f7e5 \u2014 \u043f\u0440\u0438\u0431\u044b\u043b\u044c \u0438\u043b\u0438 \u0443\u0431\u044b\u0442\u043e\u043a, \U0001f9ea \u2014 \u0441\u0434\u0435\u043b\u043a\u0430 \u0432 \u0437\u0430\u0447\u0451\u0442\u0435 \u0431\u0443\u043c\u0430\u0436\u043d\u043e\u0433\u043e \u0442\u0435\u0441\u0442\u0430\n"
+           "\u23f3 \u2014 \u043a\u0438\u0442 \u043d\u0430\u0431\u0438\u0440\u0430\u0435\u0442 \u0438\u043b\u0438 \u0437\u0430\u043a\u0440\u044b\u0432\u0430\u0435\u0442 \u0447\u0430\u0441\u0442\u044f\u043c\u0438, \U0001f50e \u2014 \u043a\u0430\u043d\u0434\u0438\u0434\u0430\u0442: \u0437\u0430 \u043d\u0438\u043c \u0438\u0434\u0451\u0442 \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0430\n"
            "\u041a\u043d\u043e\u043f\u043a\u0438 \u0432\u043d\u0438\u0437\u0443: \U0001f40b \u2014 \u0441\u0447\u0451\u0442 \u043a\u0438\u0442\u0430 \u0441\u0435\u0439\u0447\u0430\u0441, \U0001f9ea \u0422\u0415\u0421\u0422 \u2014 \u0441\u0447\u0451\u0442 \u0431\u0443\u043c\u0430\u0436\u043d\u043e\u0433\u043e \u0442\u0435\u0441\u0442\u0430.\n"
            "\u042d\u0442\u043e \u043d\u0430\u0431\u043b\u044e\u0434\u0435\u043d\u0438\u0435, \u043d\u0435 \u0441\u0438\u0433\u043d\u0430\u043b\u044b \u043a \u0441\u0434\u0435\u043b\u043a\u0430\u043c.")
 T_BOUND = "\u0411\u043e\u0442 \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0451\u043d. \u041b\u0435\u043d\u0442\u0430 \u043a\u0438\u0442\u043e\u0432 \u043d\u0430\u0447\u043d\u0451\u0442\u0441\u044f \u043f\u043e\u0441\u043b\u0435 \u043e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u044f \u0441\u0435\u0440\u0432\u0435\u0440\u0430."
@@ -400,7 +421,7 @@ def execution(fills, addr):
             "end": paper.position_after(fills[-1]), "qty": size, "notional": float(notional),
             "pnl": sum(float(f.get("closedPnl") or 0) for f in fills),
             "fee": sum(float(f.get("fee") or 0) for f in fills), "n": len(fills),
-            "liq": any(liquidated(f, addr) for f in fills)}
+            "liq": any(liquidated(f, addr) for f in fills), "twap": any(f.get("twap") for f in fills)}
 
 
 def kind_of(start, end, liq=False):
@@ -416,6 +437,16 @@ def kind_of(start, end, liq=False):
 
 
 MERGE = {"open": ("add",), "add": ("add",), "trim": ("trim",)}
+
+
+def limits(twap):
+    """(the longest gap inside one message, its longest life, the seconds between its edits)."""
+    return (TWAP_GAP_S, TWAP_MAX_S, TWAP_EDIT_S) if twap else (BURST_GAP_S, BURST_MAX_S, EDIT_EVERY_S)
+
+
+def slices_of(rows):
+    """TZ-110: a TWAP order's slices as fills, each marked."""
+    return [dict(x["fill"], twap=True) for x in rows]
 
 
 def money_of(update, addr):
@@ -590,6 +621,15 @@ def liq_line(pos):
     return [T_LIQ_LINE.format(px=price(pos["liq"]), room=room(pos)) if pos["liq"] else T_LIQ_NONE]
 
 
+def twap_lines(b, grows):
+    """TZ-110: while a TWAP order fills: that the whale builds or closes in parts, and the order's plan once read."""
+    if not b.get("twap"):
+        return []
+    plan = b.get("plan")
+    return [T_TWAP[grows]] + ([T_TWAP_PLAN.format(value=usd(plan["sz"] * b["notional"] / float(b["qty"])),
+                                                  held=held(plan["minutes"] * 60000).replace(" ", NB))] if plan else [])
+
+
 def test_line(b, both=True):
     return [T_IN_TEST] if b.get("in_test") else [T_NOT_IN_TEST] if both else []
 
@@ -616,7 +656,7 @@ def render_open(b, rank, pos, acct, now):
     lines = head(H_OPEN, rank, b, now, share_of(value, acct, approx=pos is None))
     lines.append(T_ENTRY.format(px=price(entry)))
     lines.append(size_line(value, pos["lev"] if pos else None))
-    lines += exit_lines(b, entry, b["side"]) + liq_line(pos) + test_line(b, both=False)
+    lines += twap_lines(b, True) + exit_lines(b, entry, b["side"]) + liq_line(pos) + test_line(b, both=False)
     return "\n".join(lines)
 
 
@@ -632,7 +672,7 @@ def render_add(b, rank, pos, acct, now):
         lines.append(T_AVG.format(was=price(was), now=price(entry)))
         ahead = b["side"] * (px - was) / was      # where the price stood against his average when he added
         lines.append((T_WITH if ahead >= 0 else T_AGAINST).format(pct=pct(ahead)))
-    lines += exit_lines(b, entry, b["side"]) + liq_line(pos) + test_line(b, both=False)
+    lines += twap_lines(b, True) + exit_lines(b, entry, b["side"]) + liq_line(pos) + test_line(b, both=False)
     return "\n".join(lines)
 
 
@@ -644,7 +684,7 @@ def render_trim(b, rank, pos, acct, now):
     lines.append(move_line(b["entry_before"], px, b["side"]) if b.get("entry_before") else T_EXIT.format(px=price(px)))
     lines.append(T_FIXED.format(mark=GAIN if b["pnl"] >= 0 else LOSS, pnl=usd(b["pnl"], signed=True)))
     lines.append(T_LEFT.format(value=usd(left)))
-    return "\n".join(lines + test_line(b))
+    return "\n".join(lines + twap_lines(b, False) + test_line(b))
 
 
 def render_close(b, rank, now):
@@ -722,6 +762,21 @@ def render_money(rank, amount, source, acct, at, now):
     if acct and acct["value"] > 0:
         lines.append(T_ACCOUNT.format(value=usd(acct["value"]), lev="%.2f" % (acct["ntl"] / acct["value"])))
     return "\n".join(lines)
+
+
+def render_standing(rank, st):
+    """The whale passed, or passes again, out of the rule that chose him: his result since he is followed and the rule's
+    two figures beside what it allows."""
+    return "\n".join([
+        "<b>%s%s%s</b>" % (H_UNFIT[st["fit"]], SEP, tag(rank)), since_line(st),
+        T_RULE_FALL.format(fall=pct(st["fall52"], signed=False), most=pct(paper.DRAWDOWN_MAX, signed=False).replace(".0", "")),
+        T_RULE_BLOCKS.format(n=st["blocks"], of=paper.LOOKBACK_WEEKS // paper.BLOCK_WEEKS, least=paper.BLOCKS_MIN)]
+        + ([] if st["fit"] else [T_UNFIT_FOOT]))
+
+
+def since_line(st, fall=False):
+    return T_SINCE.format(date=paper.tbilisi_date(st["since_ms"])[:5], mark=GAIN if st["ret"] >= 0 else LOSS, pct=pct(st["ret"])) \
+        + (T_SINCE_FALL.format(fall=pct(st["fall"], signed=False)) if fall else "")
 
 
 def log_line(b):
@@ -849,7 +904,8 @@ def actions_block(log, now, guard):
     return head + "\n<pre>" + "\n".join(table) + "</pre>" if guard else "\n".join(parts)
 
 
-def panel(rank, addr, pos, acct, orders, symbols, test_open, log, at, now, opened=None, style=None):
+def panel(rank, addr, pos, acct, orders, symbols, test_open, log, at, now, opened=None, style=None, stand=None,
+          candidate=False):
     """The whale's account at one instant, as messages: its summary and a card per position on Binance -- in as many
     messages as Telegram's length needs --, then a message of his last actions. Whale 1 in the guard bot's style,
     every other whale in the feed's own (PANEL_STYLE), until the owner picks one."""
@@ -864,7 +920,7 @@ def panel(rank, addr, pos, acct, orders, symbols, test_open, log, at, now, opene
     sides = [T_PANEL_SIDES[s].format(n=n) for s, n in ((1, longs), (-1, len(rows) - longs)) if n]
     upnl = sum(p["upnl"] for c, p in rows)
     tested = sum(1 for c, p in rows if test_open and test_open.get(c) == p["side"])
-    title = T_PANEL_HEAD.format(whale=whale, rank=rank, addr=esc(paper.addr_short(addr)))
+    title = T_PANEL_HEAD.format(whale=whale, rank=rank, addr=esc(paper.addr_short(addr))) + ("\n" + T_CANDIDATE if candidate else "")
     if guard:
         counts = (["%d LONG" % longs] if longs else []) + (["%d SHORT" % (len(rows) - longs)] if len(rows) > longs else [])
         summary = [(I_ACCOUNT, usd(acct["value"])), (I_LEV, "\u00d7" + lev),
@@ -873,6 +929,9 @@ def panel(rank, addr, pos, acct, orders, symbols, test_open, log, at, now, opene
             summary.append((I_UPNL, usd(upnl, signed=True)))
         if test_open is not None and rows:      # None: the test's view not written yet
             summary.append((I_TEST, T_ISLAND_TEST.format(n=tested, total=len(rows))))
+        if stand:
+            summary += [("\u0421 " + paper.tbilisi_date(stand["since_ms"])[:5], pct(stand["ret"])),
+                        (I_FALL, pct(stand["fall"], signed=False))] + ([] if stand["fit"] else [(I_RULE, I_UNFIT)])
         first = title + "\n" + island(summary)
     else:
         lines = [title, T_ACCOUNT.format(value=usd(acct["value"]), lev=lev)]
@@ -883,6 +942,8 @@ def panel(rank, addr, pos, acct, orders, symbols, test_open, log, at, now, opene
                 lines.append(T_PANEL_TEST.format(n=tested, total=len(rows)))
         else:
             lines.append(T_PANEL_NONE)
+        if stand:
+            lines += [since_line(stand, fall=True)] + ([] if stand["fit"] else [T_UNFIT])
         first = "\n".join(lines)
     cards = []
     for c, p in listed:
@@ -972,7 +1033,7 @@ class Feed:
         self.state = {"v": 1, "keyboard": None, "whales": {}}
         self.saved = None
         self.last_call = 0.0
-        self.due = {"view": 0, "symbols": 0, "notices": 0, "marks": 0}
+        self.due = {"view": 0, "symbols": 0, "notices": 0, "marks": 0, "stand": 0}
 
     # -- state
     def load(self):
@@ -991,14 +1052,31 @@ class Feed:
             self.saved = text
 
     def mine(self, addr):
-        return self.state["whales"].setdefault(addr, {"cursor": None, "tids": [], "realized": {}, "in_test": {},
-                                                       "log": []})
+        return self.state["whales"].setdefault(addr, {"cursor": None, "tids": [], "twap_cursor": None, "twap_tids": [],
+                                                       "realized": {}, "in_test": {}, "log": []})
 
     def wanted(self):
         with self.lock:
             return set(self.whales)
 
     # -- what the test and the exchange say
+    def reload_owner(self):
+        """TZ-110: the whales the owner follows beside the test's picks, analyst/owner.json's "whales" as main holds it:
+        one it names joins, one it names no longer leaves; a file that cannot be read changes nothing."""
+        try:
+            with open(OWNER_FILE, encoding="utf-8") as fh:
+                rows = [(r["address"].lower(), int(r["rank"]), paper.day_start(r["since"])) for r in json.load(fh).get("whales") or ()]
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return
+        with self.lock:
+            tested = {a for a, w in self.whales.items() if not w.get("owner")}
+            named = {a: (rank, since) for a, rank, since in rows[:USERS_MAX - len(tested)] if a not in tested}
+            for a in [a for a, w in self.whales.items() if w.get("owner") and a not in named]:
+                del self.whales[a]
+            for a, (rank, since) in named.items():
+                w = self.whales.setdefault(a, {"snaps": [], "bursts": {}, "seen": {}})
+                w.update(rank=rank, join_ms=since, owner=True)
+
     def reload_view(self):
         """The paper test's view, else the selection the deployer's clone holds; the whales follow it."""
         now = self.clock()
@@ -1022,7 +1100,7 @@ class Feed:
             for p in view["picks"]:
                 addr = p["address"].lower()
                 w = self.whales.setdefault(addr, {"snaps": [], "bursts": {}, "seen": {}})
-                w.update(rank=p["rank"], join_ms=p["join_ms"])
+                w.update(rank=p["rank"], join_ms=p["join_ms"], owner=False)
         for p in view["picks"]:
             st = self.mine(p["address"].lower())
             for coin, side, t_open in p.get("open") or ():
@@ -1152,6 +1230,10 @@ class Feed:
         kind, addr, data = item
         if kind == "fills" and addr in self.whales and not data.get("isSnapshot"):
             self.take_fills(addr, data.get("fills") or [])
+        elif kind == "slices" and addr in self.whales and not data.get("isSnapshot"):
+            self.take_fills(addr, slices_of(data.get("twapSliceFills") or []))
+        elif kind == "twaps" and addr in self.whales:                            # its snapshot names those that run now
+            self.take_twaps(addr, data.get("history") or [])
         elif kind == "state" and addr in self.whales and not data.get("dex"):    # the main dex; a builder's lists
             self.take_state(addr, data.get("clearinghouseState") or {})           # no coin Binance has
         elif kind == "ledger" and addr in self.whales and not data.get("isSnapshot"):
@@ -1163,38 +1245,64 @@ class Feed:
             self.answer(data)
 
     def catch_up(self, addr):
-        """The fills since the last one taken, after a start or a reconnect: six hours at most, each told late."""
+        """The fills since the last ones taken, plain and sliced, after a start or a reconnect: six hours at most, each
+        told late."""
         st, now = self.mine(addr), self.clock()
-        if st["cursor"] is None:
-            st["cursor"] = now
+        new = [key for key in ("cursor", "twap_cursor") if st.get(key) is None]
+        for key in new:
+            st[key] = now
+        if "cursor" in new:
             return
-        since = max(st["cursor"], now - CATCHUP_MAX_S * 1000)
         try:
-            fills = self.info({"type": "userFillsByTime", "user": addr, "startTime": since})
+            fills, slices = (self.info({"type": kind, "user": addr, "startTime": max(st[key], now - CATCHUP_MAX_S * 1000)})
+                             for kind, key in ((paper.PLAIN, "cursor"), (paper.SLICES, "twap_cursor")))
+            fills = fills + slices_of(slices)
         except paper.READ_FAILED as exc:
             common.log("whales: catch-up %s failed (%s)" % (paper.addr_short(addr), exc.__class__.__name__))
             return
-        if isinstance(fills, list):
-            self.take_fills(addr, fills)
+        self.take_fills(addr, fills)
+
+    def take_twaps(self, addr, rows):
+        """TZ-110: the TWAP orders that run now, by their id: one activated joins, any other word of it ends it."""
+        runs = self.whales[addr].setdefault("twaps", {})
+        for x in rows:
+            o = x["state"]
+            if x["status"]["status"] == "activated":
+                runs[x.get("twapId")] = {"coin": o["coin"], "buy": o["side"] == "B", "sz": float(o["sz"]),
+                                         "minutes": int(o["minutes"]), "t": int(o["timestamp"])}
+            else:
+                runs.pop(x.get("twapId"), None)
+
+    def plan_of(self, addr, ex):
+        """The running TWAP order an execution is a slice of: its coin's newest on its side, or None."""
+        runs = [r for r in self.whales[addr].get("twaps", {}).values()
+                if r["coin"] == ex["coin"] and r["buy"] == (ex["end"] > ex["start"])]
+        return max(runs, key=lambda r: r["t"], default=None)
 
     def take_fills(self, addr, fills):
-        """New fills only -- after the cursor, or at its millisecond with a trade id not yet taken, which survives a
-        restart in the state -- grouped per coin and millisecond in position order, each group one execution."""
+        """New fills only -- after the cursor of their channel, or at its millisecond with a trade id not yet taken, which
+        survives a restart in the state -- grouped per coin and millisecond in position order, each group one execution."""
         w, st, now = self.whales[addr], self.mine(addr), self.clock()
-        cur, cur_tids = st["cursor"], set(st.get("tids") or ())
-        fresh = [f for f in fills if f["tid"] not in w["seen"] and int(f["time"]) >= w.get("join_ms", 0)
-                 and (cur is None or int(f["time"]) > cur or (int(f["time"]) == cur and f["tid"] not in cur_tids))]
-        fresh.sort(key=lambda f: (int(f["time"]), f["coin"], int(f["tid"])))
-        for (t, coin), group in groupby(fresh, key=lambda f: (int(f["time"]), f["coin"])):
+
+        def fresh(f):
+            cur, tids = (st.get("twap_cursor"), st.get("twap_tids")) if f.get("twap") else (st["cursor"], st.get("tids"))
+            t = int(f["time"])
+            return (f["tid"] not in w["seen"] and t >= w.get("join_ms", 0)
+                    and (cur is None or t > cur or (t == cur and f["tid"] not in (tids or ()))))
+        new = sorted((f for f in fills if fresh(f)), key=paper.fill_time)
+        for (t, coin), group in groupby(new, key=lambda f: (int(f["time"]), f["coin"])):
             group = paper.in_position_order(group, self.position_before(addr, coin, t))
             for f in group:
                 w["seen"][f["tid"]] = t
             ex = execution(group, addr)
             w.setdefault("ends", {})[coin] = ex["end"]
             self.take_execution(addr, ex, now)
-            if st["cursor"] is None or t > st["cursor"]:
-                st["cursor"], st["tids"] = t, []
-            st["tids"] = st["tids"] + [f["tid"] for f in group]
+            for cur, tids, mine in (("cursor", "tids", [f["tid"] for f in group if not f.get("twap")]),
+                                    ("twap_cursor", "twap_tids", [f["tid"] for f in group if f.get("twap")])):
+                if mine:
+                    if st.get(cur) is None or t > st[cur]:
+                        st[cur], st[tids] = t, []
+                    st[tids] = st[tids] + mine
         for tid in [x for x, ms in w["seen"].items() if now - ms > SEEN_KEEP_MS]:
             del w["seen"][tid]
 
@@ -1223,6 +1331,11 @@ class Feed:
         at, pos, acct = snaps[-1]
         return pos.get(coin), acct
 
+    def money(self, addr, acct):
+        """acct with the whole account's value where part of its money stands outside the futures part: a unified
+        account's state carries its margin alone (TZ-110)."""
+        return acct and dict(acct, value=max(acct["value"], self.mine(addr).get("whole") or 0.0))
+
     def take_execution(self, addr, ex, now):
         w, st = self.whales[addr], self.mine(addr)
         coin = ex["coin"]
@@ -1240,10 +1353,12 @@ class Feed:
                 st["realized"][coin] = {"t_open": ex["t"], "pnl": 0.0}
             return
         b = w["bursts"].get(coin)
-        if (b is not None and kind in MERGE.get(b["kind"], ()) and ex["t"] - b["t_last"] <= BURST_GAP_S * 1000
-                and ex["t"] - b["t0"] <= BURST_MAX_S * 1000):
+        gap, longest, _ = limits(ex["twap"] or (b is not None and b["twap"]))
+        if (b is not None and kind in MERGE.get(b["kind"], ()) and ex["t"] - b["t_last"] <= gap * 1000
+                and ex["t"] - b["t0"] <= longest * 1000):
             b.update(end=ex["end"], t_last=ex["t"], n=b["n"] + ex["n"], qty=b["qty"] + ex["qty"],
                      notional=b["notional"] + ex["notional"], pnl=b["pnl"] + ex["pnl"], fee=b["fee"] + ex["fee"],
+                     twap=b["twap"] or ex["twap"], plan=b["plan"] or (ex["twap"] and self.plan_of(addr, ex)) or None,
                      post=None, dirty=True)
             return
         if b is not None:
@@ -1253,6 +1368,7 @@ class Feed:
              "start": ex["start"], "end": ex["end"], "t0": ex["t"], "t_last": ex["t"], "n": ex["n"], "qty": ex["qty"],
              "notional": ex["notional"], "pnl": ex["pnl"], "fee": ex["fee"], "late": now - ex["t"] > LATE_S * 1000,
              "entry_before": was["entry"] if was and sign(was["szi"]) == sign(ex["start"]) else None,
+             "twap": ex["twap"], "plan": self.plan_of(addr, ex) if ex["twap"] else None,
              "msg": None, "text": None, "dirty": False, "last_edit": 0.0, "post": None}
         if kind in ("close", "flip", "liq"):
             b["side"] = sign(ex["start"]) if kind != "flip" else sign(ex["end"])
@@ -1295,7 +1411,9 @@ class Feed:
         pos, acct = b["post"] if b.get("post") else self.after(addr, coin)
         if pos is not None and sign(pos["szi"]) != sign(b["end"]):
             pos = None
-        text = render(b, w["rank"], pos, acct, self.clock())
+        text = render(b, w["rank"], pos, self.money(addr, acct), self.clock())
+        if w.get("owner"):
+            text += "\n" + T_CANDIDATE
         if b["msg"] is None:
             b["msg"], b["text"] = self.send(text), text
         elif text != b["text"]:
@@ -1304,9 +1422,10 @@ class Feed:
         b["last_edit"], b["dirty"] = time.monotonic(), False
 
     def finish(self, addr, coin):
-        """The burst ends: its last edit, and its line in the panel's last 24 hours."""
+        """The burst ends: its last edit, which no longer calls a TWAP order running, and its line in the panel's last 24
+        hours."""
         w, st = self.whales[addr], self.mine(addr)
-        b = w["bursts"].pop(coin)
+        b = dict(w["bursts"].pop(coin), twap=False)
         self.publish(addr, coin, b)
         st["log"].append({"t": b["t0"], "line": log_line(b)})
         st["log"] = [e for e in st["log"] if self.clock() - e["t"] <= LOG_KEEP_MS]
@@ -1344,7 +1463,7 @@ class Feed:
             moved = money_of(u, addr)
             if moved is None or abs(moved[0]) < MONEY_MIN_USD:
                 continue
-            acct = w["snaps"][-1][2] if w["snaps"] else None
+            acct = self.money(addr, w["snaps"][-1][2] if w["snaps"] else None)
             at = int(u.get("time") or now)
             self.send(render_money(w["rank"], moved[0], moved[1], acct, at, now))
             self.mine(addr)["log"].append({"t": at, "line": log_money(moved[0], moved[1])})
@@ -1386,7 +1505,7 @@ class Feed:
             orders = self.info({"type": "frontendOpenOrders", "user": addr})
         except paper.READ_FAILED:
             orders = None
-        test_open = None if self.view is None or self.view.get("fallback") else {}
+        test_open = None if self.view is None or self.view.get("fallback") or w.get("owner") else {}   # a candidate: no test
         opened = {}
         for p in (self.view or {}).get("picks", []):
             if p["address"].lower() == addr:
@@ -1394,8 +1513,33 @@ class Feed:
                 if test_open is not None:
                     test_open = {c: side for c, side, _ in p.get("open") or ()}
         opened.update((c, r["t_open"]) for c, r in self.mine(addr)["realized"].items() if r.get("t_open"))
-        return panel(w["rank"], addr, pos, acct, orders, self.symbols, test_open, self.mine(addr)["log"], at, now,
-                     opened=opened)
+        return panel(w["rank"], addr, pos, self.money(addr, acct), orders, self.symbols, test_open, self.mine(addr)["log"],
+                     at, now, opened=opened, stand=self.mine(addr).get("stand"), candidate=bool(w.get("owner")))
+
+    def read_standing(self, addr):
+        """TZ-110: the whale's whole account since he is followed -- its points kept, so the fall between the API's own, two
+        weeks apart, is seen -- and the rule that chose the test's pick read on it again: told when he stops passing it or
+        passes again. A candidate was chosen by his trades, and no rule is read on him."""
+        w, st, now = self.whales[addr], self.mine(addr), self.clock()
+        try:
+            pf = dict(self.info({"type": "portfolio", "user": addr}))
+            points = paper.points_from(pf, w["join_ms"])
+            rule = None if w.get("owner") else paper.metrics(paper.whole(pf), now // paper.DAY_MS * paper.DAY_MS)
+            kept = [x for x in st.get("track") or () if x[0] >= points[0][0]]
+            part = float(pf["perpAllTime"]["accountValueHistory"][-1][1])
+        except paper.READ_FAILED + (IndexError,) as exc:
+            common.log("whales: standing %s failed (%s)" % (paper.addr_short(addr), exc.__class__.__name__))
+            return
+        st["track"] = sorted({int(x[0]): list(x) for x in kept + points}.values())
+        st["whole"] = points[-1][1] if points[-1][1] > 1.02 * part else None
+        if rule is not None and "blocks" not in rule:      # too young or too small for the rule: nothing to say of it
+            return
+        (ret, fall), was = paper.standing(st["track"]), (st.get("stand") or {}).get("fit", True)
+        st["stand"] = {"since_ms": w["join_ms"], "ret": ret, "fall": fall, "fit": rule is None or rule["r12"]}
+        if rule is not None:
+            st["stand"].update(fall52=rule["drawdown"], blocks=rule["blocks"])
+        if st["stand"]["fit"] != was:
+            self.send(render_standing(w["rank"], st["stand"]))
 
     # -- the clock's work
     def tick(self):
@@ -1406,18 +1550,24 @@ class Feed:
         if now >= self.due["view"]:
             self.due["view"] = now + VIEW_EVERY_S * 1000
             self.reload_view()
+            self.reload_owner()
         if now >= self.due["symbols"]:
             self.due["symbols"] = now + SYMBOLS_EVERY_S * 1000
             self.reload_symbols()
         for addr, w in self.whales.items():
             for coin, b in list(w["bursts"].items()):
-                if now - b["t_last"] > BURST_GAP_S * 1000 or now - b["t0"] > BURST_MAX_S * 1000:
+                gap, longest, every = limits(b["twap"])
+                if now - b["t_last"] > gap * 1000 or now - b["t0"] > longest * 1000:
                     self.finish(addr, coin)
-                elif b["dirty"] and time.monotonic() - b["last_edit"] >= EDIT_EVERY_S:
+                elif b["dirty"] and time.monotonic() - b["last_edit"] >= every:
                     self.publish(addr, coin, b)
         if now >= self.due["notices"]:
             self.due["notices"] = now + NOTICES_EVERY_S * 1000
             self.notices()
+        if now >= self.due["stand"]:
+            self.due["stand"] = now + STAND_EVERY_S * 1000
+            for addr in sorted(self.whales, key=lambda a: self.whales[a]["rank"]):
+                self.read_standing(addr)
         ranks = sorted(w["rank"] for w in self.whales.values() if w.get("rank"))
         if ranks and self.state.get("keyboard") != ranks:       # the first start, and each whale a rescan adds
             if self.send(T_HELLO, keyboard=True) is not None:
@@ -1488,9 +1638,8 @@ def stream(feed, stop):
                 last_rx = time.monotonic()
                 msg = json.loads(raw)
                 channel, data = msg.get("channel"), msg.get("data")
-                if channel in ("userFills", "clearinghouseState", "userNonFundingLedgerUpdates") and isinstance(data, dict):
-                    kind = {"userFills": "fills", "clearinghouseState": "state"}.get(channel, "ledger")
-                    feed.q.put((kind, str(data.get("user", "")).lower(), data))
+                if channel in SUBSCRIPTIONS and isinstance(data, dict):
+                    feed.q.put((SUBSCRIPTIONS[channel], str(data.get("user", "")).lower(), data))
                 elif channel == "error":
                     common.log("whales: stream error %s" % str(data)[:120])
         except Exception as exc:
@@ -1532,6 +1681,7 @@ def service():
     feed.load()
     feed.reload_symbols()
     feed.reload_view()
+    feed.reload_owner()
     stop = threading.Event()
     for target in (stream, telegram):
         threading.Thread(target=target, args=(feed, stop), daemon=True).start()
@@ -1588,10 +1738,11 @@ def bind():
 def probe(seconds):
     """SEC seconds of the stream for every whale of the view, else of the selection: per whale the subscriptions
     answered, the snapshot's fills, the states and the ledger's snapshot; counts only. Exit 0 when every whale's
-    three subscriptions answered and a state arrived."""
+    subscriptions all answered and a state arrived."""
     import websocket  # python3-websocket
     feed = Feed(api=None, owner=None)
     feed.reload_view()
+    feed.reload_owner()
     addrs = sorted(feed.whales)
     counts = {a: {"answered": 0, "fills": None, "states": 0, "ledger": None} for a in addrs}
     t0 = time.monotonic()

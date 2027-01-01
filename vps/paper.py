@@ -7,7 +7,7 @@ weeks cannot make it readable, at the thirtieth booked pick episode, by week 26 
 
     paper.py [--state-dir <dir>] [--tree <dir>]      the service
     paper.py --probe                                  one read of every interface; counts only
-    paper.py --restore-plan                           TZ-90's restore on the state as it stands; counts only
+    paper.py --restore-plan                           TZ-110's restore of the picks on the state as it stands; counts only
 
 Python 3.12's standard library only. Holds no credential but the deploy key its unit
 passes to git, and prints no value. Writes the owner's notices to the copy bot's outbox and its picks'
@@ -20,6 +20,7 @@ import array
 import bisect
 import codecs
 import hashlib
+import heapq
 import http.client
 import io
 import json
@@ -80,14 +81,18 @@ WEIGHT_PER_MIN = 600          # half the info API's documented 1 200 per IP per 
 INFO_WEIGHT = 20              # documented weight of portfolio and userFillsByTime
 FILLS_PAGE = 2000             # documented maximum fills per userFillsByTime answer
 FILL_KEYS = ("coin", "px", "sz", "side", "time", "startPosition", "tid", "oid")   # all a fill is read for; oid TZ-77
+PLAIN, SLICES = "userFillsByTime", "userTwapSliceFillsByTime"   # TZ-110: the API keeps a TWAP order's slices out of the
+                              # first; the two together leave no step of a position unread (measured 01.01.2027)
+MERGE_LAG_S = 10              # a poll reads both to this long ago, so neither runs ahead of the other
+SIZE_STEP = Decimal("0.00001")   # the finest size step on Hyperliquid; finer digits are the API's float noise (TZ-110)
 PICK_POLL_S = 30
 NULL_POLL_S = 600
 DAY_SETTLE_S = 600            # a day is written once every account was polled this long after it ended
 ABSENT_AFTER_DAYS = 7         # a 404 for a file dated further back is an absence, nearer is unpublished (TZ-76)
 WORK_EVERY_S = 3600           # booking, funding and the verdict are attempted hourly; a failed rescan resumes as often
 RESCAN_WEIGHT_PER_MIN = 300   # a rescan's share of WEIGHT_PER_MIN; the service holds the rest while one runs
-RESTORE_FILLS_MAX = 9000      # TZ-90: the info API serves an account's latest 10 000 fills (documented); an account
-                              # the recorder counted more copyable fills for cannot be replayed whole, and is not read
+RESTORE_FILLS_MAX = 50000     # TZ-110: an account of more copyable fills is not replayed: 25 pages at 120 weight are
+                              # five minutes of the recorder's budget, and the API no longer serves most of it
 PLAN_WEIGHT_PER_MIN = 200     # TZ-90: --restore-plan beside the running service stays under 900 a minute
 PUBLISH_EVERY_S = 300
 REBOOK_PREFIX = "/daily/klines/"   # TZ-77 (0): an archive file named in a book line written before the API fallback
@@ -272,14 +277,20 @@ class Limiter:
 def info(body, limiter):
     limiter.spend(INFO_WEIGHT)
     doc = http_post(INFO_URL, body)
-    if body.get("type") in ("userFillsByTime", "historicalOrders") and isinstance(doc, list):
+    if body.get("type") in (PLAIN, SLICES, "historicalOrders") and isinstance(doc, list):
         limiter.spend(len(doc) // 20)    # documented: one more per 20 items returned
     return doc
 
 
+def position_before(fill):
+    """The position a fill met: its startPosition at the size step -- the API prints some with float noise,
+    1812457.8999999999 for 1812457.9, which read as it stands is never flat (TZ-110)."""
+    return Decimal(fill["startPosition"]).quantize(SIZE_STEP)
+
+
 def position_after(fill):
-    """The position a fill leaves: its startPosition plus a buy's size, or less a sell's."""
-    start, size = Decimal(fill["startPosition"]), Decimal(fill["sz"])
+    """The position a fill leaves: the one it met plus a buy's size, or less a sell's."""
+    start, size = position_before(fill), Decimal(fill["sz"])
     return start + size if fill["side"] == "B" else start - size
 
 
@@ -291,7 +302,7 @@ def in_position_order(fills, before=None):
     fill no other fill leads to; a set that does not chain into one line keeps its sells by falling startPosition and
     its buys by rising."""
     fills = list(fills)
-    starts = [Decimal(f["startPosition"]) for f in fills]
+    starts = [position_before(f) for f in fills]
     afters = [position_after(f) for f in fills]
     heads = [i for i in range(len(fills)) if before is not None and starts[i] == before]
     if len(heads) != 1:
@@ -306,43 +317,61 @@ def in_position_order(fills, before=None):
             left.discard(nxt[0])
         if not left:
             return [fills[i] for i in order]
-    return sorted(fills, key=lambda f: (f["side"], -Decimal(f["startPosition"]) if f["side"] == "A"
-                                        else Decimal(f["startPosition"])))
+    return sorted(fills, key=lambda f: (f["side"], -position_before(f) if f["side"] == "A" else position_before(f)))
 
 
-def iter_fills(addr, start_ms, limiter, end_ms=None, position_order=True):
-    """Every fill of addr from start_ms (inclusive; to end_ms inclusive when given) the API returns,
-    ascending, each tid once, holding only FILL_KEYS and one page at a time: an account with a
-    hundred thousand fills never sits in memory whole. One coin's fills of one millisecond come in
-    position order (TZ-90), the selection's reading -- the rule as T0 applied it -- in trade-id order.
-    A full page's last millisecond is held back and read whole from the next page, which starts at it;
-    a full page inside one millisecond cannot advance and raises."""
-    t, tids_at_t, asked, held = start_ms, set(), start_ms, {}
+def fill_time(f):
+    return int(f["time"]), f["coin"], int(f["tid"])
+
+
+def iter_stream(addr, kind, start_ms, limiter, end_ms=None, whole=False):
+    """Every fill of one of the API's two answers from start_ms (inclusive; to end_ms inclusive when given), by time,
+    coin and trade id, each tid once, holding only FILL_KEYS and one page at a time: an account with a hundred
+    thousand fills never sits in memory whole. A full page's last millisecond is held back and read whole from the
+    next page, which starts at it; a full page inside one millisecond cannot advance and raises. whole: an order's
+    partial fills as one fill, up to twenty times fewer, the same episodes (945 of 946, 01.01.2027)."""
+    t, tids_at_t, asked = start_ms, set(), start_ms
     while True:
-        body = {"type": "userFillsByTime", "user": addr, "startTime": asked}
+        body = {"type": kind, "user": addr, "startTime": asked}
         if end_ms is not None:
             body["endTime"] = end_ms
+        if whole:
+            body["aggregateByTime"] = True
         page = info(body, limiter)
         if not isinstance(page, list):
             raise ValueError("fills: not a list")
+        if kind == SLICES:
+            page = [x["fill"] for x in page]
         full = len(page) >= FILLS_PAGE
         last = max((int(f["time"]) for f in page), default=asked)
         if full and last == asked:
             raise ValueError("fills: a full page inside one millisecond")
         rows = [f for f in page if (int(f["time"]) > t or (int(f["time"]) == t and f["tid"] not in tids_at_t))
                 and not (full and int(f["time"]) == last)]
-        rows.sort(key=lambda f: (int(f["time"]), f["coin"], int(f["tid"])))
-        for (_, coin), group in groupby(rows, key=lambda f: (int(f["time"]), f["coin"])):
-            for f in in_position_order(group, held.get(coin)) if position_order else group:
-                held[coin] = position_after(f)
-                ft = int(f["time"])
-                if ft > t:
-                    t, tids_at_t = ft, set()
-                tids_at_t.add(f["tid"])
-                yield {k: f.get(k) if k == "oid" else f[k] for k in FILL_KEYS}   # an answer naming no order: oid None
+        for f in sorted(rows, key=fill_time):
+            if int(f["time"]) > t:
+                t, tids_at_t = int(f["time"]), set()
+            if f["tid"] in tids_at_t:
+                continue
+            tids_at_t.add(f["tid"])
+            kept = {k: f.get(k) if k == "oid" else f[k] for k in FILL_KEYS}   # an answer naming no order: oid None
+            yield dict(kept, twap=True) if kind == SLICES else kept
         if not full:
             return
         asked = last
+
+
+def iter_fills(addr, start_ms, limiter, end_ms=None, position_order=True, kinds=(PLAIN, SLICES), whole=False):
+    """Every fill of addr from start_ms (inclusive; to end_ms inclusive when given), ascending: the plain ones and the
+    slices of its TWAP orders, which the API answers apart (TZ-110), read side by side. One coin's fills of one
+    millisecond come in position order (TZ-90); the selection's reading -- the rule as T0 applied it -- asks for the
+    plain ones alone in trade-id order."""
+    held = {}
+    streams = [iter_stream(addr, kind, start_ms, limiter, end_ms, whole) for kind in kinds]
+    for (_, coin), group in groupby(heapq.merge(*streams, key=fill_time), key=lambda f: (int(f["time"]), f["coin"])):
+        for f in in_position_order(group, held.get(coin)) if position_order else group:
+            held[coin] = position_after(f)
+            yield f
 
 
 def fills_since(addr, start_ms, limiter, end_ms=None):
@@ -499,6 +528,35 @@ def metrics(pf, t0_ms):
     return m
 
 
+# --- a followed account's own result ---------------------------------------------
+def whole(pf):
+    """The portfolio answer with the whole account in its perpetual part's place. In a unified account, the exchange's
+    default since February 2026, `perpAllTime` values the margin in use alone: an account without a position is worth
+    nothing there. The test's selection reads that part, as T0 did; what is told of a whale reads this (TZ-110)."""
+    return dict(pf, perpAllTime=pf["allTime"], perpMonth=pf["month"])
+
+
+def points_from(pf, since_ms):
+    """The whole account's (ms, value, cumulative PnL) from the last point at or before since_ms on."""
+    w = whole(pf)["perpAllTime"]
+    pnl = dict(series(w["pnlHistory"]))
+    pts = [(ms, v, pnl[ms]) for ms, v in series(w["accountValueHistory"]) if ms in pnl]
+    first = max((i for i, x in enumerate(pts) if x[0] <= since_ms), default=0)
+    return pts[first:]
+
+
+def standing(points):
+    """(the result, the deepest fall from a peak) of an account over its points: each step's PnL over the value at its
+    start plus the money paid in during it, so a deposit is never a gain nor a withdrawal a loss."""
+    wealth, peak, fall = 1.0, 1.0, 0.0
+    for (_, v0, p0), (_, v1, p1) in zip(points, points[1:]):
+        base = v0 + max(0.0, (v1 - v0) - (p1 - p0))
+        wealth *= max(0.0, 1 + (p1 - p0) / base) if base > 0 else 1.0
+        peak = max(peak, wealth)
+        fall = max(fall, 1 - wealth / peak)
+    return wealth - 1, fall
+
+
 # --- episodes -------------------------------------------------------------------
 def sign(x):
     return (x > 0) - (x < 0)
@@ -522,9 +580,7 @@ def apply_fill(coins, fill, symbol):
     when the fill opens from flat or by the flip. Each episode names the order of its opening and of
     its closing fill (TZ-77 (2)), None when the fill names none."""
     coin = fill["coin"]
-    start = Decimal(fill["startPosition"])
-    size = Decimal(fill["sz"])
-    after = start + size if fill["side"] == "B" else start - size
+    start, after = position_before(fill), position_after(fill)
     t, px = int(fill["time"]), fill["px"]
     ep, events = coins.get(coin), []
     if ep is not None and ep["side"] != sign(start):
@@ -1025,8 +1081,8 @@ def select(state_dir, rule, limiter, clock=now_ms, work="selection-work.jsonl", 
         if addr not in checked:
             start = t0 - WINDOW_DAYS * DAY_MS
             try:
-                found = retrying(lambda: copyability(iter_fills(addr, start, limiter, t0 - 1, position_order=False),
-                                                     symbol_set, start, t0),
+                found = retrying(lambda: copyability(iter_fills(addr, start, limiter, t0 - 1, position_order=False,
+                                                                kinds=(PLAIN,)), symbol_set, start, t0),
                                  give_up=True)
                 checked[addr] = found if found is not None else {"unreadable": "transport", "copyable": False}
             except (KeyError, TypeError, ValueError, ArithmeticError):
@@ -1203,9 +1259,10 @@ def new_state(sel):
 
 
 def poll(addr, acct, sel, symbols, limiter, now):
-    """New fills since the account's last time, through apply_fill. The account's state changes only when the
-    whole poll succeeded."""
-    fills = fills_since(addr, acct["last_ms"], limiter)
+    """New fills since the account's last time to MERGE_LAG_S ago, through apply_fill. The account's state changes
+    only when the whole poll succeeded."""
+    end = now - MERGE_LAG_S * 1000
+    fills = fills_since(addr, acct["last_ms"], limiter, end) if end >= acct["last_ms"] else []
     work = json.loads(json.dumps(acct))
     _apply(addr, work, fills, sel, symbols, now)
     acct.clear()
@@ -1222,7 +1279,8 @@ def _apply(addr, acct, fills, sel, symbols, now):
         if sym is None:
             continue
         day = utc_date(t)
-        acct["fills"][day] = acct["fills"].get(day, 0) + 1
+        counts = acct.setdefault("twaps", {}) if f.get("twap") else acct["fills"]
+        counts[day] = counts.get(day, 0) + 1
         for kind, ep in apply_fill(acct["coins"], f, sym):
             if kind == "lost":
                 acct["lost"][day] = acct["lost"].get(day, 0) + 1
@@ -1243,7 +1301,7 @@ def gather_closed(state):
         state["closed"] += acct.pop("closed_buffer", [])
 
 
-# --- TZ-90: the episodes the fill order lost, restored once -----------------------------------------------------
+# --- TZ-110: the episodes TWAP orders hid, restored once ---------------------------------------------------------
 def recorded_episodes(state, state_dir, sel):
     """Per account, (coin, t_open) -> t_close, None while open, of every episode the record holds: the written
     episode files, the closed not yet written and the open."""
@@ -1263,69 +1321,91 @@ def recorded_episodes(state, state_dir, sel):
     return held
 
 
-def restore_plan(state, state_dir, sel, symbols, limiter):
-    """Each account that lost an episode, replayed in position order from its join to its last poll, against what
-    the record holds: the closed episodes it lacks, the open ones where it follows none, the count of episodes it
-    holds otherwise -- left as they stand -- and whether the replay read every fill the recorder counted. Reads
-    only."""
-    joins = pick_joins(state, sel)[1]
-    held = recorded_episodes(state, state_dir, sel)
-    plan = {}
-    for addr, acct in sorted(state["accounts"].items()):
-        if not sum(acct["lost"].values()):
+def unread_twaps(addr, slices, join, last, symbols, limiter):
+    """How many TWAP orders addr ran on copyable coins between join and last executed and left no slice in what was
+    read: the API keeps an account's newest slices alone, and every order."""
+    doc = info({"type": "twapHistory", "user": addr}, limiter)
+    if not isinstance(doc, list):
+        raise ValueError("twapHistory: not a list")
+    n = 0
+    for row in doc:
+        o = row["state"]
+        t0, t1 = int(o["timestamp"]), int(row["time"]) * 1000 + 999      # an order's end comes in whole seconds
+        if (symbol_for(o["coin"], symbols) is not None and float(o["executedSz"]) > 0 and t0 >= join and t1 <= last
+                and not any(t0 <= t <= t1 for t in slices.get(o["coin"], ()))):
+            n += 1
+    return n
+
+
+def restore_plan(addr, acct, join, held, sel, symbols, limiter):
+    """One account replayed from its join to its last poll over both answers, against what the record holds: the closed
+    episodes it lacks or still holds open, the open ones as they stand, how many it holds otherwise -- left as written --
+    and whether the replay is whole: every plain fill the recorder counted, no step of a position left unexplained by a
+    fill, no TWAP order without its slices. Reads only."""
+    coins, closed, counts, at, gaps, slices, tids = {}, [], {}, {}, 0, {}, []
+    for f in iter_fills(addr, join, limiter, acct["last_ms"]):
+        t, sym = int(f["time"]), symbol_for(f["coin"], symbols)
+        if t >= sel["window_end_ms"]:
             continue
-        if sum(acct["fills"].values()) > RESTORE_FILLS_MAX:
-            plan[addr] = {"role": acct["role"], "lost": sum(acct["lost"].values()), "first_ms": None, "complete": False,
-                          "closed": [], "open": {}, "differ": 0}
+        if t == acct["last_ms"]:
+            tids.append(f["tid"])
+        if sym is None:
             continue
-        coins, closed, counts, first = {}, [], {}, None
-        for f in iter_fills(addr, joins.get(addr, sel["follow_from_ms"]), limiter, acct["last_ms"]):
-            t, sym = int(f["time"]), symbol_for(f["coin"], symbols)
-            if t >= sel["window_end_ms"] or sym is None:
-                continue
-            first = t if first is None else first
+        if f.get("twap"):
+            slices.setdefault(f["coin"], []).append(t)
+        else:
             counts[utc_date(t)] = counts.get(utc_date(t), 0) + 1
-            closed += [ep for kind, ep in apply_fill(coins, f, sym) if kind == "close"]
-        mine, tag = held.get(addr, {}), {"a": addr, "role": acct["role"], "rank": acct["rank"], "restored": True}
-        add_closed = [dict(ep, seen_open_ms=None, seen_close_ms=None, cut=False, **tag) for ep in closed
-                      if (ep["coin"], ep["t_open"]) not in mine]
-        add_open = {c: dict(ep, seen_open_ms=None, **tag) for c, ep in sorted(coins.items()) if ep is not None
-                    and acct["coins"].get(c) is None and (c, ep["t_open"]) not in mine}
-        differ = sum(1 for ep in closed if mine.get((ep["coin"], ep["t_open"]), ep["t_close"]) != ep["t_close"])
-        differ += sum(1 for c, ep in coins.items() if ep is not None and c not in add_open
-                      and (acct["coins"].get(c) or {}).get("t_open") != ep["t_open"])
-        plan[addr] = {"role": acct["role"], "lost": sum(acct["lost"].values()), "first_ms": first,
-                      "complete": all(counts.get(d, 0) == acct["fills"].get(d, 0) for d in set(counts) | set(acct["fills"])),
-                      "closed": add_closed, "open": add_open, "differ": differ}
-    return plan
+        gaps += f["coin"] in at and at[f["coin"]] != position_before(f)
+        at[f["coin"]] = position_after(f)
+        closed += [ep for kind, ep in apply_fill(coins, f, sym) if kind == "close"]
+    unread = unread_twaps(addr, slices, join, acct["last_ms"], symbols, limiter)
+    tag = {"a": addr, "role": acct["role"], "rank": acct["rank"], "restored": True, "seen_open_ms": None}
+    kept = {c: e for c, e in acct["coins"].items() if e is not None}
+    known = lambda ep: held.get((ep["coin"], ep["t_open"]))      # noqa: E731 -- None: unknown to the record, or open there
+    return {"closed": [dict(ep, seen_close_ms=None, cut=False, **tag) for ep in closed if known(ep) is None],
+            "open": {c: kept[c] if c in kept and kept[c]["t_open"] == ep["t_open"] else dict(ep, **tag)
+                     for c, ep in sorted(coins.items()) if ep is not None},
+            "differ": sum(1 for ep in closed if known(ep) not in (None, ep["t_close"])),
+            "slices": sum(len(x) for x in slices.values()), "gaps": gaps, "unread": unread, "tids": tids,
+            "complete": not gaps and not unread
+            and all(counts.get(d, 0) == acct["fills"].get(d, 0) for d in set(counts) | set(acct["fills"]))}
 
 
-def restore(state, state_dir, sel, symbols, limiter, now):
-    """Once: restore_plan applied to every account whose replay read every fill the recorder counted -- its closed
-    episodes join the closed, written into the next episode file and booked as any other; its open ones are followed
-    from here -- and paper/restore.json written with every account's plan, applied or not. An account replayed in
-    part is left whole as it was recorded, so no account is copied two ways."""
-    plan = restore_plan(state, state_dir, sel, symbols, limiter)
-    for addr, p in plan.items():
+def restore_line(p):
+    return "slices=%d complete=%s gaps=%d unread=%d closed=%d open=%d differ=%d" % (
+        p["slices"], "yes" if p["complete"] else "no", p["gaps"], p["unread"], len(p["closed"]), len(p["open"]), p["differ"])
+
+
+def restore_next(state, state_dir, sel, symbols, limiter, now):
+    """Once per account, one account a call, the picks first: restore_plan applied where the replay is whole -- its
+    closed episodes join the closed, written into the next episode file and booked as any other, its open ones are
+    followed from here -- and the account left as it was recorded where it is not, so no account's past is copied in
+    part. After the last, paper/restore-twap.json holds every account's plan, applied or not. The account read, or
+    None when none was left."""
+    done = state.setdefault("twaps_restored", {})
+    picks, joins = pick_joins(state, sel)
+    addr = next((a for a in picks + sorted(state["accounts"]) if a not in done), None)
+    if addr is None:
+        return None
+    acct = state["accounts"][addr]
+    join = joins.get(addr, sel["follow_from_ms"])
+    row = {"role": acct["role"], "lost": sum(acct["lost"].values()), "applied": False}
+    if sum(acct["fills"].values()) <= RESTORE_FILLS_MAX:
+        p = restore_plan(addr, acct, join, recorded_episodes(state, state_dir, sel)[addr], sel, symbols, limiter)
         if p["complete"]:
             state["closed"] += p["closed"]
-            state["accounts"][addr]["coins"].update(p["open"])
-    write_record(state, state_dir, "restore.json", doc={
-        "v": 1, "k": "paper-restore", "at": iso(now), "at_ms": now, "fp": fingerprint(), "accounts": {
-            a: {"role": p["role"], "lost": p["lost"], "complete": p["complete"], "applied": p["complete"],
-                "differ": p["differ"],
-                "first": iso(p["first_ms"]) if p["first_ms"] is not None else None,
-                "closed": [[e["coin"], e["t_open"], e["t_close"]] for e in p["closed"]],
-                "open": [[c, e["t_open"]] for c, e in sorted(p["open"].items())]} for a, p in plan.items()}})
-    state["restored"] = now
-    return plan
-
-
-def restore_line(plan):
-    done = [p for p in plan.values() if p["complete"]]
-    return "accounts=%d applied=%d closed=%d open=%d differ=%d" % (
-        len(plan), len(done), sum(len(p["closed"]) for p in done), sum(len(p["open"]) for p in done),
-        sum(p["differ"] for p in done))
+            acct["coins"] = {**dict.fromkeys(acct["coins"]), **p["open"]}
+            acct["last_tids"] = sorted(set(acct["last_tids"]) | set(p["tids"]))
+        row.update(applied=p["complete"], **{k: p[k] for k in ("complete", "slices", "gaps", "unread", "differ")},
+                   closed=[[e["coin"], e["t_open"], e["t_close"]] for e in p["closed"]],
+                   open=[[c, e["t_open"]] for c, e in sorted(p["open"].items())])
+        common.log("paper: restore %s %s" % (addr_short(addr), restore_line(p)))
+    done[addr] = row
+    if set(state["accounts"]) <= set(done) and "restored_twap" not in state:
+        write_record(state, state_dir, "restore-twap.json", doc={"v": 1, "k": "paper-restore-twap", "at": iso(now),
+                                                                 "at_ms": now, "fp": fingerprint(), "accounts": done})
+        state["restored_twap"] = now
+    return addr
 
 
 def cut_open(state, sel):
@@ -1358,7 +1438,7 @@ def produce_days(state, state_dir, sel, now):
         eps = sorted((e for e in state["closed"] if utc_date(e["t_close"]) <= day),
                      key=lambda e: (e["t_close"], e["a"], e["coin"], e["t_open"]))
         head = {"k": "day", "date": day, "episodes": len(eps), "accounts": {
-            a: {"fills": acct["fills"].get(day, 0), "lost": acct["lost"].get(day, 0)}
+            a: {"fills": acct["fills"].get(day, 0), "lost": acct["lost"].get(day, 0), "twaps": acct.get("twaps", {}).get(day, 0)}
             for a, acct in sorted(state["accounts"].items())}}
         write_record(state, state_dir, "episodes/%s.jsonl" % day, [head] + [dict(e, k="ep") for e in eps])
         state["closed"] = [e for e in state["closed"] if utc_date(e["t_close"]) > day]
@@ -1772,9 +1852,10 @@ def service(state_dir, tree):
     while True:
         now = now_ms()
         view = window_view(state, sel)   # TZ-77 (1): every step below reads the window as it stands
-        if starts(sel) and not state["cut"] and "restored" not in state and now >= restore_due:   # TZ-90, once
+        if starts(sel) and not state["cut"] and now >= restore_due:   # TZ-110, once per account, one a loop
             try:
-                common.log("paper: restore " + restore_line(restore(state, state_dir, view, symbols, limiter, now)))
+                if restore_next(state, state_dir, view, symbols, limiter, now) is None:
+                    restore_due = float("inf")
             except (Transport, OSError, KeyError, TypeError, ValueError, ArithmeticError) as exc:
                 restore_due = now_ms() + WORK_EVERY_S * 1000
                 common.log("paper: restore failed (%s), resumes later" % exc.__class__.__name__)
@@ -1940,8 +2021,8 @@ def probe():
 
 
 def restore_report(state_dir, tree):
-    """TZ-90: restore_plan on the state as it stands, at PLAN_WEIGHT_PER_MIN, one line per account and the total;
-    writes nothing. Exit 0 when it read the state and every account it replays."""
+    """TZ-110: restore_plan for each pick on the state as it stands, at PLAN_WEIGHT_PER_MIN, one line a pick; writes
+    nothing. Exit 0 when it read the state and every pick."""
     sel = stored_selection(state_dir, tree)
     if sel is None:
         common.log("paper: restore-plan no selection")
@@ -1949,22 +2030,15 @@ def restore_report(state_dir, tree):
     try:
         with open(os.path.join(state_dir, "state.json"), encoding="utf-8") as fh:
             state = json.load(fh)
-    except (OSError, ValueError) as exc:
-        common.log("paper: restore-plan state unread (%s)" % exc.__class__.__name__)
-        return 1
-    if "restored" in state:
-        common.log("paper: restore-plan restored at %s" % iso(state["restored"]))
-        return 0
-    try:
-        plan = restore_plan(state, state_dir, window_view(state, sel), set(sel["symbols"]), Limiter(PLAN_WEIGHT_PER_MIN))
-    except READ_FAILED as exc:
+        view = window_view(state, sel)
+        picks, joins = pick_joins(state, sel)
+        held, limiter = recorded_episodes(state, state_dir, view), Limiter(PLAN_WEIGHT_PER_MIN)
+        for a in picks:
+            p = restore_plan(a, state["accounts"][a], joins[a], held[a], view, set(sel["symbols"]), limiter)
+            common.log("paper: restore-plan %s %s" % (addr_short(a), restore_line(p)))
+    except (OSError,) + READ_FAILED as exc:
         common.log("paper: restore-plan failed (%s)" % exc.__class__.__name__)
         return 1
-    for a, p in plan.items():
-        common.log("paper: restore-plan %s role=%s lost=%d complete=%s first=%s closed=%d open=%d differ=%d" % (
-            addr_short(a), p["role"], p["lost"], "yes" if p["complete"] else "no",
-            iso(p["first_ms"]) if p["first_ms"] is not None else "-", len(p["closed"]), len(p["open"]), p["differ"]))
-    common.log("paper: restore-plan " + restore_line(plan))
     return 0
 
 
