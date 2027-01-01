@@ -1,0 +1,1815 @@
+diff --git a/vps/paper.py b/vps/paper.py
+index cffccb7..8043945 100644
+--- a/vps/paper.py
++++ b/vps/paper.py
+@@ -7,7 +7,7 @@ weeks cannot make it readable, at the thirtieth booked pick episode, by week 26
+ 
+     paper.py [--state-dir <dir>] [--tree <dir>]      the service
+     paper.py --probe                                  one read of every interface; counts only
+-    paper.py --restore-plan                           TZ-90's restore on the state as it stands; counts only
++    paper.py --restore-plan                           TZ-110's restore of the picks on the state as it stands; counts only
+ 
+ Python 3.12's standard library only. Holds no credential but the deploy key its unit
+ passes to git, and prints no value. Writes the owner's notices to the copy bot's outbox and its picks'
+@@ -20,6 +20,7 @@ import array
+ import bisect
+ import codecs
+ import hashlib
++import heapq
+ import http.client
+ import io
+ import json
+@@ -80,14 +81,18 @@ WEIGHT_PER_MIN = 600          # half the info API's documented 1 200 per IP per
+ INFO_WEIGHT = 20              # documented weight of portfolio and userFillsByTime
+ FILLS_PAGE = 2000             # documented maximum fills per userFillsByTime answer
+ FILL_KEYS = ("coin", "px", "sz", "side", "time", "startPosition", "tid", "oid")   # all a fill is read for; oid TZ-77
++PLAIN, SLICES = "userFillsByTime", "userTwapSliceFillsByTime"   # TZ-110: the API keeps a TWAP order's slices out of the
++                              # first; the two together leave no step of a position unread (measured 01.01.2027)
++MERGE_LAG_S = 10              # a poll reads both to this long ago, so neither runs ahead of the other
++SIZE_STEP = Decimal("0.00001")   # the finest size step on Hyperliquid; finer digits are the API's float noise (TZ-110)
+ PICK_POLL_S = 30
+ NULL_POLL_S = 600
+ DAY_SETTLE_S = 600            # a day is written once every account was polled this long after it ended
+ ABSENT_AFTER_DAYS = 7         # a 404 for a file dated further back is an absence, nearer is unpublished (TZ-76)
+ WORK_EVERY_S = 3600           # booking, funding and the verdict are attempted hourly; a failed rescan resumes as often
+ RESCAN_WEIGHT_PER_MIN = 300   # a rescan's share of WEIGHT_PER_MIN; the service holds the rest while one runs
+-RESTORE_FILLS_MAX = 9000      # TZ-90: the info API serves an account's latest 10 000 fills (documented); an account
+-                              # the recorder counted more copyable fills for cannot be replayed whole, and is not read
++RESTORE_FILLS_MAX = 50000     # TZ-110: an account of more copyable fills is not replayed: 25 pages at 120 weight are
++                              # five minutes of the recorder's budget, and the API no longer serves most of it
+ PLAN_WEIGHT_PER_MIN = 200     # TZ-90: --restore-plan beside the running service stays under 900 a minute
+ PUBLISH_EVERY_S = 300
+ REBOOK_PREFIX = "/daily/klines/"   # TZ-77 (0): an archive file named in a book line written before the API fallback
+@@ -272,14 +277,20 @@ class Limiter:
+ def info(body, limiter):
+     limiter.spend(INFO_WEIGHT)
+     doc = http_post(INFO_URL, body)
+-    if body.get("type") in ("userFillsByTime", "historicalOrders") and isinstance(doc, list):
++    if body.get("type") in (PLAIN, SLICES, "historicalOrders") and isinstance(doc, list):
+         limiter.spend(len(doc) // 20)    # documented: one more per 20 items returned
+     return doc
+ 
+ 
++def position_before(fill):
++    """The position a fill met: its startPosition at the size step -- the API prints some with float noise,
++    1812457.8999999999 for 1812457.9, which read as it stands is never flat (TZ-110)."""
++    return Decimal(fill["startPosition"]).quantize(SIZE_STEP)
++
++
+ def position_after(fill):
+-    """The position a fill leaves: its startPosition plus a buy's size, or less a sell's."""
+-    start, size = Decimal(fill["startPosition"]), Decimal(fill["sz"])
++    """The position a fill leaves: the one it met plus a buy's size, or less a sell's."""
++    start, size = position_before(fill), Decimal(fill["sz"])
+     return start + size if fill["side"] == "B" else start - size
+ 
+ 
+@@ -291,7 +302,7 @@ def in_position_order(fills, before=None):
+     fill no other fill leads to; a set that does not chain into one line keeps its sells by falling startPosition and
+     its buys by rising."""
+     fills = list(fills)
+-    starts = [Decimal(f["startPosition"]) for f in fills]
++    starts = [position_before(f) for f in fills]
+     afters = [position_after(f) for f in fills]
+     heads = [i for i in range(len(fills)) if before is not None and starts[i] == before]
+     if len(heads) != 1:
+@@ -306,45 +317,63 @@ def in_position_order(fills, before=None):
+             left.discard(nxt[0])
+         if not left:
+             return [fills[i] for i in order]
+-    return sorted(fills, key=lambda f: (f["side"], -Decimal(f["startPosition"]) if f["side"] == "A"
+-                                        else Decimal(f["startPosition"])))
+-
+-
+-def iter_fills(addr, start_ms, limiter, end_ms=None, position_order=True):
+-    """Every fill of addr from start_ms (inclusive; to end_ms inclusive when given) the API returns,
+-    ascending, each tid once, holding only FILL_KEYS and one page at a time: an account with a
+-    hundred thousand fills never sits in memory whole. One coin's fills of one millisecond come in
+-    position order (TZ-90), the selection's reading -- the rule as T0 applied it -- in trade-id order.
+-    A full page's last millisecond is held back and read whole from the next page, which starts at it;
+-    a full page inside one millisecond cannot advance and raises."""
+-    t, tids_at_t, asked, held = start_ms, set(), start_ms, {}
++    return sorted(fills, key=lambda f: (f["side"], -position_before(f) if f["side"] == "A" else position_before(f)))
++
++
++def fill_time(f):
++    return int(f["time"]), f["coin"], int(f["tid"])
++
++
++def iter_stream(addr, kind, start_ms, limiter, end_ms=None, whole=False):
++    """Every fill of one of the API's two answers from start_ms (inclusive; to end_ms inclusive when given), by time,
++    coin and trade id, each tid once, holding only FILL_KEYS and one page at a time: an account with a hundred
++    thousand fills never sits in memory whole. A full page's last millisecond is held back and read whole from the
++    next page, which starts at it; a full page inside one millisecond cannot advance and raises. whole: an order's
++    partial fills as one fill, up to twenty times fewer, the same episodes (945 of 946, 01.01.2027)."""
++    t, tids_at_t, asked = start_ms, set(), start_ms
+     while True:
+-        body = {"type": "userFillsByTime", "user": addr, "startTime": asked}
++        body = {"type": kind, "user": addr, "startTime": asked}
+         if end_ms is not None:
+             body["endTime"] = end_ms
++        if whole:
++            body["aggregateByTime"] = True
+         page = info(body, limiter)
+         if not isinstance(page, list):
+             raise ValueError("fills: not a list")
++        if kind == SLICES:
++            page = [x["fill"] for x in page]
+         full = len(page) >= FILLS_PAGE
+         last = max((int(f["time"]) for f in page), default=asked)
+         if full and last == asked:
+             raise ValueError("fills: a full page inside one millisecond")
+         rows = [f for f in page if (int(f["time"]) > t or (int(f["time"]) == t and f["tid"] not in tids_at_t))
+                 and not (full and int(f["time"]) == last)]
+-        rows.sort(key=lambda f: (int(f["time"]), f["coin"], int(f["tid"])))
+-        for (_, coin), group in groupby(rows, key=lambda f: (int(f["time"]), f["coin"])):
+-            for f in in_position_order(group, held.get(coin)) if position_order else group:
+-                held[coin] = position_after(f)
+-                ft = int(f["time"])
+-                if ft > t:
+-                    t, tids_at_t = ft, set()
+-                tids_at_t.add(f["tid"])
+-                yield {k: f.get(k) if k == "oid" else f[k] for k in FILL_KEYS}   # an answer naming no order: oid None
++        for f in sorted(rows, key=fill_time):
++            if int(f["time"]) > t:
++                t, tids_at_t = int(f["time"]), set()
++            if f["tid"] in tids_at_t:
++                continue
++            tids_at_t.add(f["tid"])
++            kept = {k: f.get(k) if k == "oid" else f[k] for k in FILL_KEYS}   # an answer naming no order: oid None
++            yield dict(kept, twap=True) if kind == SLICES else kept
+         if not full:
+             return
+         asked = last
+ 
+ 
++def iter_fills(addr, start_ms, limiter, end_ms=None, position_order=True, kinds=(PLAIN, SLICES), whole=False):
++    """Every fill of addr from start_ms (inclusive; to end_ms inclusive when given), ascending: the plain ones and the
++    slices of its TWAP orders, which the API answers apart (TZ-110), read side by side. One coin's fills of one
++    millisecond come in position order (TZ-90); the selection's reading -- the rule as T0 applied it -- asks for the
++    plain ones alone in trade-id order."""
++    held = {}
++    streams = [iter_stream(addr, kind, start_ms, limiter, end_ms, whole) for kind in kinds]
++    for (_, coin), group in groupby(heapq.merge(*streams, key=fill_time), key=lambda f: (int(f["time"]), f["coin"])):
++        for f in in_position_order(group, held.get(coin)) if position_order else group:
++            held[coin] = position_after(f)
++            yield f
++
++
+ def fills_since(addr, start_ms, limiter, end_ms=None):
+     """iter_fills as a list, for reads that are short by construction: a poll, the probe."""
+     return list(iter_fills(addr, start_ms, limiter, end_ms))
+@@ -499,6 +528,35 @@ def metrics(pf, t0_ms):
+     return m
+ 
+ 
++# --- a followed account's own result ---------------------------------------------
++def whole(pf):
++    """The portfolio answer with the whole account in its perpetual part's place. In a unified account, the exchange's
++    default since February 2026, `perpAllTime` values the margin in use alone: an account without a position is worth
++    nothing there. The test's selection reads that part, as T0 did; what is told of a whale reads this (TZ-110)."""
++    return dict(pf, perpAllTime=pf["allTime"], perpMonth=pf["month"])
++
++
++def points_from(pf, since_ms):
++    """The whole account's (ms, value, cumulative PnL) from the last point at or before since_ms on."""
++    w = whole(pf)["perpAllTime"]
++    pnl = dict(series(w["pnlHistory"]))
++    pts = [(ms, v, pnl[ms]) for ms, v in series(w["accountValueHistory"]) if ms in pnl]
++    first = max((i for i, x in enumerate(pts) if x[0] <= since_ms), default=0)
++    return pts[first:]
++
++
++def standing(points):
++    """(the result, the deepest fall from a peak) of an account over its points: each step's PnL over the value at its
++    start plus the money paid in during it, so a deposit is never a gain nor a withdrawal a loss."""
++    wealth, peak, fall = 1.0, 1.0, 0.0
++    for (_, v0, p0), (_, v1, p1) in zip(points, points[1:]):
++        base = v0 + max(0.0, (v1 - v0) - (p1 - p0))
++        wealth *= max(0.0, 1 + (p1 - p0) / base) if base > 0 else 1.0
++        peak = max(peak, wealth)
++        fall = max(fall, 1 - wealth / peak)
++    return wealth - 1, fall
++
++
+ # --- episodes -------------------------------------------------------------------
+ def sign(x):
+     return (x > 0) - (x < 0)
+@@ -522,9 +580,7 @@ def apply_fill(coins, fill, symbol):
+     when the fill opens from flat or by the flip. Each episode names the order of its opening and of
+     its closing fill (TZ-77 (2)), None when the fill names none."""
+     coin = fill["coin"]
+-    start = Decimal(fill["startPosition"])
+-    size = Decimal(fill["sz"])
+-    after = start + size if fill["side"] == "B" else start - size
++    start, after = position_before(fill), position_after(fill)
+     t, px = int(fill["time"]), fill["px"]
+     ep, events = coins.get(coin), []
+     if ep is not None and ep["side"] != sign(start):
+@@ -1025,8 +1081,8 @@ def select(state_dir, rule, limiter, clock=now_ms, work="selection-work.jsonl",
+         if addr not in checked:
+             start = t0 - WINDOW_DAYS * DAY_MS
+             try:
+-                found = retrying(lambda: copyability(iter_fills(addr, start, limiter, t0 - 1, position_order=False),
+-                                                     symbol_set, start, t0),
++                found = retrying(lambda: copyability(iter_fills(addr, start, limiter, t0 - 1, position_order=False,
++                                                                kinds=(PLAIN,)), symbol_set, start, t0),
+                                  give_up=True)
+                 checked[addr] = found if found is not None else {"unreadable": "transport", "copyable": False}
+             except (KeyError, TypeError, ValueError, ArithmeticError):
+@@ -1203,9 +1259,10 @@ def new_state(sel):
+ 
+ 
+ def poll(addr, acct, sel, symbols, limiter, now):
+-    """New fills since the account's last time, through apply_fill. The account's state changes only when the
+-    whole poll succeeded."""
+-    fills = fills_since(addr, acct["last_ms"], limiter)
++    """New fills since the account's last time to MERGE_LAG_S ago, through apply_fill. The account's state changes
++    only when the whole poll succeeded."""
++    end = now - MERGE_LAG_S * 1000
++    fills = fills_since(addr, acct["last_ms"], limiter, end) if end >= acct["last_ms"] else []
+     work = json.loads(json.dumps(acct))
+     _apply(addr, work, fills, sel, symbols, now)
+     acct.clear()
+@@ -1222,7 +1279,8 @@ def _apply(addr, acct, fills, sel, symbols, now):
+         if sym is None:
+             continue
+         day = utc_date(t)
+-        acct["fills"][day] = acct["fills"].get(day, 0) + 1
++        counts = acct.setdefault("twaps", {}) if f.get("twap") else acct["fills"]
++        counts[day] = counts.get(day, 0) + 1
+         for kind, ep in apply_fill(acct["coins"], f, sym):
+             if kind == "lost":
+                 acct["lost"][day] = acct["lost"].get(day, 0) + 1
+@@ -1243,7 +1301,7 @@ def gather_closed(state):
+         state["closed"] += acct.pop("closed_buffer", [])
+ 
+ 
+-# --- TZ-90: the episodes the fill order lost, restored once -----------------------------------------------------
++# --- TZ-110: the episodes TWAP orders hid, restored once ---------------------------------------------------------
+ def recorded_episodes(state, state_dir, sel):
+     """Per account, (coin, t_open) -> t_close, None while open, of every episode the record holds: the written
+     episode files, the closed not yet written and the open."""
+@@ -1263,69 +1321,91 @@ def recorded_episodes(state, state_dir, sel):
+     return held
+ 
+ 
+-def restore_plan(state, state_dir, sel, symbols, limiter):
+-    """Each account that lost an episode, replayed in position order from its join to its last poll, against what
+-    the record holds: the closed episodes it lacks, the open ones where it follows none, the count of episodes it
+-    holds otherwise -- left as they stand -- and whether the replay read every fill the recorder counted. Reads
+-    only."""
+-    joins = pick_joins(state, sel)[1]
+-    held = recorded_episodes(state, state_dir, sel)
+-    plan = {}
+-    for addr, acct in sorted(state["accounts"].items()):
+-        if not sum(acct["lost"].values()):
++def unread_twaps(addr, slices, join, last, symbols, limiter):
++    """How many TWAP orders addr ran on copyable coins between join and last executed and left no slice in what was
++    read: the API keeps an account's newest slices alone, and every order."""
++    doc = info({"type": "twapHistory", "user": addr}, limiter)
++    if not isinstance(doc, list):
++        raise ValueError("twapHistory: not a list")
++    n = 0
++    for row in doc:
++        o = row["state"]
++        t0, t1 = int(o["timestamp"]), int(row["time"]) * 1000 + 999      # an order's end comes in whole seconds
++        if (symbol_for(o["coin"], symbols) is not None and float(o["executedSz"]) > 0 and t0 >= join and t1 <= last
++                and not any(t0 <= t <= t1 for t in slices.get(o["coin"], ()))):
++            n += 1
++    return n
++
++
++def restore_plan(addr, acct, join, held, sel, symbols, limiter):
++    """One account replayed from its join to its last poll over both answers, against what the record holds: the closed
++    episodes it lacks or still holds open, the open ones as they stand, how many it holds otherwise -- left as written --
++    and whether the replay is whole: every plain fill the recorder counted, no step of a position left unexplained by a
++    fill, no TWAP order without its slices. Reads only."""
++    coins, closed, counts, at, gaps, slices, tids = {}, [], {}, {}, 0, {}, []
++    for f in iter_fills(addr, join, limiter, acct["last_ms"]):
++        t, sym = int(f["time"]), symbol_for(f["coin"], symbols)
++        if t >= sel["window_end_ms"]:
+             continue
+-        if sum(acct["fills"].values()) > RESTORE_FILLS_MAX:
+-            plan[addr] = {"role": acct["role"], "lost": sum(acct["lost"].values()), "first_ms": None, "complete": False,
+-                          "closed": [], "open": {}, "differ": 0}
++        if t == acct["last_ms"]:
++            tids.append(f["tid"])
++        if sym is None:
+             continue
+-        coins, closed, counts, first = {}, [], {}, None
+-        for f in iter_fills(addr, joins.get(addr, sel["follow_from_ms"]), limiter, acct["last_ms"]):
+-            t, sym = int(f["time"]), symbol_for(f["coin"], symbols)
+-            if t >= sel["window_end_ms"] or sym is None:
+-                continue
+-            first = t if first is None else first
++        if f.get("twap"):
++            slices.setdefault(f["coin"], []).append(t)
++        else:
+             counts[utc_date(t)] = counts.get(utc_date(t), 0) + 1
+-            closed += [ep for kind, ep in apply_fill(coins, f, sym) if kind == "close"]
+-        mine, tag = held.get(addr, {}), {"a": addr, "role": acct["role"], "rank": acct["rank"], "restored": True}
+-        add_closed = [dict(ep, seen_open_ms=None, seen_close_ms=None, cut=False, **tag) for ep in closed
+-                      if (ep["coin"], ep["t_open"]) not in mine]
+-        add_open = {c: dict(ep, seen_open_ms=None, **tag) for c, ep in sorted(coins.items()) if ep is not None
+-                    and acct["coins"].get(c) is None and (c, ep["t_open"]) not in mine}
+-        differ = sum(1 for ep in closed if mine.get((ep["coin"], ep["t_open"]), ep["t_close"]) != ep["t_close"])
+-        differ += sum(1 for c, ep in coins.items() if ep is not None and c not in add_open
+-                      and (acct["coins"].get(c) or {}).get("t_open") != ep["t_open"])
+-        plan[addr] = {"role": acct["role"], "lost": sum(acct["lost"].values()), "first_ms": first,
+-                      "complete": all(counts.get(d, 0) == acct["fills"].get(d, 0) for d in set(counts) | set(acct["fills"])),
+-                      "closed": add_closed, "open": add_open, "differ": differ}
+-    return plan
+-
+-
+-def restore(state, state_dir, sel, symbols, limiter, now):
+-    """Once: restore_plan applied to every account whose replay read every fill the recorder counted -- its closed
+-    episodes join the closed, written into the next episode file and booked as any other; its open ones are followed
+-    from here -- and paper/restore.json written with every account's plan, applied or not. An account replayed in
+-    part is left whole as it was recorded, so no account is copied two ways."""
+-    plan = restore_plan(state, state_dir, sel, symbols, limiter)
+-    for addr, p in plan.items():
++        gaps += f["coin"] in at and at[f["coin"]] != position_before(f)
++        at[f["coin"]] = position_after(f)
++        closed += [ep for kind, ep in apply_fill(coins, f, sym) if kind == "close"]
++    unread = unread_twaps(addr, slices, join, acct["last_ms"], symbols, limiter)
++    tag = {"a": addr, "role": acct["role"], "rank": acct["rank"], "restored": True, "seen_open_ms": None}
++    kept = {c: e for c, e in acct["coins"].items() if e is not None}
++    known = lambda ep: held.get((ep["coin"], ep["t_open"]))      # noqa: E731 -- None: unknown to the record, or open there
++    return {"closed": [dict(ep, seen_close_ms=None, cut=False, **tag) for ep in closed if known(ep) is None],
++            "open": {c: kept[c] if c in kept and kept[c]["t_open"] == ep["t_open"] else dict(ep, **tag)
++                     for c, ep in sorted(coins.items()) if ep is not None},
++            "differ": sum(1 for ep in closed if known(ep) not in (None, ep["t_close"])),
++            "slices": sum(len(x) for x in slices.values()), "gaps": gaps, "unread": unread, "tids": tids,
++            "complete": not gaps and not unread
++            and all(counts.get(d, 0) == acct["fills"].get(d, 0) for d in set(counts) | set(acct["fills"]))}
++
++
++def restore_line(p):
++    return "slices=%d complete=%s gaps=%d unread=%d closed=%d open=%d differ=%d" % (
++        p["slices"], "yes" if p["complete"] else "no", p["gaps"], p["unread"], len(p["closed"]), len(p["open"]), p["differ"])
++
++
++def restore_next(state, state_dir, sel, symbols, limiter, now):
++    """Once per account, one account a call, the picks first: restore_plan applied where the replay is whole -- its
++    closed episodes join the closed, written into the next episode file and booked as any other, its open ones are
++    followed from here -- and the account left as it was recorded where it is not, so no account's past is copied in
++    part. After the last, paper/restore-twap.json holds every account's plan, applied or not. The account read, or
++    None when none was left."""
++    done = state.setdefault("twaps_restored", {})
++    picks, joins = pick_joins(state, sel)
++    addr = next((a for a in picks + sorted(state["accounts"]) if a not in done), None)
++    if addr is None:
++        return None
++    acct = state["accounts"][addr]
++    join = joins.get(addr, sel["follow_from_ms"])
++    row = {"role": acct["role"], "lost": sum(acct["lost"].values()), "applied": False}
++    if sum(acct["fills"].values()) <= RESTORE_FILLS_MAX:
++        p = restore_plan(addr, acct, join, recorded_episodes(state, state_dir, sel)[addr], sel, symbols, limiter)
+         if p["complete"]:
+             state["closed"] += p["closed"]
+-            state["accounts"][addr]["coins"].update(p["open"])
+-    write_record(state, state_dir, "restore.json", doc={
+-        "v": 1, "k": "paper-restore", "at": iso(now), "at_ms": now, "fp": fingerprint(), "accounts": {
+-            a: {"role": p["role"], "lost": p["lost"], "complete": p["complete"], "applied": p["complete"],
+-                "differ": p["differ"],
+-                "first": iso(p["first_ms"]) if p["first_ms"] is not None else None,
+-                "closed": [[e["coin"], e["t_open"], e["t_close"]] for e in p["closed"]],
+-                "open": [[c, e["t_open"]] for c, e in sorted(p["open"].items())]} for a, p in plan.items()}})
+-    state["restored"] = now
+-    return plan
+-
+-
+-def restore_line(plan):
+-    done = [p for p in plan.values() if p["complete"]]
+-    return "accounts=%d applied=%d closed=%d open=%d differ=%d" % (
+-        len(plan), len(done), sum(len(p["closed"]) for p in done), sum(len(p["open"]) for p in done),
+-        sum(p["differ"] for p in done))
++            acct["coins"] = {**dict.fromkeys(acct["coins"]), **p["open"]}
++            acct["last_tids"] = sorted(set(acct["last_tids"]) | set(p["tids"]))
++        row.update(applied=p["complete"], **{k: p[k] for k in ("complete", "slices", "gaps", "unread", "differ")},
++                   closed=[[e["coin"], e["t_open"], e["t_close"]] for e in p["closed"]],
++                   open=[[c, e["t_open"]] for c, e in sorted(p["open"].items())])
++        common.log("paper: restore %s %s" % (addr_short(addr), restore_line(p)))
++    done[addr] = row
++    if set(state["accounts"]) <= set(done) and "restored_twap" not in state:
++        write_record(state, state_dir, "restore-twap.json", doc={"v": 1, "k": "paper-restore-twap", "at": iso(now),
++                                                                 "at_ms": now, "fp": fingerprint(), "accounts": done})
++        state["restored_twap"] = now
++    return addr
+ 
+ 
+ def cut_open(state, sel):
+@@ -1358,7 +1438,7 @@ def produce_days(state, state_dir, sel, now):
+         eps = sorted((e for e in state["closed"] if utc_date(e["t_close"]) <= day),
+                      key=lambda e: (e["t_close"], e["a"], e["coin"], e["t_open"]))
+         head = {"k": "day", "date": day, "episodes": len(eps), "accounts": {
+-            a: {"fills": acct["fills"].get(day, 0), "lost": acct["lost"].get(day, 0)}
++            a: {"fills": acct["fills"].get(day, 0), "lost": acct["lost"].get(day, 0), "twaps": acct.get("twaps", {}).get(day, 0)}
+             for a, acct in sorted(state["accounts"].items())}}
+         write_record(state, state_dir, "episodes/%s.jsonl" % day, [head] + [dict(e, k="ep") for e in eps])
+         state["closed"] = [e for e in state["closed"] if utc_date(e["t_close"]) > day]
+@@ -1772,9 +1852,10 @@ def service(state_dir, tree):
+     while True:
+         now = now_ms()
+         view = window_view(state, sel)   # TZ-77 (1): every step below reads the window as it stands
+-        if starts(sel) and not state["cut"] and "restored" not in state and now >= restore_due:   # TZ-90, once
++        if starts(sel) and not state["cut"] and now >= restore_due:   # TZ-110, once per account, one a loop
+             try:
+-                common.log("paper: restore " + restore_line(restore(state, state_dir, view, symbols, limiter, now)))
++                if restore_next(state, state_dir, view, symbols, limiter, now) is None:
++                    restore_due = float("inf")
+             except (Transport, OSError, KeyError, TypeError, ValueError, ArithmeticError) as exc:
+                 restore_due = now_ms() + WORK_EVERY_S * 1000
+                 common.log("paper: restore failed (%s), resumes later" % exc.__class__.__name__)
+@@ -1940,8 +2021,8 @@ def probe():
+ 
+ 
+ def restore_report(state_dir, tree):
+-    """TZ-90: restore_plan on the state as it stands, at PLAN_WEIGHT_PER_MIN, one line per account and the total;
+-    writes nothing. Exit 0 when it read the state and every account it replays."""
++    """TZ-110: restore_plan for each pick on the state as it stands, at PLAN_WEIGHT_PER_MIN, one line a pick; writes
++    nothing. Exit 0 when it read the state and every pick."""
+     sel = stored_selection(state_dir, tree)
+     if sel is None:
+         common.log("paper: restore-plan no selection")
+@@ -1949,22 +2030,15 @@ def restore_report(state_dir, tree):
+     try:
+         with open(os.path.join(state_dir, "state.json"), encoding="utf-8") as fh:
+             state = json.load(fh)
+-    except (OSError, ValueError) as exc:
+-        common.log("paper: restore-plan state unread (%s)" % exc.__class__.__name__)
+-        return 1
+-    if "restored" in state:
+-        common.log("paper: restore-plan restored at %s" % iso(state["restored"]))
+-        return 0
+-    try:
+-        plan = restore_plan(state, state_dir, window_view(state, sel), set(sel["symbols"]), Limiter(PLAN_WEIGHT_PER_MIN))
+-    except READ_FAILED as exc:
++        view = window_view(state, sel)
++        picks, joins = pick_joins(state, sel)
++        held, limiter = recorded_episodes(state, state_dir, view), Limiter(PLAN_WEIGHT_PER_MIN)
++        for a in picks:
++            p = restore_plan(a, state["accounts"][a], joins[a], held[a], view, set(sel["symbols"]), limiter)
++            common.log("paper: restore-plan %s %s" % (addr_short(a), restore_line(p)))
++    except (OSError,) + READ_FAILED as exc:
+         common.log("paper: restore-plan failed (%s)" % exc.__class__.__name__)
+         return 1
+-    for a, p in plan.items():
+-        common.log("paper: restore-plan %s role=%s lost=%d complete=%s first=%s closed=%d open=%d differ=%d" % (
+-            addr_short(a), p["role"], p["lost"], "yes" if p["complete"] else "no",
+-            iso(p["first_ms"]) if p["first_ms"] is not None else "-", len(p["closed"]), len(p["open"]), p["differ"]))
+-    common.log("paper: restore-plan " + restore_line(plan))
+     return 0
+ 
+ 
+diff --git a/vps/selftest.py b/vps/selftest.py
+index f7738e8..c959fbe 100644
+--- a/vps/selftest.py
++++ b/vps/selftest.py
+@@ -13,6 +13,7 @@ Offline: every fixture is built here or read from the checkout this file sits in
+ import array
+ import contextlib
+ import copy
++import errno
+ import hashlib
+ import html
+ import io
+@@ -71,6 +72,31 @@ PUSH_SPOOL, common.PUSH_DIR = common.PUSH_DIR, "/nonexistent/push"
+ # TZ-109: a tree under test may be the broken one, and the host it is tested on can push: git refuses every address here
+ # but a local one, whatever a program asks it for.
+ os.environ["GIT_ALLOW_PROTOCOL"] = "file"
++# TZ-111: the deployer runs this file as root on the live host, where TZ-110's test of the recorder's loop wrote its own
++# view over the one the whale feed reads. A test writes under the temporary directory and nowhere else: every other write
++# is refused before it happens, whatever the code under test does with the refusal, and its section is red.
++WROTE, MAY_WRITE = [], (os.path.join(tempfile.gettempdir(), ""), "/nonexistent/")
++sys.dont_write_bytecode = True
++
++
++def host_write(event, args):
++    """The audit hook of every file this process opens to write, renames, links, removes or makes."""
++    if event == "open":
++        paths = args[:1] if args[2] & (os.O_WRONLY | os.O_RDWR | os.O_CREAT) else ()
++    elif event in ("os.rename", "os.link", "os.symlink"):
++        paths = args[:2] if event != "os.symlink" else args[1:2]
++    elif event in ("os.remove", "os.rmdir", "os.mkdir", "os.chmod", "os.chown"):
++        paths = args[:1] if args[-1] < 0 else ()          # within a directory held open: shutil.rmtree's, named below
++    else:
++        paths = args[:1] if event == "shutil.rmtree" else ()
++    for path in paths:
++        full = os.devnull if isinstance(path, int) else os.path.abspath(os.fsdecode(path))     # a descriptor is open already
++        if full != os.devnull and not full.startswith(MAY_WRITE):
++            WROTE.append("%s %s" % (event, full))
++            raise PermissionError(errno.EACCES, "a test writes on the host", full)
++
++
++sys.addaudithook(host_write)
+ 
+ 
+ class Section:
+@@ -84,6 +110,18 @@ class Section:
+             sys.stderr.write("FAIL section %s: %s\n" % (self.name, label))
+         return ok
+ 
++    def run(self, fn):
++        """The section's tests: what they raise is a failure, and so is each write on the host they tried (TZ-111)."""
++        try:
++            fn(self)
++        except Exception as exc:
++            self.failed += 1
++            sys.stderr.write("FAIL section %s raised %s: %s\n" % (self.name, exc.__class__.__name__, common.redact(exc)))
++        for what in WROTE:
++            self.failed += 1
++            sys.stderr.write("FAIL section %s: a test writes on the host: %s\n" % (self.name, what))
++        WROTE.clear()
++
+ 
+ def checkout_tokens():
+     with open(os.path.join(REPO, "index.html"), encoding="utf-8") as fh:
+@@ -1608,6 +1646,26 @@ def section_w(s):
+             paper.step_at([(1, 10.0), (5, 50.0)], 4) == 10.0 and paper.step_at([(1, 10.0), (5, 50.0)], 5) == 50.0
+             and paper.step_at([(1, 10.0)], 0) is None)
+     s.check("ranking: A before B", sorted(("B", "A"), key=lambda k: -m[k]["sharpe"]) == ["A", "B"])
++    # W2b. a followed account's own result (TZ-110): money paid in is no gain, money taken out no loss
++    day = paper.DAY_MS
++    steps = [(0, 100.0, 0.0), (day, 110.0, 10.0), (2 * day, 210.0, 10.0), (3 * day, 189.0, -11.0), (4 * day, 89.0, -11.0),
++             (5 * day, 44.5, -55.5)]
++    ret, fall = paper.standing(steps)
++    s.check("standing: +10 %, a deposit of 100, -10 %, a withdrawal of 100, -50 %: 1.1 x 0.9 x 0.5, the fall 55 %",
++            near(ret, 1.1 * 0.9 * 0.5 - 1) and near(fall, 0.55))
++    s.check("standing: a deposit and a gain in one step are measured on both; a wiped account stands at -100 %",
++            near(paper.standing([(0, 100.0, 0.0), (day, 250.0, 50.0)])[0], 50.0 / 200.0)
++            and paper.standing([(0, 100.0, 0.0), (day, 0.0, -100.0)]) == (-1.0, 1.0) and paper.standing([(0, 1.0, 0.0)]) == (0.0, 0.0))
++    pf = {"allTime": {"accountValueHistory": [[3 * day, "30"], [day, "10"], [2 * day, "20"]],
++                      "pnlHistory": [[day, "1"], [2 * day, "2"], [3 * day, "3"]]}, "month": {"vlm": "7"},
++          "perpAllTime": {"accountValueHistory": [[day, "0"], [2 * day, "4"]], "pnlHistory": [[day, "1"], [2 * day, "2"]]},
++          "perpMonth": {"vlm": "5"}}
++    s.check("points_from: from the last point at or before the start, ascending, each value beside its PnL",
++            paper.points_from(pf, 2 * day + 5) == [(2 * day, 20.0, 2.0), (3 * day, 30.0, 3.0)]
++            and len(paper.points_from(pf, 0)) == 3)
++    s.check("whole: the whole account in the perpetual part's place, the answer itself untouched",
++            paper.whole(pf)["perpAllTime"] is pf["allTime"] and paper.whole(pf)["perpMonth"] is pf["month"]
++            and pf["perpMonth"] == {"vlm": "5"})
+     # W3. the Binance symbol
+     cases = (("BTC", "BTCUSDT"), ("kPEPE", "1000PEPEUSDT"), ("KAITO", "KAITOUSDT"), ("xyz:CL", None),
+              ("PURR/USDC", None), ("@151", None), ("SOL", None))
+@@ -1648,6 +1706,8 @@ def section_w(s):
+ 
+     def pages(body, limiter):
+         t = body["startTime"]
++        if body["type"] == paper.SLICES:
++            return []
+         if body["user"] == "stuck":
+             return [{"coin": "BTC", "px": "1", "sz": "1", "side": "B", "time": 5, "startPosition": "0", "tid": i,
+                      "extra": 0} for i in range(paper.FILLS_PAGE)]
+@@ -3091,8 +3151,8 @@ def section_w_orders(s):
+     saved = (paper.info, paper.ORDERS_COMPLETE)
+     try:
+         h = 3600000
+-        paper.info = lambda body, limiter: [{"coin": "BTC", "px": "1", "sz": "1", "side": "B", "time": 5,
+-                                             "startPosition": "0", "tid": 1, "oid": 77}]
++        paper.info = lambda body, limiter: [] if body["type"] == paper.SLICES else [
++            {"coin": "BTC", "px": "1", "sz": "1", "side": "B", "time": 5, "startPosition": "0", "tid": 1, "oid": 77}]
+         s.check("iter_fills keeps the fill's order", paper.fills_since("a", 5, None)[0]["oid"] == 77)
+         coins = {}
+         opened = paper.apply_fill(coins, dict(w_fill(1, 0, "B", 1), oid=11), "BTCUSDT")
+@@ -3127,7 +3187,7 @@ def section_w_orders(s):
+             reads.append(body["type"])
+             if body["type"] == "historicalOrders":
+                 return history if body["user"] == p else []
+-            return [{"coin": "BTC", "px": "1", "sz": "1", "side": "B", "time": body["startTime"], "startPosition": "0",
++            return [] if body["type"] == paper.SLICES else [{"coin": "BTC", "px": "1", "sz": "1", "side": "B", "time": body["startTime"], "startPosition": "0",
+                      "tid": 9, "oid": {t2: 21, t2 + h: 22}[body["startTime"]]}]
+         paper.info = fake
+         root = os.path.join(tmp, "records", paper.RECORD_DIR)
+@@ -6625,6 +6685,8 @@ def section_ak(s):
+         paper.FILLS_PAGE = 6
+ 
+         def pages(body, limiter):
++            if body["type"] == paper.SLICES:
++                return []
+             asked.append(body["startTime"])
+             return [f for f in api if f["time"] >= body["startTime"]][:paper.FILLS_PAGE]
+         paper.info = pages
+@@ -6641,85 +6703,208 @@ def section_ak(s):
+         except ValueError:
+             stuck = True
+         s.check("a full page inside one millisecond still raises ValueError", stuck)
++        # TZ-110: a TWAP order's slices come in an answer of their own, and the two make one position
++        paper.FILLS_PAGE = 2
++        plain = [w_fill(t + 10, 0, "B", 1, tid=1), w_fill(t + 40, 4, "A", 4, tid=5)]
++        cut = [w_fill(t + 20, 1, "B", 1, tid=2), w_fill(t + 30, 2, "B", 1, tid=3), w_fill(t + 30, 3, "B", 1, tid=4)]
++        asked.clear()
++
++        def both(body, limiter):
++            asked.append((body["type"], body["startTime"], body.get("endTime")))
++            rows = [{"fill": f, "twapId": 7} for f in cut] if body["type"] == paper.SLICES else plain
++            row = lambda x: x.get("fill", x)  # noqa: E731
++            return [x for x in rows if body["startTime"] <= row(x)["time"] <= body.get("endTime", 10 ** 15)][:paper.FILLS_PAGE]
++        paper.info = both
++        try:
++            paper.fills_since("a", t, None)
++            whole = True
++        except ValueError:      # two slices of one millisecond fill a page of two
++            whole = False
++        paper.FILLS_PAGE = 3
++        got = paper.fills_since("a", t, None, t + 40)
++        coins, kinds = {}, []
++        for f in got:
++            kinds += [k for k, _ in paper.apply_fill(coins, f, "BTCUSDT")]
++        blind, lost = {}, []
++        for f in plain:
++            lost += [k for k, _ in paper.apply_fill(blind, f, "BTCUSDT")]
++        s.check("iter_fills: the plain fills and a TWAP order's slices read side by side, in the position's order, the "
++                "slices marked, both asked to one end", not whole and [f["tid"] for f in got] == [1, 2, 3, 4, 5]
++                and [bool(f.get("twap")) for f in got] == [False, True, True, True, False]
++                and {e for _, _, e in asked[-2:]} == {t + 40} and kinds == ["open", "close"])
++        s.check("the defect, as on whale 2's trades of 25.10 to 31.12.2026: without the slices a position built by them "
++                "has no opening", [k for f in [dict(plain[1], startPosition="3", sz="3")]
++                                   for k, _ in paper.apply_fill({}, f, "BTCUSDT")] == [] and lost == ["open", "close"])
++        s.check("the selection's reading, the rule as T0 applied it, asks for the plain fills alone",
++                [f["tid"] for f in paper.iter_fills("a", t, None, kinds=(paper.PLAIN,))] == [1, 5])
++        plain[:] = [w_fill(t + 50, 0, "B", 1, tid=11), w_fill(t + 60, 1, "B", 1, tid=13), w_fill(t + 60, 0, "B", 1, coin="ETH", tid=12),
++                    w_fill(t + 60, 1, "B", 1, coin="ETH", tid=14), w_fill(t + 60, 2, "B", 1, tid=15), w_fill(t + 70, 3, "A", 3, tid=16)]
++        cut[:] = []
++        paper.FILLS_PAGE = 5
++        split = paper.fills_since("a", t, None)
++        plain.insert(1, dict(plain[0]))
++        s.check("two coins' sweeps cut by a page's end: each coin's whole and in its position's order; a fill answered twice is one",
++                [f["tid"] for f in split] == [11, 13, 15, 12, 14, 16]
++                and [f["tid"] for f in paper.fills_since("a", t, None)] == [11, 13, 15, 12, 14, 16])
+     finally:
+         paper.info, paper.FILLS_PAGE = saved
+-    # the restore: the recorder's state as the trade-id order left it, then replayed in position order
++    # TZ-110: float noise in startPosition -- read as it stands such a position is never flat
++    noisy = [w_fill(t, 0, "B", "1812457.9", coin="FARTCOIN", tid=1),
++             w_fill(t + 1, "1812457.8999999999", "A", "1812457.9", coin="FARTCOIN", tid=2),
++             w_fill(t + 2, "0.0000000001", "B", "5", coin="FARTCOIN", tid=3)]
++    coins, kinds = {}, []
++    for f in noisy:
++        kinds += [k for k, _ in paper.apply_fill(coins, f, "FARTCOINUSDT")]
++    s.check("a position the API prints with float noise still closes to flat and opens again",
++            kinds == ["open", "close", "open"] and paper.position_before(noisy[1]) == Decimal("1812457.9"))
++    # a poll reads both answers to MERGE_LAG_S ago and counts the slices apart
++    saved = paper.info
++    try:
++        paper.info = lambda body, limiter: (asked.append((body["type"], body["endTime"])) or [])
++        sel0 = {"picks": [{"address": "p", "rank": 1}], "null": [], "follow_from_ms": t, "window_end_ms": t + 10 ** 9}
++        acct0 = paper.new_state(sel0)["accounts"]["p"]
++        asked.clear()
++        paper.poll("p", acct0, sel0, {"BTCUSDT"}, None, t + 5000)
++        early = list(asked)
++        paper.poll("p", acct0, sel0, {"BTCUSDT"}, None, t + 60000)
++        s.check("poll: nothing asked before the join is MERGE_LAG_S old, then both answers to one end that long ago",
++                early == [] and asked == [(k, t + 60000 - paper.MERGE_LAG_S * 1000) for k in (paper.PLAIN, paper.SLICES)]
++                and acct0["polled_ms"] == t + 60000)
++        paper._apply("p", acct0, got, sel0, {"BTCUSDT"}, t + 70000)
++        s.check("a day's head counts plain fills and slices apart", list(acct0["fills"].values()) == [2]
++                and list(acct0["twaps"].values()) == [3])
++    finally:
++        paper.info = saved
++    # TZ-110: the restore -- the recorder's state as the plain fills alone left it, then replayed over both answers
+     tmp = tempfile.mkdtemp(prefix="vps-selftest-ak.")
+     saved = paper.info
+     try:
+-        p, n = "0x" + "a" * 40, "0x" + "b" * 40
++        p, n = "0x" + "a" * 40, "0x" + "1" * 40      # the null account's address sorts first, the pick is restored first
+         ff = paper.day_start("2026-11-23") + 60000
+-        we = ff + 20 * paper.DAY_MS
++        we = ff + 60 * paper.DAY_MS
+         sel = {"picks": [{"address": p, "rank": 2}], "null": [{"address": n}], "follow_from_ms": ff, "window_end_ms": we,
+                "follow_from": paper.iso(ff), "window_end": paper.iso(we), "symbols": ["BTCUSDT", "ETHUSDT"]}
++        syms = {"BTCUSDT", "ETHUSDT"}
+         state = paper.new_state(sel)
+-        t1, t2, t3 = ff + 3600000, t, t + 3600000
+-        fills = [w_fill(t1, 0, "B", 6.5, tid=1)] + by_tid + [w_fill(t3, 0, "B", 1, coin="ETH", tid=2)]
++        t1, t2, t3 = ff + 3600000, ff + 2 * 3600000, ff + 3 * 3600000
+         day = paper.utc_date(t1)
+-        eth = {"coin": "ETH", "symbol": "ETHUSDT", "side": 1, "t_open": t3, "px_open": "100", "n": 1, "oid_open": None,
+-               "a": p, "role": "pick", "rank": 2, "seen_open_ms": t3 + 30000}
+-        acct = state["accounts"][p]
+-        acct.update(coins={"BTC": None, "ETH": dict(eth)}, lost={day: 2}, fills={day: 7}, last_ms=t3, last_tids=[2],
+-                    polled_ms=t3 + 30000)
++        plain = [w_fill(t2, 4, "A", 3, tid=20), w_fill(t3, 0, "B", 1, coin="ETH", tid=21)]
++        cut = [w_fill(t1 + 30000 * k, k, "B", 1, tid=10 + k) for k in range(4)] + [
++            w_fill(t2 + 60000, 1, "A", 1, tid=30), w_fill(t2 + 90000, 0, "A", 2, tid=31)]
++        orders = [("BTC", "B", "4", t1 - 500, t1 + 120000), ("BTC", "A", "3", t2 + 30000, t2 + 120000), ("SOL", "B", "9", t1, t2),
++                  ("ETH", "B", "0", t2 + 200000, t2 + 300000),       # cancelled before its first slice
++                  ("ETH", "B", "5", ff - 90000, ff + 60000)]         # begun before the join: its slices were never asked for
++        twaps = [{"time": e // 1000, "state": {"coin": c, "side": side, "sz": z, "executedSz": z, "timestamp": b, "minutes": 2},
++                  "status": {"status": "finished"}, "twapId": i} for i, (c, side, z, b, e) in enumerate(orders)]
+         calls = []
+ 
+         def answers(body, limiter):
+-            calls.append(body["user"])
++            calls.append((body["type"], body["user"]))
+             if body["user"] != p:
+                 return []
+-            return [f for f in fills if f["time"] >= body["startTime"] and f["time"] <= body.get("endTime", 10 ** 15)]
++            if body["type"] == "twapHistory":
++                return twaps
++            rows = [{"fill": f, "twapId": 7} for f in cut] if body["type"] == paper.SLICES else plain
++            return [x for x in rows if body["startTime"] <= x.get("fill", x)["time"] <= body.get("endTime", 10 ** 15)]
+         paper.info = answers
+-        plan = paper.restore_plan(state, tmp, sel, {"BTCUSDT", "ETHUSDT"}, None)
+-        mine = plan.get(p, {})
+-        s.check("restore_plan: only the account that lost an episode is replayed, from its join to its last poll",
+-                calls == [p] and list(plan) == [p])
+-        s.check("restore_plan: the long the sweep closed, restored closed, and the short it opened, restored open",
++        acct = state["accounts"][p]
++        for f in plain:                                 # the recorder before TZ-110: the plain fills alone
++            paper._apply(p, acct, [f], sel, syms, f["time"] + 20000)
++        s.check("the defect on the recorder's own state: the long the slices built and closed is nowhere, the ETH long is "
++                "followed", acct["coins"]["BTC"] is None and acct["coins"]["ETH"]["t_open"] == t3 and acct["fills"] == {day: 2})
++        plan = lambda: paper.restore_plan(p, acct, ff, paper.recorded_episodes(state, tmp, sel)[p], sel, syms, None)  # noqa: E731
++        mine = plan()
++        s.check("restore_plan: the long opened by the first slice and closed by a later one, restored; the short the last "
++                "slice left open, followed; the episode the record holds as it stands",
+                 [(e["coin"], e["side"], e["t_open"], e["t_close"], e["restored"], e["seen_open_ms"]) for e in mine["closed"]]
+-                == [("BTC", 1, t1, t2, True, None)]
+-                and [(c, e["side"], e["t_open"]) for c, e in mine["open"].items()] == [("BTC", -1, t2)])
+-        s.check("restore_plan: the episode the record holds is neither restored nor counted against it, the replay "
+-                "read every fill the recorder counted", mine["differ"] == 0 and mine["complete"] is True
+-                and mine["lost"] == 2)
+-        acct["coins"]["ETH"]["t_open"] = t3 + 1
+-        s.check("an episode the record holds otherwise is left as it stands and counted",
+-                paper.restore_plan(state, tmp, sel, {"BTCUSDT", "ETHUSDT"}, None)[p]["differ"] == 1)
+-        acct["coins"]["ETH"]["t_open"] = t3
+-        acct["fills"][day] = 8
+-        s.check("a replay that read fewer fills than the recorder counted says the history is incomplete",
+-                paper.restore_plan(state, tmp, sel, {"BTCUSDT", "ETHUSDT"}, None)[p]["complete"] is False)
+-        part = copy.deepcopy(state)
++                == [("BTC", 1, t1, t2 + 60000, True, None)]
++                and [(c, e["side"], e["t_open"], e.get("restored")) for c, e in mine["open"].items()]
++                == [("BTC", -1, t2 + 90000, True), ("ETH", 1, t3, None)])
++        s.check("restore_plan: whole -- no step of a position without its fill, no TWAP order on a Binance coin without its "
++                "slices, every plain fill the recorder counted", mine["complete"] and mine["gaps"] == 0 and mine["unread"] == 0
++                and mine["slices"] == 6 and mine["differ"] == 0)
++        plain.append(w_fill(t3 + 5000, 1, "B", 1, coin="ETH", tid=22))
++        s.check("the replay ends where the polls stand: a fill after the last poll is the next poll's", plan()["complete"]
++                and plan()["tids"] == [21])
++        plain.pop()
++        acct["last_ms"] = t2 + 40000                    # the second order runs and its first slice is still to come
++        s.check("an order that ended after the last poll is not asked for", plan()["unread"] == 0)
++        acct["last_ms"] = t3
++        gone, cut[:] = cut[:4], cut[4:]
++        part = plan()
++        s.check("slices the API no longer keeps: the position steps without a fill and the order has none -- not whole",
++                not part["complete"] and part["unread"] == 1)
++        cut[:] = gone[:2] + cut
++        part = plan()
++        s.check("slices missing inside an order: the gap in the position says so", not part["complete"]
++                and part["gaps"] == 1 and part["unread"] == 0)
++        cut[:] = gone + cut[2:]
++        acct["fills"][day] = 3
++        s.check("a replay that read fewer plain fills than the recorder counted is not whole", plan()["complete"] is False)
++        half = copy.deepcopy(state)
+         tmp2 = tempfile.mkdtemp(prefix="vps-selftest-ak2.")
+         try:
+-            paper.restore(part, tmp2, sel, {"BTCUSDT", "ETHUSDT"}, None, t3 + 60000)
+-            with open(os.path.join(tmp2, "records", paper.RECORD_DIR, "restore.json"), encoding="utf-8") as fh:
++            with contextlib.redirect_stdout(io.StringIO()):
++                s.check("restore_next: the picks first, one account a call", paper.restore_next(half, tmp2, sel, syms, None, we - 1) == p
++                        and "restored_twap" not in half and paper.restore_next(half, tmp2, sel, syms, None, we - 1) == n
++                        and paper.restore_next(half, tmp2, sel, syms, None, we - 1) is None)
++            with open(os.path.join(tmp2, "records", paper.RECORD_DIR, "restore-twap.json"), encoding="utf-8") as fh:
+                 rec2 = json.load(fh)
+         finally:
+             shutil.rmtree(tmp2, ignore_errors=True)
+-        s.check("an incomplete replay is recorded and not applied: the account stays as it was recorded",
+-                part["closed"] == [] and part["accounts"][p]["coins"]["BTC"] is None and "restored" in part
+-                and rec2["accounts"][p]["applied"] is False and rec2["accounts"][p]["closed"] == [["BTC", t1, t2]])
++        s.check("a replay in part is recorded and not applied: the account stays as it was recorded",
++                half["closed"] == [] and half["accounts"][p]["coins"]["BTC"] is None
++                and rec2["accounts"][p]["applied"] is False and rec2["accounts"][p]["closed"] == [["BTC", t1, t2 + 60000]])
+         acct["fills"][day] = paper.RESTORE_FILLS_MAX + 1
++        far = copy.deepcopy(state)
+         calls.clear()
+-        far = paper.restore_plan(state, tmp, sel, {"BTCUSDT", "ETHUSDT"}, None)[p]
+-        s.check("an account the recorder counted more fills for than the API keeps is not read at all",
+-                calls == [] and far["complete"] is False and far["closed"] == [] and far["open"] == {})
+-        acct["fills"][day] = 7
+-        paper.restore(state, tmp, sel, {"BTCUSDT", "ETHUSDT"}, None, t3 + 60000)
+-        with open(os.path.join(tmp, "records", paper.RECORD_DIR, "restore.json"), encoding="utf-8") as fh:
++        tmp2 = tempfile.mkdtemp(prefix="vps-selftest-ak2.")
++        try:
++            paper.restore_next(far, tmp2, sel, syms, None, we - 1)
++        finally:
++            shutil.rmtree(tmp2, ignore_errors=True)
++        s.check("an account of more fills than a replay may read is not read at all",
++                calls == [] and far["twaps_restored"][p] == {"role": "pick", "lost": 0, "applied": False})
++        acct["fills"][day] = 2
++        with contextlib.redirect_stdout(io.StringIO()):
++            while paper.restore_next(state, tmp, sel, syms, None, t3 + 60000) is not None:
++                pass
++        with open(os.path.join(tmp, "records", paper.RECORD_DIR, "restore-twap.json"), encoding="utf-8") as fh:
+             rec = json.load(fh)
+-        s.check("restore: the closed joins the closed, the short is followed, the record written once and marked",
++        s.check("restore_next: the closed joins the closed, the short is followed, the record written once",
+                 [e["coin"] for e in state["closed"]] == ["BTC"] and acct["coins"]["BTC"]["side"] == -1
+-                and state["restored"] == t3 + 60000 and "restore.json" in state["pending"]
+-                and rec["accounts"][p]["closed"] == [["BTC", t1, t2]] and rec["accounts"][p]["open"] == [["BTC", t2]])
+-        s.check("restore_plan after the restore: nothing left to restore",
+-                paper.restore_plan(state, tmp, sel, {"BTCUSDT", "ETHUSDT"}, None)[p]["closed"] == []
+-                and paper.restore_plan(state, tmp, sel, {"BTCUSDT", "ETHUSDT"}, None)[p]["open"] == {})
++                and acct["coins"]["ETH"]["t_open"] == t3 and state["restored_twap"] == t3 + 60000
++                and state["pending"] == ["restore-twap.json"] and rec["accounts"][p]["applied"] is True
++                and rec["accounts"][p]["closed"] == [["BTC", t1, t2 + 60000]]
++                and rec["accounts"][p]["open"] == [["BTC", t2 + 90000], ["ETH", t3]] and rec["accounts"][n]["applied"] is True)
++        # a position the recorder still follows that slices have closed, and a slice of the last poll's own millisecond
++        late, kept_ = paper.new_state(sel), (list(plain), list(cut))
++        plain[:], cut[:] = [w_fill(t1, 0, "B", 1, coin="ETH", tid=40), w_fill(t3, 0, "B", 1, tid=41)], [
++            w_fill(t2, 1, "A", 1, coin="ETH", tid=42), w_fill(t3, 1, "B", 1, tid=43)]
++        twaps_, twaps[:] = list(twaps), []
++        for f in plain:
++            paper._apply(p, late["accounts"][p], [f], sel, syms, f["time"] + 20000)
++        before = late["accounts"][p]["coins"]["ETH"]
++        with contextlib.redirect_stdout(io.StringIO()):
++            paper.restore_next(late, tmp, sel, syms, None, t3 + 60000)
++        s.check("restore_next: a position slices have closed is no longer followed, and the slices of the last poll's "
++                "millisecond are not taken again by the next", before["t_open"] == t1 and late["accounts"][p]["coins"]["ETH"] is None
++                and [(e["coin"], e["t_close"]) for e in late["closed"]] == [("ETH", t2)]
++                and late["accounts"][p]["coins"]["BTC"]["t_open"] == t3 and late["accounts"][p]["last_tids"] == [41, 43])
++        (plain[:], cut[:]), twaps[:] = kept_, twaps_
++        again = plan()
++        s.check("restore_plan after the restore: nothing left to restore", again["closed"] == [] and again["differ"] == 0
++                and {c: e["t_open"] for c, e in again["open"].items()} == {"BTC": t2 + 90000, "ETH": t3})
+         for a in state["accounts"].values():
+             a["polled_ms"] = paper.day_start(day) + paper.DAY_MS + paper.DAY_SETTLE_S * 1000
++        acct["twaps"] = {day: 3}
+         paper.produce_days(state, tmp, sel, t3 + 2 * paper.DAY_MS)
+         written = paper.read_jsonl(os.path.join(tmp, "records", paper.RECORD_DIR, "episodes", day + ".jsonl"))
+         s.check("the restored episode is written into the next episode file, as any other closed",
+-                [(e["coin"], e.get("restored")) for e in written if e["k"] == "ep"] == [("BTC", True)])
++                [(e["coin"], e.get("restored")) for e in written if e["k"] == "ep"] == [("BTC", True)]
++                and written[0]["accounts"][p] == {"fills": 2, "lost": 0, "twaps": 3}
++                and written[0]["accounts"][n] == {"fills": 0, "lost": 0, "twaps": 0})
++        t2 = t2 + 90000                                 # the short's opening, which the view below names
+         # the view the feed reads
+         paper.write_record(state, tmp, "book/%s.jsonl" % day, [{"k": "day", "date": day}, {
+             "k": "book", "a": p, "coin": "BTC", "symbol": "BTCUSDT", "side": 1, "t_open": t1,
+@@ -6735,6 +6920,45 @@ def section_ak(s):
+     finally:
+         paper.info = saved
+         shutil.rmtree(tmp, ignore_errors=True)
++    # the recorder's own loop: the restore comes first, an account a turn, until none is left
++    class Turn(BaseException):
++        """Ends the loop where the test has seen enough."""
++    tmp = tempfile.mkdtemp(prefix="vps-selftest-ak3.")
++    saved = (paper.load_rule, common.git_quiet, paper.restore_next, paper.poll, paper.now_ms, common.COPY_VIEW)
++    seen, left = [], [3]
++    try:
++        common.COPY_VIEW = os.path.join(tmp, "view.json")         # TZ-111: on the host this is the file the whale feed reads
++        sel3 = dict(sel, null=[{"address": "0x%040x" % k} for k in range(paper.NULL_MIN)], rule={}, k="paper-selection")
++        os.makedirs(os.path.join(tmp, "records", paper.RECORD_DIR))
++        common.atomic_write(os.path.join(tmp, "records", paper.RECORD_DIR, "selection.json"), sel3)
++
++        def next_(state, state_dir, view, symbols, limiter, now):
++            seen.append("restore" if view["window_end_ms"] == we and symbols == syms else "?")
++            left[0] -= 1
++            return "0x" if left[0] else None
++
++        def polled(addr, *_):
++            seen.append("poll")
++            if seen.count("poll") >= 5 * (1 + paper.NULL_MIN):        # five turns, whatever the loop does
++                raise Turn()
++        paper.load_rule, common.git_quiet, paper.restore_next, paper.poll = dict, lambda *a: None, next_, polled
++        box3 = {"t": t3}
++        paper.now_ms = lambda: box3.update(t=box3["t"] + 1000 * paper.NULL_POLL_S) or box3["t"]
++        with contextlib.redirect_stdout(io.StringIO()):
++            try:
++                paper.service(tmp, tmp)
++            except Turn:
++                pass
++        with open(common.COPY_VIEW, encoding="utf-8") as fh:
++            viewed = json.load(fh)
++    finally:
++        paper.load_rule, common.git_quiet, paper.restore_next, paper.poll, paper.now_ms, common.COPY_VIEW = saved
++        shutil.rmtree(tmp, ignore_errors=True)
++    s.check("the service's loop: one account restored before each turn's polls, and never asked again once none is left",
++            seen[0] == "restore" and seen.count("restore") == 3 and "?" not in seen
++            and seen[1:2 + paper.NULL_MIN] == ["poll"] * (1 + paper.NULL_MIN) and seen[2 + paper.NULL_MIN] == "restore")
++    s.check("the loop writes the view the whale feed reads: the test's picks, as the recorder follows them",
++            [(x["address"], x["rank"]) for x in viewed["picks"]] == [(p, 2)] and viewed["written_ms"] > t3)
+     s.check("the recorder writes notices to the copy bot's outbox and its view beside them",
+             common.COPY_OUTBOX == "/var/spool/crypto-auto/copy/outbox" and common.COPY_VIEW == "/var/spool/crypto-auto/copy/view.json")
+ 
+@@ -6957,11 +7181,12 @@ def section_al(s):
+             == [(5000.0, "deposit"), (-700.0, "withdraw"), (-200.0, "fromPerp"), (9.0, "subAccountTransfer"),
+                 (125.5, "vaultWithdraw"), None, None])
+     tmp = tempfile.mkdtemp(prefix="vps-selftest-al.")
+-    saved = (common.COPY_VIEW, common.COPY_OUTBOX, whales.SELECTION_PATH, whales.PERPETUALS_PATH, whales.EDIT_EVERY_S)
++    saved = (common.COPY_VIEW, common.COPY_OUTBOX, whales.SELECTION_PATH, whales.PERPETUALS_PATH, whales.EDIT_EVERY_S,
++             whales.OWNER_FILE)
+     try:
+         common.COPY_VIEW, common.COPY_OUTBOX = os.path.join(tmp, "view.json"), os.path.join(tmp, "outbox")
+         whales.SELECTION_PATH, whales.PERPETUALS_PATH = os.path.join(tmp, "selection.json"), os.path.join(tmp, "perps.json")
+-        whales.EDIT_EVERY_S = 0
++        whales.EDIT_EVERY_S, whales.OWNER_FILE = 0, os.path.join(tmp, "owner.json")
+         os.makedirs(common.COPY_OUTBOX)
+         t0 = paper.day_start("2026-12-02") + 13 * 3600000
+         view = {"v": 1, "follow_from_ms": t0 - 46 * paper.DAY_MS, "window_end_ms": t0 + 45 * paper.DAY_MS,
+@@ -6978,10 +7203,14 @@ def section_al(s):
+             infos.append(body["type"])
+             if body["type"] == "frontendOpenOrders":
+                 return [order("SUI", "B", "Stop Market", "0.80", True, True, 1)]
+-            if body["type"] == "userFillsByTime":
++            if body["type"] == paper.PLAIN:
+                 return box.get("history", {}).get(body["user"], [])
++            if body["type"] == paper.SLICES:
++                return [{"fill": f, "twapId": 7} for f in box.get("slices", {}).get(body["user"], [])]
+             if body["type"] == "clearinghouseState":
+                 return al_state(box["now"], [("SUI", "-1000.0", "0.70", "700.0", "cross", 10, "4.2", "70.0", None, "0")])
++            if body["type"] == "portfolio" and body["user"] in box.get("pf", {}):
++                return box["pf"][body["user"]]
+             raise paper.Transport("HTTP 429")
+         feed = whales.Feed(api, 4242, info=info, clock=lambda: box["now"], sleep=lambda x: None,
+                            state_path=os.path.join(tmp, "whales.json"))
+@@ -7182,15 +7411,287 @@ def section_al(s):
+             box["now"] = tw + 1000 * k
+             feed.tick()
+         s.check("five states after the fill, each with other prices: one edit", len(api.texts("editMessageText")) - edits == 1)
++        # TZ-110: a TWAP order -- its plan from one channel, its slices from another, one message for the whole order
++        ta = box["now"] + 600000
++        box["now"] = ta
++        feed.tick()
++        was = len(api.texts())
++        order7 = {"coin": "BTC", "side": "B", "sz": "60", "executedSz": "0.0", "minutes": 30, "timestamp": ta}
++        feed.handle(("twaps", AL_P2, {"isSnapshot": True, "history": [
++            {"time": ta // 1000 - 20, "state": dict(order7, sz="2", timestamp=ta - 20000), "status": {"status": "activated"}, "twapId": 5},
++            {"time": ta // 1000, "state": dict(order7, side="A", sz="3", timestamp=ta + 1), "status": {"status": "activated"}, "twapId": 4},
++            {"time": ta // 1000 - 9, "state": dict(order7, sz="1", timestamp=ta - 9000), "status": {"status": "activated"}, "twapId": 6},
++            {"time": ta // 1000 - 5, "state": dict(order7, sz="1", timestamp=ta - 9000), "status": {"status": "finished"}, "twapId": 6},
++            {"time": ta // 1000, "state": order7, "status": {"status": "activated"}, "twapId": 7}]}))
++        cut = [al_fill(ta + 30000 * k, k, "B", 1, coin="BTC", px="500", tid=600 + k) for k in range(60)]
++        feed.handle(("slices", AL_P2, {"twapSliceFills": [{"fill": cut[0], "twapId": 7}]}))
++        first = api.texts()[was:]
++        for f in cut[1:]:
++            box["now"] = f["time"]
++            feed.handle(("slices", AL_P2, {"twapSliceFills": [{"fill": f, "twapId": 7}]}))
++            feed.tick()
++        s.check("a TWAP order's first slice: a new position at once, that the whale builds it in parts and his plan",
++                len(first) == 1 and first[0].startswith("<b>\U0001f195") and "\n\u23f3" + nb
++                + "\u041d\u0430\u0431\u0438\u0440\u0430\u0435\u0442 \u0447\u0430\u0441\u0442\u044f\u043c\u0438\n\u041f\u043b\u0430\u043d:" + nb
++                + "30" + nb + "000" + nb + "USDT \u0437\u0430" + nb + "30" + nb + "\u043c\u0438\u043d\n" in first[0] and al_html_ok(first[0]))
++        s.check("its sixty slices over half an hour: one message, where the plain orders' rule would cut it at fifteen minutes",
++                len(api.texts()) == was + 1 and feed.whales[AL_P2]["bursts"]["BTC"]["n"] == 60)
++        feed.handle(("slices", AL_P2, {"isSnapshot": True, "twapSliceFills": [{"fill": cut[5], "twapId": 7}]}))
++        feed.handle(("slices", AL_P2, {"twapSliceFills": [{"fill": cut[59], "twapId": 7}]}))
++        feed.handle(("twaps", AL_P2, {"history": [{"time": ta // 1000 + 1800, "state": dict(order7, executedSz="60"),
++                                                   "status": {"status": "finished"}, "twapId": n} for n in (4, 5, 7)]}))
++        box["now"] = cut[-1]["time"] + whales.TWAP_GAP_S * 1000 + 1
++        feed.tick()
++        done = api.texts("editMessageText")[-1]
++        s.check("the order done: the message holds the whole size and no longer says he builds; the day's list one line; a "
++                "slice seen once counts once", feed.whales[AL_P2]["bursts"] == {} and feed.whales[AL_P2]["twaps"] == {}
++                and "\u23f3" not in done and "30" + nb + "000" + nb + "USDT" in done and len(api.texts()) == was + 1
++                and feed.mine(AL_P2)["log"][-1]["line"].startswith("\U0001f195" + nb + "LONG" + nb + "BTC"))
++        # an order that starts inside the message of a plain fill brings its plan into it
++        tp = box["now"] + 1000
++        box["now"] = tp + 31000
++        feed.handle(("twaps", AL_P2, {"history": [{"time": tp // 1000, "state": {
++            "coin": "LIT", "side": "B", "sz": "100", "executedSz": "0.0", "minutes": 60, "timestamp": tp}, "status": {
++            "status": "activated"}, "twapId": 9}]}))
++        feed.handle(("fills", AL_P2, {"fills": [al_fill(tp, 0, "B", 10, coin="LIT", px="3", tid=690)]}))
++        alone = api.texts()[-1]
++        feed.handle(("slices", AL_P2, {"twapSliceFills": [{"fill": al_fill(tp + 30000, 10, "B", 10, coin="LIT", px="3", tid=691),
++                                                           "twapId": 9}]}))
++        box["now"] += 1000 * whales.TWAP_EDIT_S
++        feed.whales[AL_P2]["bursts"]["LIT"]["last_edit"] -= whales.TWAP_EDIT_S
++        feed.tick()
++        both = api.texts("editMessageText")[-1]
++        s.check("a TWAP order that starts inside a plain fill's message brings its plan into it", "\u23f3" not in alone
++                and "\u041f\u043b\u0430\u043d:" + nb + "300" + nb + "USDT" in both and "\u23f3" in both)
++        feed.handle(("slices", AL_P2, {"twapSliceFills": [{"fill": al_fill(tp + 90000, 20, "A", 20, coin="LIT", px="3", tid=692),
++                                                           "twapId": 9}]}))
++        feed.handle(("twaps", AL_P2, {"history": [{"time": tp // 1000 + 90, "state": {
++            "coin": "LIT", "side": "B", "sz": "100", "executedSz": "10", "minutes": 60, "timestamp": tp}, "status": {
++            "status": "terminated"}, "twapId": 9}]}))
++        box["now"] += whales.TWAP_GAP_S * 1000 + 1
++        feed.tick()
++        # the two channels keep a cursor each: a plain fill older than the newest slice is still told
++        tc = box["now"] + 1000
++        box["now"] = tc + 60000
++        feed.handle(("slices", AL_P2, {"twapSliceFills": [{"fill": al_fill(tc + 30000, 60, "A", 20, coin="BTC", px="510", tid=700,
++                                                                             pnl="200.0"), "twapId": 8}]}))
++        was = len(api.texts())
++        feed.handle(("fills", AL_P2, {"fills": [al_fill(tc + 20000, 0, "B", 10, coin="LIT", px="3", tid=701)]}))
++        s.check("a plain fill older than the newest slice is told, not taken for one already seen", len(api.texts()) == was + 1)
++        box["now"] = tc + 60000
++        feed.handle(("fills", AL_P2, {"fills": [al_fill(tc + 50000, 10, "B", 10, coin="LIT", px="3", tid=704)]}))
++        was = len(api.texts())
++        feed.handle(("slices", AL_P2, {"isSnapshot": True, "twapSliceFills": [
++            {"fill": al_fill(tc + 38000, 0, "B", 9000, coin="WLFI", px="0.013", tid=705), "twapId": 9}]}))
++        left = len(api.texts()) - was
++        feed.handle(("slices", AL_P2, {"twapSliceFills": [
++            {"fill": al_fill(tc + 38000, 0, "B", 9000, coin="WLFI", px="0.013", tid=705), "twapId": 9}]}))
++        s.check("nor is a slice older than the newest plain fill; a snapshot's slices are left to the reading after an outage",
++                left == 0 and len(api.texts()) == was + 1)
++        trim = [x for x in api.texts() if x.startswith("<b>\u2796")][-1]
++        s.check("a slice that closes a part, its order's plan unread: that he closes in parts, no plan",
++                "\n\u23f3" + nb + "\u0417\u0430\u043a\u0440\u044b\u0432\u0430\u0435\u0442 \u0447\u0430\u0441\u0442\u044f\u043c\u0438\n" in trim
++                and "\u041f\u043b\u0430\u043d" not in trim and al_html_ok(trim))
++        # after an outage both channels are read, and a state written before TZ-110 starts its second cursor at now
++        feed.mine(AL_P2).pop("twap_cursor")
++        box["slices"] = {AL_P2: [al_fill(tc + 40000, 40, "A", 20, coin="BTC", px="510", tid=702, pnl="1.0")]}
++        was = len(api.texts())
++        feed.handle(("up", None, None))
++        old = len(api.texts()) - was
++        feed.mine(AL_P2)["twap_cursor"] = tc + 35000
++        feed.handle(("up", None, None))
++        s.check("a state written before TZ-110 tells no old slice; then a slice missed in an outage is told",
++                old == 0 and len(api.texts()) - was >= 0 and feed.whales[AL_P2]["ends"]["BTC"] == Decimal("20"))
++        twap_texts = [first[0], done, trim]
++        # TZ-110: the whale's own account since he is followed, and the rule that chose him read on him again
++        t0w = box["now"] // paper.DAY_MS * paper.DAY_MS
++        grid = [t0w - (52 - j) * paper.WEEK_MS for j in range(53)]
++
++        def pf_of(rets, last=None):      # the value stands at 100 000 throughout: a loss was paid back in, a gain taken out
++            pnl = [0.0]
++            for r in rets:
++                pnl.append(pnl[-1] + 100000.0 * r)
++            av, pn = [[g, "100000.0"] for g in grid], [[g, repr(x)] for g, x in zip(grid, pnl)]
++            if last is not None:
++                av, pn = av + [[last[0], "100000.0"]], pn + [[last[0], repr(pnl[-1] + last[1])]]
++            # a unified account: its futures part is the margin in use, nothing when he holds no position
++            part = [[g, "9000.0" if k % 3 else "0.0"] for k, (g, _) in enumerate(av)]
++            return [["allTime", {"accountValueHistory": av, "pnlHistory": pn, "vlm": "1"}],
++                    ["month", {"accountValueHistory": [[t0w - 30 * paper.DAY_MS, "100000"], [t0w, "100000"]], "pnlHistory": [],
++                               "vlm": "3000000"}],
++                    ["perpAllTime", {"accountValueHistory": part, "pnlHistory": pn, "vlm": "1"}],
++                    ["perpMonth", {"accountValueHistory": [[t0w - 30 * paper.DAY_MS, "0"], [t0w, "9000"]], "pnlHistory": [], "vlm": "1"}]]
++        good, bad = [0.02, 0.0] * 26, [0.02, 0.0] * 24 + [-0.15, -0.15, -0.15, 0.01]
++        box["pf"] = {AL_P1: pf_of(bad), AL_P2: pf_of(good)}
++        for x in view["picks"][:2]:
++            x["join_ms"] = grid[48] + 5
++        common.atomic_write(common.COPY_VIEW, view)
++        was = len(api.texts())
++        feed.due.update(view=0, stand=0)
++        feed.tick()
++        fell = api.texts()[was:]
++        st1, st2 = feed.mine(AL_P1)["stand"], feed.mine(AL_P2)["stand"]
++        s.check("the whale's standing: the one whose year fell 39 % told once, as out of the rule that chose him, its two "
++                "figures beside what the rule allows; the other not", len(fell) == 1 and al_html_ok(fell[0])
++                and fell[0].startswith("<b>\u26a0\ufe0f \u0411\u041e\u041b\u042c\u0428\u0415 \u041d\u0415 \u041f\u0420\u041e\u0425\u041e\u0414\u0418\u0422")
++                and "\U0001f40b1\ufe0f\u20e3" in fell[0] and nb + "38.6" + nb + "%" in fell[0] and "\u043c\u043e\u0436\u043d\u043e" + nb + "25" + nb + "%" in fell[0]
++                and "12" + nb + "\u0438\u0437" + nb + "13" in fell[0] and st1["fit"] is False and st2["fit"] is True
++                and abs(st1["ret"] - ((100 / 115) ** 3 * 1.01 - 1)) < 1e-9 and abs(st2["ret"] - (1.02 ** 2 - 1)) < 1e-9)
++        read = infos.count("portfolio")
++        box["now"] += whales.STAND_EVERY_S * 1000 - 1000
++        feed.tick()
++        s.check("the whales' accounts are asked for once an hour, not with every tick", infos.count("portfolio") == read)
++        box["now"] += 1001
++        box["pf"][AL_P1] = pf_of(bad, (box["now"] - 5000, -20000.0))
++        feed.tick()
++        mid = feed.mine(AL_P1)["stand"]["fall"]
++        box["now"] += whales.STAND_EVERY_S * 1000 + 1
++        box["pf"][AL_P1] = pf_of(bad, (box["now"] - 5000, 0.0))
++        feed.tick()
++        s.check("read again: nothing told twice, and a fall between the API's own points stays seen after they moved on",
++                len(api.texts()) == was + 1 and abs(mid - (1 - (100 / 115) ** 3 * 1.01 * 100 / 120)) < 1e-9
++                and feed.mine(AL_P1)["stand"]["fall"] == mid)
++        box["pf"][AL_P1] = pf_of(good)
++        box["now"] += whales.STAND_EVERY_S * 1000 + 1
++        feed.tick()
++        s.check("the rule passed again: told once, without the warning", len(api.texts()) == was + 2
++                and api.texts()[-1].startswith("<b>\u2705 \u0421\u041d\u041e\u0412\u0410") and whales.T_UNFIT_FOOT not in api.texts()[-1])
++        for a in (AL_P1, AL_P2):
++            feed.handle(("state", a, {"dex": "", "clearinghouseState": al_state(box["now"], [
++                ("BTC", "20", "500", "10000.0", "cross", 5, None, "2000", None, "0")], value="9000.0", ntl="50000.0")}))
++        press("\U0001f40b1\ufe0f\u20e3")
++        press("\U0001f40b2\ufe0f\u20e3")
++        island1, quote2 = [x for x in api.texts() if x.startswith("<b>\U0001f40b1")][-1], [x for x in api.texts() if x.startswith("<b>\U0001f40b2")][-1]
++        s.check("the panels carry it: the result since he is followed and the deepest fall, in both styles",
++                "\n\u0421 " in island1 and "\n\u041f\u0440\u043e\u0441\u0430\u0434\u043a\u0430   " in island1 and "\n\u0421" + nb in quote2
++                and "\u043f\u0440\u043e\u0441\u0430\u0434\u043a\u0430" + nb + "0.0" + nb + "%" in quote2)
++        s.check("a unified account's futures part is its margin alone: both panels show the whole account, the leverage and the "
++                "position's share on it", "100" + nb + "000" + nb + "USDT" in quote2 and "100" in island1 and "9" + nb + "000" not in quote2
++                and "0.50" in quote2 and "0.50" in island1 and "10.0" + nb + "%" in quote2)
++        box["now"] += 400000
++        feed.handle(("fills", AL_P2, {"fills": [al_fill(box["now"], 0, "B", 5000, coin="LIT", px="3", tid=790)]}))
++        feed.take_ledger(AL_P2, [{"time": box["now"], "delta": {"type": "deposit", "usdc": "5000.0"}}])
++        s.check("so do the messages: a position of 15 000 is 15 % of his 100 000, not more than all he has; money paid in",
++                "\u224815.0" + nb + "%" in api.texts()[-2] and "100" + nb + "000" + nb + "USDT" in api.texts()[-1])
++        box["pf"] = {}
++        feed.due["stand"] = 0
++        with contextlib.redirect_stdout(io.StringIO()):
++            feed.tick()
++        s.check("an answer refused leaves the last standing as it was", feed.mine(AL_P2)["stand"] == st2 and len(api.texts()) >= was + 2)
++        young = [[k, dict(w, accountValueHistory=w["accountValueHistory"][-5:], pnlHistory=w["pnlHistory"][-5:])] for k, w in pf_of(good)]
++        box["pf"] = {AL_P2: young}
++        feed.due["stand"] = 0
++        with contextlib.redirect_stdout(io.StringIO()):
++            feed.tick()
++        s.check("an account too young for the rule breaks nothing and is told nothing", feed.mine(AL_P2)["stand"] == st2
++                and len(api.texts()) >= was + 2)
++        twap_texts += [fell[0], api.texts()[was + 1]]
++        # TZ-110: the whales the owner follows beside the test's, from his own file on main
++        own = "0x" + "4" * 40
++        common.atomic_write(whales.OWNER_FILE, {"capital": {}, "whales": [
++            {"address": own.upper().replace("0X", "0x"), "rank": 4, "since": "2026-12-01"}, {"address": AL_P1, "rank": 9, "since": "2026-12-01"}]})
++        box["now"] += whales.VIEW_EVERY_S * 1000 + 1
++        with contextlib.redirect_stdout(io.StringIO()):
++            feed.tick()
++        s.check("a whale the owner's file names joins with its number and its button; one the test follows keeps its own",
++                feed.wanted() == {AL_P1, AL_P2, AL_P3, own} and feed.whales[own]["rank"] == 4 and feed.whales[AL_P1]["rank"] == 1
++                and feed.whales[own]["join_ms"] == paper.day_start("2026-12-01")
++                and api.calls[-1][1].get("reply_markup", {}).get("keyboard", [[]])[0][-1] == {"text": "\U0001f40b4\ufe0f\u20e3"})
++        lost = [[k, dict(w, accountValueHistory=w["accountValueHistory"][-5:], pnlHistory=w["pnlHistory"][-5:])] for k, w in pf_of(bad)]
++        box["pf"], was = {own: lost}, len(api.texts())
++        feed.due["stand"] = 0
++        with contextlib.redirect_stdout(io.StringIO()):
++            feed.tick()
++        told_own = len(api.texts()) - was
++        feed.handle(("fills", own, {"fills": [al_fill(box["now"], 0, "A", 10, coin="BTC", px="500", tid=801)]}))
++        press("\U0001f40b4\ufe0f\u20e3")
++        quote4 = [x for x in api.texts() if x.startswith("<b>\U0001f40b4")][-1]
++        s.check("the owner's whale: his result since he is followed stands in his panel, and the rule of the test, which did not "
++                "choose him and which he may be too young for, is neither told nor shown", told_own == 0
++                and abs(feed.mine(own)["stand"]["ret"] - 0.01) < 1e-9 and api.texts()[was].startswith("<b>\U0001f195")
++                and whales.T_UNFIT not in quote4 and "\n\u0421" + nb + "01.12:" + nb + "\U0001f7e9" + nb + "+1.0" + nb + "%" in quote4)
++        # TZ-111, the owner's word of 02.01.2027: every whale is shown as the first two are, by his number alone
++        alike = []
++        for a in (own, AL_P2):
++            feed.whales[a].update(snaps=[], bursts={}, seen={})
++            feed.mine(a).update(log=[], realized={}, stand=None, whole=None, in_test={})
++            n_ = len(api.texts())
++            feed.handle(("fills", a, {"fills": [al_fill(box["now"] + 1, 0, "A", 10, coin="BTC", px="500", tid=8801)]}))
++            feed.handle(("fills", a, {"fills": [al_fill(box["now"] + 2, -10, "B", 10, coin="BTC", px="490", tid=8802, pnl="100.0")]}))
++            press(whales.tag(feed.whales[a]["rank"]))
++            num = paper.number(feed.whales[a]["rank"])
++            alike.append([x.replace(num, "N").replace("\u2116%d" % feed.whales[a]["rank"], "\u2116N").replace(paper.addr_short(a), "0x")
++                          for x in api.texts()[n_:]])
++        s.check("the owner's whale is told and shown as a pick of the test is, line for line, by his own number",
++                len(alike[0]) >= 4 and alike[0] == alike[1])
++        twap_texts.append(api.texts()[was])
++        for broken in ("{", json.dumps({"whales": [{"address": own}]})):
++            with open(whales.OWNER_FILE, "w") as fh:
++                fh.write(broken)
++            feed.reload_owner()
++        kept = own in feed.wanted()
++        common.atomic_write(whales.OWNER_FILE, {"whales": [{"address": "0x%040x" % i, "rank": i, "since": "2026-12-01"} for i in range(20, 40)]})
++        feed.reload_owner()
++        full = len(feed.wanted())
++        common.atomic_write(whales.OWNER_FILE, {"capital": {}})
++        feed.reload_owner()
++        s.check("a file that cannot be read changes nothing; no more are followed than the stream serves; one the file no "
++                "longer names leaves, the test's stay", kept and full == whales.USERS_MAX and feed.wanted() == {AL_P1, AL_P2, AL_P3})
++        common.atomic_write(whales.OWNER_FILE, {"whales": [{"address": own, "rank": 4, "since": "2026-12-01"}]})
++        feed.reload_owner()
++        mine_ = feed.whales[own]["owner"]
++        common.atomic_write(common.COPY_VIEW, dict(view, picks=view["picks"] + [{"address": own, "rank": 4, "join_ms": t0, "booked": 0,
++                                                                                 "open": []}]))
++        feed.reload_view()
++        common.atomic_write(whales.OWNER_FILE, {"whales": []})
++        feed.reload_owner()
++        s.check("a candidate the test takes up is the test's from then on", mine_ is True and feed.whales[own]["owner"] is False
++                and feed.whales[own]["join_ms"] == t0)
++        common.atomic_write(common.COPY_VIEW, view)
+         api.refuse_html = True
+         feed.send("<b>x</b> &amp; y")
+         s.check("markup refused: the same text once more as plain text", api.calls[-1][1]["text"] == "x & y"
+                 and "parse_mode" not in api.calls[-1][1])
+         api.refuse_html = False
+-        feed_texts = [last, sends[1], sends[2], flips[0], margin[0], money[0], late[0]] + told
++        feed_texts = [last, sends[1], sends[2], flips[0], margin[0], money[0], late[0]] + told + twap_texts
+     finally:
+-        common.COPY_VIEW, common.COPY_OUTBOX, whales.SELECTION_PATH, whales.PERPETUALS_PATH, whales.EDIT_EVERY_S = saved
++        (common.COPY_VIEW, common.COPY_OUTBOX, whales.SELECTION_PATH, whales.PERPETUALS_PATH, whales.EDIT_EVERY_S,
++         whales.OWNER_FILE) = saved
+         shutil.rmtree(tmp, ignore_errors=True)
++    # TZ-110: the stream itself against a stand-in for the exchange: what it asks for and where each channel's word goes
++    fake, sent, halt = types.ModuleType("websocket"), [], threading.Event()
++    fake.WebSocketTimeoutException = type("WebSocketTimeoutException", (Exception,), {})
++    words = [json.dumps({"channel": c, "data": {"user": AL_P1.upper().replace("0X", "0x")}}) for c in (
++        "userFills", "clearinghouseState", "userNonFundingLedgerUpdates", "userTwapSliceFills", "userTwapHistory", "pong",
++        "subscriptionResponse")]
++
++    class Wire:
++        settimeout = close = lambda self, *a: None
++
++        def send(self, text):
++            sent.append(json.loads(text))
++
++        def recv(self):
++            if words:
++                return words.pop(0)
++            halt.set()
++            raise fake.WebSocketTimeoutException()
++    fake.create_connection = lambda url, timeout=None: Wire()
++    queued = queue.Queue()
++    saved_ws, sys.modules["websocket"] = sys.modules.get("websocket"), fake
++    try:
++        whales.stream(types.SimpleNamespace(q=queued, wanted=lambda: {AL_P1}), halt)
++    finally:
++        if saved_ws is None:
++            sys.modules.pop("websocket", None)
++        else:
++            sys.modules["websocket"] = saved_ws
++    got = [queued.get_nowait() for _ in range(queued.qsize())]
++    s.check("the stream asks for the fills, the TWAP slices, the TWAP orders, the account and the money moved of each whale, and "
++            "hands each on by its kind", sorted(x["subscription"]["type"] for x in sent) == sorted(
++                ("userFills", "userTwapSliceFills", "userTwapHistory", "clearinghouseState", "userNonFundingLedgerUpdates"))
++            and all(x["method"] == "subscribe" and x["subscription"]["user"] == AL_P1 for x in sent)
++            and [(k, a) for k, a, _ in got] == [("up", None)] + [(k, AL_P1) for k in ("fills", "state", "ledger", "slices", "twaps")])
+     # TZ-92 and TZ-93: the layout -- the owner's figures of 03.12.2026, a coin under a cent among them
+     nb_, sq = " ", ("\U0001f7e9", "\U0001f7e5")
+     ids92 = {"up-gain": "5000000000000000001", "up-loss": "5000000000000000002", "down-gain": "5000000000000000003",
+@@ -7225,6 +7726,10 @@ def section_al(s):
+     syms92 = {c + "USDT" for c in pos92}
+     opened92 = {"ETH": t92 - (3 * 60 + 12) * 60000}
+     guard92 = whales.panel(1, AL_P1, pos92, acct92, orders92, syms92, {"ETH": -1, "SOL": 1}, log92, t92, t92, opened=opened92)
++    out_, in_ = ([whales.panel(r, AL_P1, {}, acct92, None, syms92, {}, [], t92, t92, stand={
++        "since_ms": t92, "ret": -0.4, "fall": 0.5, "fit": fit})[0] for r in (1, 2)] for fit in (False, True))
++    s.check("a pick that no longer passes the rule says so in both styles of the panel, and only then",
++            whales.I_UNFIT in out_[0] and whales.T_UNFIT in out_[1] and whales.I_UNFIT not in in_[0] and whales.T_UNFIT not in in_[1])
+     quote92 = whales.panel(2, AL_P1, pos92, acct92, orders92, syms92, {"ETH": -1, "SOL": 1}, log92, t92, t92, opened=opened92)
+     third92 = whales.panel(3, AL_P1, pos92, acct92, orders92, syms92, {}, [], t92, t92)
+     trim92 = whales.render(b92("trim", "0G", "-48295", "-47958", "337", 0.097543, 142.0, entry_before=0.52023), 1,
+@@ -7274,7 +7779,10 @@ def section_al(s):
+                                                    ((600.0, 1), "\U0001f4c8"), ((400.0, 1), "\U0001f4c9"))] == [1] * 4
+             and all(al_html_ok(v) for v in lines92.values()))
+     mtmp = tempfile.mkdtemp(prefix="vps-selftest-marks.")
+-    try:
++    saved92 = (common.COPY_VIEW, common.COPY_OUTBOX, whales.SELECTION_PATH, whales.PERPETUALS_PATH, whales.OWNER_FILE)
++    try:                                                     # TZ-111: a tick reads the view and delivers what the outbox holds
++        common.COPY_VIEW, common.COPY_OUTBOX, whales.SELECTION_PATH, whales.PERPETUALS_PATH, whales.OWNER_FILE = (
++            os.path.join(mtmp, x) for x in ("view.json", "outbox", "selection.json", "perps.json", "owner.json"))
+         mapi = AlMarksApi()
+         mfeed = whales.Feed(mapi, 4242, info=lambda body: [], clock=lambda: t92, sleep=lambda x: None,
+                             state_path=os.path.join(mtmp, "whales.json"), post=mapi.post)
+@@ -7325,6 +7833,7 @@ def section_al(s):
+                 and there.marks_off and [m for m, p in there_api.calls].count("getMe") == 1)
+     finally:
+         whales.MARKS = saved_marks
++        common.COPY_VIEW, common.COPY_OUTBOX, whales.SELECTION_PATH, whales.PERPETUALS_PATH, whales.OWNER_FILE = saved92
+         shutil.rmtree(mtmp, ignore_errors=True)
+     quote_card = ("<b>\U0001f534" + nb_ + "SHORT" + nb_ + "ETH</b>" + nb_ + "\u00b7 31.2" + nb_ + "%" + nb_ + "\u00b7 \U0001f9ea\n"
+                   "\u0412\u0445\u043e\u0434" + nb_ + "<code>1602.5</code>" + nb_ + "\u2192 " + tg92("up-loss") + nb_
+@@ -9750,6 +10259,44 @@ def section_at(s):
+     s.check("the spool the units name is the programs' own", PUSH_SPOOL == common.SPOOL_DIR + "/push")
+ 
+ 
++# --- AU: no test writes on the host (TZ-111) ----------------------------------------------------------------------
++def section_au(s):
++    """The guard at the head of this file, on a path that no host holds: without the guard each of these fails by itself."""
++    tmp = tempfile.mkdtemp(prefix="vps-selftest-au.")
++    inside, host = os.path.join(tmp, "x"), "/no-such-directory/x"
++    try:
++        for name, act in (("open", lambda: open(host, "a")), ("open", lambda: os.open(host, os.O_RDWR)),
++                          ("open", lambda: os.open(host, os.O_CREAT)), ("os.rename", lambda: os.replace(inside, host)),
++                          ("os.link", lambda: os.link(inside, host)), ("os.symlink", lambda: os.symlink(inside, host)),
++                          ("os.remove", lambda: os.remove(host)),
++                          ("os.rmdir", lambda: os.rmdir(host)), ("os.mkdir", lambda: os.mkdir(host)),
++                          ("os.chmod", lambda: os.chmod(host, 0o600)), ("os.chown", lambda: os.chown(host, 0, 0)),
++                          ("shutil.rmtree", lambda: shutil.rmtree(host))):
++            try:
++                act()
++                why = None
++            except OSError as exc:
++                why = exc.strerror
++            s.check("%s on the host is refused and noted" % name, why == "a test writes on the host" and WROTE == ["%s %s" % (name, host)])
++            WROTE.clear()
++        other, said = Section("-"), io.StringIO()
++        with contextlib.redirect_stderr(said):
++            other.run(lambda _: common.atomic_write(host, {}))
++        told = [x.split(": ")[-1].split(" ")[0] for x in said.getvalue().splitlines() if x.startswith("FAIL section -: ")]
++        s.check("the programs' own writer is stopped at its first step and its clean-up at the file it would have replaced; each is "
++                "a failure of its section, beside what was raised, and the next section starts clean",
++                told == ["open", "os.remove"] and other.failed == 3 and WROTE == [])
++        common.atomic_write(inside, {})
++        os.replace(inside, inside + "y")
++        os.makedirs(os.path.join(tmp, "a", "b"))
++        shutil.rmtree(os.path.join(tmp, "a"))
++        with open(os.devnull, "w"), open(os.path.join(REPO, "index.html"), encoding="utf-8"):
++            pass
++        s.check("the temporary directory, the null device and a read of anything are left alone", WROTE == [])
++    finally:
++        shutil.rmtree(tmp, ignore_errors=True)
++
++
+ SECTIONS = (("A", section_a), ("B", section_b), ("C", section_c), ("D", section_d), ("E", section_e),
+             ("F", section_f), ("G", section_g), ("H", section_h), ("I", section_i), ("J", section_j),
+             ("K", section_k), ("L", section_l), ("M", section_m), ("N", section_n), ("O", section_o),
+@@ -9759,18 +10306,15 @@ SECTIONS = (("A", section_a), ("B", section_b), ("C", section_c), ("D", section_
+             ("AD", section_ad), ("AE", section_ae), ("AF", section_af), ("AG", section_ag), ("AH", section_ah),
+             ("AI", section_ai), ("AJ", section_aj), ("AK", section_ak), ("AL", section_al),
+             ("AM", section_am), ("AN", section_an), ("AO", section_ao),
+-            ("AP", section_ap), ("AQ", section_aq), ("AR", section_ar), ("AS", section_as), ("AT", section_at))
++            ("AP", section_ap), ("AQ", section_aq), ("AR", section_ar), ("AS", section_as), ("AT", section_at),
++            ("AU", section_au))
+ 
+ 
+ def main():
+     total = failed = empty = 0
+     for name, fn in SECTIONS:
+         s = Section(name)
+-        try:
+-            fn(s)
+-        except Exception as exc:
+-            s.failed += 1
+-            sys.stderr.write("FAIL section %s raised %s: %s\n" % (name, exc.__class__.__name__, common.redact(exc)))
++        s.run(fn)
+         print("section %s: checks %d failed %d" % (name, s.checks, s.failed), flush=True)
+         total += s.checks
+         failed += s.failed
+diff --git a/vps/whales.py b/vps/whales.py
+index 71df477..af7445f 100644
+--- a/vps/whales.py
++++ b/vps/whales.py
+@@ -41,13 +41,18 @@ import exchange  # noqa: E402
+ import paper  # noqa: E402
+ 
+ WS_URL = "wss://api.hyperliquid.xyz/ws"
+-SUBSCRIPTIONS = ("userFills", "clearinghouseState", "userNonFundingLedgerUpdates")
++SUBSCRIPTIONS = {"userFills": "fills", "clearinghouseState": "state", "userNonFundingLedgerUpdates": "ledger",
++                 "userTwapSliceFills": "slices", "userTwapHistory": "twaps"}   # TZ-110: a TWAP order's slices and plan
++                              # stand in channels of their own: of 21 live slices userFills carried none (01.01.2027)
+ WEIGHT_PER_MIN = 120          # a tenth of the info API's documented 1 200 per IP; the paper test holds 600
+ PING_S = 30                   # the stream drops a connection silent for 60 s
+ STALE_S = 90                  # no frame for this long: the connection is dead
+ RECONNECT_MAX_S = 60
+ BURST_GAP_S = 60              # one coin's actions no further apart join one message (measured 02.12.2026: 123
+ BURST_MAX_S = 900             # messages in 30 days for whale 1 against 870 orders); a message grows 15 min at most
++TWAP_GAP_S = 300              # TZ-110: a TWAP order's slices, one every 30 s, are one message from the first to the
++TWAP_MAX_S = 3 * 86400        # last -- the longest order seen ran 48.5 h --, its text brought up to date once a minute
++TWAP_EDIT_S = 60
+ EDIT_EVERY_S = 3
+ SEND_SPACING_S = 1.05         # Telegram's one message a second to one chat
+ LATE_S = 120                  # an action read this long after it happened says so
+@@ -67,6 +72,7 @@ MARK_RGB = {True: (52, 199, 89), False: (255, 59, 48)}     # the whale's gain gr
+ VIEW_EVERY_S = 30
+ SYMBOLS_EVERY_S = 900
+ NOTICES_EVERY_S = 5
++STAND_EVERY_S = 3600          # TZ-110: the whale's whole account, its result since he is followed and the rule that chose him
+ POLL_TIMEOUT_S = 25
+ MAX_AGE_S = 600               # a button pressed longer ago than this is not answered
+ SEEN_KEEP_MS = 2 * 3600000
+@@ -75,6 +81,8 @@ STATE_PATH = os.path.join(common.STATE_DIR, "whales.json")
+ OFFSET_PATH = os.path.join(common.STATE_DIR, "whales-offset")
+ PERPETUALS_PATH = os.path.join(common.STATE_DIR, exchange.PERPETUALS)
+ SELECTION_PATH = os.path.join(common.DEPLOY_CLONE, paper.RECORD_DIR, "selection.json")
++OWNER_FILE = os.path.join(common.DEPLOY_CLONE, "analyst", "owner.json")   # TZ-110: the whales followed beside the test's
++USERS_MAX = 10                # the accounts one address may follow on Hyperliquid's stream
+ TOKEN, OWNER = "copy-bot-token", "copy-owner-chat-id"
+ NO_PREVIEW = {"is_disabled": True}
+ 
+@@ -124,6 +132,8 @@ T_STOP_NONE = "\u0421\u0442\u043e\u043f" + NB + "\u043d\u0435\u0442"
+ T_EXITS_NONE = "\u0422\u0435\u0439\u043a \u0438 \u0441\u0442\u043e\u043f:" + NB + "\u043d\u0435\u0442"
+ T_EXITS_NA = "\u0422\u0435\u0439\u043a \u0438 \u0441\u0442\u043e\u043f:" + NB + "\u043d/\u0434"
+ T_MORE = SEP + "\u0435\u0449\u0451" + NB + "{n}"
++T_TWAP = {True: "\u23f3" + NB + "\u041d\u0430\u0431\u0438\u0440\u0430\u0435\u0442 \u0447\u0430\u0441\u0442\u044f\u043c\u0438", False: "\u23f3" + NB + "\u0417\u0430\u043a\u0440\u044b\u0432\u0430\u0435\u0442 \u0447\u0430\u0441\u0442\u044f\u043c\u0438"}   # TZ-110
++T_TWAP_PLAN = "\u041f\u043b\u0430\u043d:" + NB + "{value} \u0437\u0430" + NB + "{held}"
+ T_LIQ_LINE = "\u041b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u044f" + NB + "<code>{px}</code>" + SEP + "\u0434\u043e \u043d\u0435\u0451" + NB + "{room}"
+ T_LIQ_NONE = "\u041b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u044f:" + NB + "\u043d\u0435" + NB + "\u0433\u0440\u043e\u0437\u0438\u0442"
+ T_ADD_LINE = "\u0414\u043e\u0431\u0430\u0432\u0438\u043b" + NB + POINT + NB + "{value} \u043f\u043e" + NB + "<code>{px}</code>"
+@@ -158,6 +168,15 @@ T_PANEL_UPNL = "\u041e\u0442\u043a\u0440\u044b\u0442\u044b\u0439 \u0440\u0435\u0
+ T_PANEL_TEST = "\U0001f9ea" + NB + "=" + NB + "\u0432 \u0437\u0430\u0447\u0451\u0442\u0435 \u0442\u0435\u0441\u0442\u0430:" + NB + "{n}" + NB + "\u0438\u0437" + NB + "{total}"
+ T_PANEL_OFF = "\u0412\u043d\u0435 Binance Futures:" + NB + "{coins}"
+ T_PANEL_AT = "<i>\u0414\u0430\u043d\u043d\u044b\u0435 \u043d\u0430" + NB + "{hhmm}" + NB + "\u0422\u0431\u0438\u043b\u0438\u0441\u0438</i>"
++# TZ-110: how the whale himself has fared since he is followed, and the rule that chose him, read on him again
++H_UNFIT = {False: "\u26a0\ufe0f \u0411\u041e\u041b\u042c\u0428\u0415 \u041d\u0415 \u041f\u0420\u041e\u0425\u041e\u0414\u0418\u0422 \u041e\u0422\u0411\u041e\u0420", True: "\u2705 \u0421\u041d\u041e\u0412\u0410 \u041f\u0420\u041e\u0425\u041e\u0414\u0418\u0422 \u041e\u0422\u0411\u041e\u0420"}
++T_SINCE = "\u0421" + NB + "{date}:" + NB + "{mark}" + NB + "{pct}"
++T_SINCE_FALL = SEP + "\u043f\u0440\u043e\u0441\u0430\u0434\u043a\u0430" + NB + "{fall}"
++T_RULE_FALL = "\u041f\u0440\u043e\u0441\u0430\u0434\u043a\u0430 \u0437\u0430 \u0433\u043e\u0434:" + NB + "{fall}" + SEP + "\u043c\u043e\u0436\u043d\u043e" + NB + "{most}"
++T_RULE_BLOCKS = "\u041c\u0435\u0441\u044f\u0446\u0435\u0432 \u0432 \u043f\u043b\u044e\u0441:" + NB + "{n}" + NB + "\u0438\u0437" + NB + "{of}" + SEP + "\u043d\u0443\u0436\u043d\u043e" + NB + "{least}"
++T_UNFIT = "\u26a0\ufe0f" + NB + "\u041d\u0435 \u043f\u0440\u043e\u0445\u043e\u0434\u0438\u0442 \u043e\u0442\u0431\u043e\u0440"
++T_UNFIT_FOOT = "\u0415\u0433\u043e \u0441\u0434\u0435\u043b\u043a\u0438 \u2014 \u043d\u0435 \u043e\u043f\u043e\u0440\u0430 \u0434\u043b\u044f \u0432\u0445\u043e\u0434\u0430."
++I_FALL, I_RULE, I_UNFIT = "\u041f\u0440\u043e\u0441\u0430\u0434\u043a\u0430", "\u041e\u0442\u0431\u043e\u0440", "\u043d\u0435 \u043f\u0440\u043e\u0445\u043e\u0434\u0438\u0442"
+ T_PANEL_UNREAD = "\u0421\u0447\u0451\u0442 \u043a\u0438\u0442\u0430 \u0441\u0435\u0439\u0447\u0430\u0441 \u043d\u0435 \u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044f \u2014 Hyperliquid \u043d\u0435 \u043e\u0442\u0432\u0435\u0442\u0438\u043b. \u041d\u0430\u0436\u043c\u0438 \u043a\u043d\u043e\u043f\u043a\u0443 \u0435\u0449\u0451 \u0440\u0430\u0437 \u0447\u0435\u0440\u0435\u0437 \u043c\u0438\u043d\u0443\u0442\u0443."
+ # TZ-93, the feed's own card: its title, the price line with its mark, and the details in a quote -- a quote holds no
+ # code and no custom emoji (the Bot API's rules on nesting), so the copyable prices and the mark stand above it
+@@ -214,6 +233,7 @@ T_HELLO = ("<b>\U0001f40b \u041b\u0435\u043d\u0442\u0430 \u043a\u0438\u0442\u043
+            "\U0001f195 \u043d\u043e\u0432\u0430\u044f \u043f\u043e\u0437\u0438\u0446\u0438\u044f \u00b7 \u2795 \u0434\u043e\u0431\u043e\u0440 \u00b7 \u2796 \u0447\u0430\u0441\u0442\u0438\u0447\u043d\u043e\u0435 \u0437\u0430\u043a\u0440\u044b\u0442\u0438\u0435 \u00b7 \u2705 / \u274c \u0437\u0430\u043a\u0440\u044b\u0442\u0438\u0435 \u00b7 \U0001f501 \u0440\u0430\u0437\u0432\u043e\u0440\u043e\u0442 \u00b7 \U0001f4b0 \u043c\u0430\u0440\u0436\u0430 \u00b7 "
+            "\u26a0\ufe0f \u043b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u044f\n"
+            "\U0001f7e2 / \U0001f534 \u2014 \u0441\u0442\u043e\u0440\u043e\u043d\u0430 \u0441\u0434\u0435\u043b\u043a\u0438, \U0001f7e9 / \U0001f7e5 \u2014 \u043f\u0440\u0438\u0431\u044b\u043b\u044c \u0438\u043b\u0438 \u0443\u0431\u044b\u0442\u043e\u043a, \U0001f9ea \u2014 \u0441\u0434\u0435\u043b\u043a\u0430 \u0432 \u0437\u0430\u0447\u0451\u0442\u0435 \u0431\u0443\u043c\u0430\u0436\u043d\u043e\u0433\u043e \u0442\u0435\u0441\u0442\u0430\n"
++           "\u23f3 \u2014 \u043a\u0438\u0442 \u043d\u0430\u0431\u0438\u0440\u0430\u0435\u0442 \u0438\u043b\u0438 \u0437\u0430\u043a\u0440\u044b\u0432\u0430\u0435\u0442 \u0447\u0430\u0441\u0442\u044f\u043c\u0438\n"
+            "\u041a\u043d\u043e\u043f\u043a\u0438 \u0432\u043d\u0438\u0437\u0443: \U0001f40b \u2014 \u0441\u0447\u0451\u0442 \u043a\u0438\u0442\u0430 \u0441\u0435\u0439\u0447\u0430\u0441, \U0001f9ea \u0422\u0415\u0421\u0422 \u2014 \u0441\u0447\u0451\u0442 \u0431\u0443\u043c\u0430\u0436\u043d\u043e\u0433\u043e \u0442\u0435\u0441\u0442\u0430.\n"
+            "\u042d\u0442\u043e \u043d\u0430\u0431\u043b\u044e\u0434\u0435\u043d\u0438\u0435, \u043d\u0435 \u0441\u0438\u0433\u043d\u0430\u043b\u044b \u043a \u0441\u0434\u0435\u043b\u043a\u0430\u043c.")
+ T_BOUND = "\u0411\u043e\u0442 \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0451\u043d. \u041b\u0435\u043d\u0442\u0430 \u043a\u0438\u0442\u043e\u0432 \u043d\u0430\u0447\u043d\u0451\u0442\u0441\u044f \u043f\u043e\u0441\u043b\u0435 \u043e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u044f \u0441\u0435\u0440\u0432\u0435\u0440\u0430."
+@@ -400,7 +420,7 @@ def execution(fills, addr):
+             "end": paper.position_after(fills[-1]), "qty": size, "notional": float(notional),
+             "pnl": sum(float(f.get("closedPnl") or 0) for f in fills),
+             "fee": sum(float(f.get("fee") or 0) for f in fills), "n": len(fills),
+-            "liq": any(liquidated(f, addr) for f in fills)}
++            "liq": any(liquidated(f, addr) for f in fills), "twap": any(f.get("twap") for f in fills)}
+ 
+ 
+ def kind_of(start, end, liq=False):
+@@ -418,6 +438,16 @@ def kind_of(start, end, liq=False):
+ MERGE = {"open": ("add",), "add": ("add",), "trim": ("trim",)}
+ 
+ 
++def limits(twap):
++    """(the longest gap inside one message, its longest life, the seconds between its edits)."""
++    return (TWAP_GAP_S, TWAP_MAX_S, TWAP_EDIT_S) if twap else (BURST_GAP_S, BURST_MAX_S, EDIT_EVERY_S)
++
++
++def slices_of(rows):
++    """TZ-110: a TWAP order's slices as fills, each marked."""
++    return [dict(x["fill"], twap=True) for x in rows]
++
++
+ def money_of(update, addr):
+     """(signed USDT, source) of one ledger update that moves the account's own money, else None."""
+     d = update.get("delta") or {}
+@@ -590,6 +620,15 @@ def liq_line(pos):
+     return [T_LIQ_LINE.format(px=price(pos["liq"]), room=room(pos)) if pos["liq"] else T_LIQ_NONE]
+ 
+ 
++def twap_lines(b, grows):
++    """TZ-110: while a TWAP order fills: that the whale builds or closes in parts, and the order's plan once read."""
++    if not b.get("twap"):
++        return []
++    plan = b.get("plan")
++    return [T_TWAP[grows]] + ([T_TWAP_PLAN.format(value=usd(plan["sz"] * b["notional"] / float(b["qty"])),
++                                                  held=held(plan["minutes"] * 60000).replace(" ", NB))] if plan else [])
++
++
+ def test_line(b, both=True):
+     return [T_IN_TEST] if b.get("in_test") else [T_NOT_IN_TEST] if both else []
+ 
+@@ -616,7 +655,7 @@ def render_open(b, rank, pos, acct, now):
+     lines = head(H_OPEN, rank, b, now, share_of(value, acct, approx=pos is None))
+     lines.append(T_ENTRY.format(px=price(entry)))
+     lines.append(size_line(value, pos["lev"] if pos else None))
+-    lines += exit_lines(b, entry, b["side"]) + liq_line(pos) + test_line(b, both=False)
++    lines += twap_lines(b, True) + exit_lines(b, entry, b["side"]) + liq_line(pos) + test_line(b, both=False)
+     return "\n".join(lines)
+ 
+ 
+@@ -632,7 +671,7 @@ def render_add(b, rank, pos, acct, now):
+         lines.append(T_AVG.format(was=price(was), now=price(entry)))
+         ahead = b["side"] * (px - was) / was      # where the price stood against his average when he added
+         lines.append((T_WITH if ahead >= 0 else T_AGAINST).format(pct=pct(ahead)))
+-    lines += exit_lines(b, entry, b["side"]) + liq_line(pos) + test_line(b, both=False)
++    lines += twap_lines(b, True) + exit_lines(b, entry, b["side"]) + liq_line(pos) + test_line(b, both=False)
+     return "\n".join(lines)
+ 
+ 
+@@ -644,7 +683,7 @@ def render_trim(b, rank, pos, acct, now):
+     lines.append(move_line(b["entry_before"], px, b["side"]) if b.get("entry_before") else T_EXIT.format(px=price(px)))
+     lines.append(T_FIXED.format(mark=GAIN if b["pnl"] >= 0 else LOSS, pnl=usd(b["pnl"], signed=True)))
+     lines.append(T_LEFT.format(value=usd(left)))
+-    return "\n".join(lines + test_line(b))
++    return "\n".join(lines + twap_lines(b, False) + test_line(b))
+ 
+ 
+ def render_close(b, rank, now):
+@@ -724,6 +763,21 @@ def render_money(rank, amount, source, acct, at, now):
+     return "\n".join(lines)
+ 
+ 
++def render_standing(rank, st):
++    """The whale passed, or passes again, out of the rule that chose him: his result since he is followed and the rule's
++    two figures beside what it allows."""
++    return "\n".join([
++        "<b>%s%s%s</b>" % (H_UNFIT[st["fit"]], SEP, tag(rank)), since_line(st),
++        T_RULE_FALL.format(fall=pct(st["fall52"], signed=False), most=pct(paper.DRAWDOWN_MAX, signed=False).replace(".0", "")),
++        T_RULE_BLOCKS.format(n=st["blocks"], of=paper.LOOKBACK_WEEKS // paper.BLOCK_WEEKS, least=paper.BLOCKS_MIN)]
++        + ([] if st["fit"] else [T_UNFIT_FOOT]))
++
++
++def since_line(st, fall=False):
++    return T_SINCE.format(date=paper.tbilisi_date(st["since_ms"])[:5], mark=GAIN if st["ret"] >= 0 else LOSS, pct=pct(st["ret"])) \
++        + (T_SINCE_FALL.format(fall=pct(st["fall"], signed=False)) if fall else "")
++
++
+ def log_line(b):
+     """The burst as one entry of the panel's last 24 hours: its head, then -- after a line break -- its price and
+     its money: the size of an open or an add, the whale's result of a trim, a close, a flip or a liquidation."""
+@@ -849,7 +903,7 @@ def actions_block(log, now, guard):
+     return head + "\n<pre>" + "\n".join(table) + "</pre>" if guard else "\n".join(parts)
+ 
+ 
+-def panel(rank, addr, pos, acct, orders, symbols, test_open, log, at, now, opened=None, style=None):
++def panel(rank, addr, pos, acct, orders, symbols, test_open, log, at, now, opened=None, style=None, stand=None):
+     """The whale's account at one instant, as messages: its summary and a card per position on Binance -- in as many
+     messages as Telegram's length needs --, then a message of his last actions. Whale 1 in the guard bot's style,
+     every other whale in the feed's own (PANEL_STYLE), until the owner picks one."""
+@@ -873,6 +927,9 @@ def panel(rank, addr, pos, acct, orders, symbols, test_open, log, at, now, opene
+             summary.append((I_UPNL, usd(upnl, signed=True)))
+         if test_open is not None and rows:      # None: the test's view not written yet
+             summary.append((I_TEST, T_ISLAND_TEST.format(n=tested, total=len(rows))))
++        if stand:
++            summary += [("\u0421 " + paper.tbilisi_date(stand["since_ms"])[:5], pct(stand["ret"])),
++                        (I_FALL, pct(stand["fall"], signed=False))] + ([] if stand["fit"] else [(I_RULE, I_UNFIT)])
+         first = title + "\n" + island(summary)
+     else:
+         lines = [title, T_ACCOUNT.format(value=usd(acct["value"]), lev=lev)]
+@@ -883,6 +940,8 @@ def panel(rank, addr, pos, acct, orders, symbols, test_open, log, at, now, opene
+                 lines.append(T_PANEL_TEST.format(n=tested, total=len(rows)))
+         else:
+             lines.append(T_PANEL_NONE)
++        if stand:
++            lines += [since_line(stand, fall=True)] + ([] if stand["fit"] else [T_UNFIT])
+         first = "\n".join(lines)
+     cards = []
+     for c, p in listed:
+@@ -972,7 +1031,7 @@ class Feed:
+         self.state = {"v": 1, "keyboard": None, "whales": {}}
+         self.saved = None
+         self.last_call = 0.0
+-        self.due = {"view": 0, "symbols": 0, "notices": 0, "marks": 0}
++        self.due = {"view": 0, "symbols": 0, "notices": 0, "marks": 0, "stand": 0}
+ 
+     # -- state
+     def load(self):
+@@ -991,14 +1050,31 @@ class Feed:
+             self.saved = text
+ 
+     def mine(self, addr):
+-        return self.state["whales"].setdefault(addr, {"cursor": None, "tids": [], "realized": {}, "in_test": {},
+-                                                       "log": []})
++        return self.state["whales"].setdefault(addr, {"cursor": None, "tids": [], "twap_cursor": None, "twap_tids": [],
++                                                       "realized": {}, "in_test": {}, "log": []})
+ 
+     def wanted(self):
+         with self.lock:
+             return set(self.whales)
+ 
+     # -- what the test and the exchange say
++    def reload_owner(self):
++        """TZ-110: the whales the owner follows beside the test's picks, analyst/owner.json's "whales" as main holds it:
++        one it names joins, one it names no longer leaves; a file that cannot be read changes nothing."""
++        try:
++            with open(OWNER_FILE, encoding="utf-8") as fh:
++                rows = [(r["address"].lower(), int(r["rank"]), paper.day_start(r["since"])) for r in json.load(fh).get("whales") or ()]
++        except (OSError, ValueError, KeyError, TypeError, AttributeError):
++            return
++        with self.lock:
++            tested = {a for a, w in self.whales.items() if not w.get("owner")}
++            named = {a: (rank, since) for a, rank, since in rows[:USERS_MAX - len(tested)] if a not in tested}
++            for a in [a for a, w in self.whales.items() if w.get("owner") and a not in named]:
++                del self.whales[a]
++            for a, (rank, since) in named.items():
++                w = self.whales.setdefault(a, {"snaps": [], "bursts": {}, "seen": {}})
++                w.update(rank=rank, join_ms=since, owner=True)
++
+     def reload_view(self):
+         """The paper test's view, else the selection the deployer's clone holds; the whales follow it."""
+         now = self.clock()
+@@ -1022,7 +1098,7 @@ class Feed:
+             for p in view["picks"]:
+                 addr = p["address"].lower()
+                 w = self.whales.setdefault(addr, {"snaps": [], "bursts": {}, "seen": {}})
+-                w.update(rank=p["rank"], join_ms=p["join_ms"])
++                w.update(rank=p["rank"], join_ms=p["join_ms"], owner=False)
+         for p in view["picks"]:
+             st = self.mine(p["address"].lower())
+             for coin, side, t_open in p.get("open") or ():
+@@ -1152,6 +1228,10 @@ class Feed:
+         kind, addr, data = item
+         if kind == "fills" and addr in self.whales and not data.get("isSnapshot"):
+             self.take_fills(addr, data.get("fills") or [])
++        elif kind == "slices" and addr in self.whales and not data.get("isSnapshot"):
++            self.take_fills(addr, slices_of(data.get("twapSliceFills") or []))
++        elif kind == "twaps" and addr in self.whales:                            # its snapshot names those that run now
++            self.take_twaps(addr, data.get("history") or [])
+         elif kind == "state" and addr in self.whales and not data.get("dex"):    # the main dex; a builder's lists
+             self.take_state(addr, data.get("clearinghouseState") or {})           # no coin Binance has
+         elif kind == "ledger" and addr in self.whales and not data.get("isSnapshot"):
+@@ -1163,38 +1243,64 @@ class Feed:
+             self.answer(data)
+ 
+     def catch_up(self, addr):
+-        """The fills since the last one taken, after a start or a reconnect: six hours at most, each told late."""
++        """The fills since the last ones taken, plain and sliced, after a start or a reconnect: six hours at most, each
++        told late."""
+         st, now = self.mine(addr), self.clock()
+-        if st["cursor"] is None:
+-            st["cursor"] = now
++        new = [key for key in ("cursor", "twap_cursor") if st.get(key) is None]
++        for key in new:
++            st[key] = now
++        if "cursor" in new:
+             return
+-        since = max(st["cursor"], now - CATCHUP_MAX_S * 1000)
+         try:
+-            fills = self.info({"type": "userFillsByTime", "user": addr, "startTime": since})
++            fills, slices = (self.info({"type": kind, "user": addr, "startTime": max(st[key], now - CATCHUP_MAX_S * 1000)})
++                             for kind, key in ((paper.PLAIN, "cursor"), (paper.SLICES, "twap_cursor")))
++            fills = fills + slices_of(slices)
+         except paper.READ_FAILED as exc:
+             common.log("whales: catch-up %s failed (%s)" % (paper.addr_short(addr), exc.__class__.__name__))
+             return
+-        if isinstance(fills, list):
+-            self.take_fills(addr, fills)
++        self.take_fills(addr, fills)
++
++    def take_twaps(self, addr, rows):
++        """TZ-110: the TWAP orders that run now, by their id: one activated joins, any other word of it ends it."""
++        runs = self.whales[addr].setdefault("twaps", {})
++        for x in rows:
++            o = x["state"]
++            if x["status"]["status"] == "activated":
++                runs[x.get("twapId")] = {"coin": o["coin"], "buy": o["side"] == "B", "sz": float(o["sz"]),
++                                         "minutes": int(o["minutes"]), "t": int(o["timestamp"])}
++            else:
++                runs.pop(x.get("twapId"), None)
++
++    def plan_of(self, addr, ex):
++        """The running TWAP order an execution is a slice of: its coin's newest on its side, or None."""
++        runs = [r for r in self.whales[addr].get("twaps", {}).values()
++                if r["coin"] == ex["coin"] and r["buy"] == (ex["end"] > ex["start"])]
++        return max(runs, key=lambda r: r["t"], default=None)
+ 
+     def take_fills(self, addr, fills):
+-        """New fills only -- after the cursor, or at its millisecond with a trade id not yet taken, which survives a
+-        restart in the state -- grouped per coin and millisecond in position order, each group one execution."""
++        """New fills only -- after the cursor of their channel, or at its millisecond with a trade id not yet taken, which
++        survives a restart in the state -- grouped per coin and millisecond in position order, each group one execution."""
+         w, st, now = self.whales[addr], self.mine(addr), self.clock()
+-        cur, cur_tids = st["cursor"], set(st.get("tids") or ())
+-        fresh = [f for f in fills if f["tid"] not in w["seen"] and int(f["time"]) >= w.get("join_ms", 0)
+-                 and (cur is None or int(f["time"]) > cur or (int(f["time"]) == cur and f["tid"] not in cur_tids))]
+-        fresh.sort(key=lambda f: (int(f["time"]), f["coin"], int(f["tid"])))
+-        for (t, coin), group in groupby(fresh, key=lambda f: (int(f["time"]), f["coin"])):
++
++        def fresh(f):
++            cur, tids = (st.get("twap_cursor"), st.get("twap_tids")) if f.get("twap") else (st["cursor"], st.get("tids"))
++            t = int(f["time"])
++            return (f["tid"] not in w["seen"] and t >= w.get("join_ms", 0)
++                    and (cur is None or t > cur or (t == cur and f["tid"] not in (tids or ()))))
++        new = sorted((f for f in fills if fresh(f)), key=paper.fill_time)
++        for (t, coin), group in groupby(new, key=lambda f: (int(f["time"]), f["coin"])):
+             group = paper.in_position_order(group, self.position_before(addr, coin, t))
+             for f in group:
+                 w["seen"][f["tid"]] = t
+             ex = execution(group, addr)
+             w.setdefault("ends", {})[coin] = ex["end"]
+             self.take_execution(addr, ex, now)
+-            if st["cursor"] is None or t > st["cursor"]:
+-                st["cursor"], st["tids"] = t, []
+-            st["tids"] = st["tids"] + [f["tid"] for f in group]
++            for cur, tids, mine in (("cursor", "tids", [f["tid"] for f in group if not f.get("twap")]),
++                                    ("twap_cursor", "twap_tids", [f["tid"] for f in group if f.get("twap")])):
++                if mine:
++                    if st.get(cur) is None or t > st[cur]:
++                        st[cur], st[tids] = t, []
++                    st[tids] = st[tids] + mine
+         for tid in [x for x, ms in w["seen"].items() if now - ms > SEEN_KEEP_MS]:
+             del w["seen"][tid]
+ 
+@@ -1223,6 +1329,11 @@ class Feed:
+         at, pos, acct = snaps[-1]
+         return pos.get(coin), acct
+ 
++    def money(self, addr, acct):
++        """acct with the whole account's value where part of its money stands outside the futures part: a unified
++        account's state carries its margin alone (TZ-110)."""
++        return acct and dict(acct, value=max(acct["value"], self.mine(addr).get("whole") or 0.0))
++
+     def take_execution(self, addr, ex, now):
+         w, st = self.whales[addr], self.mine(addr)
+         coin = ex["coin"]
+@@ -1240,10 +1351,12 @@ class Feed:
+                 st["realized"][coin] = {"t_open": ex["t"], "pnl": 0.0}
+             return
+         b = w["bursts"].get(coin)
+-        if (b is not None and kind in MERGE.get(b["kind"], ()) and ex["t"] - b["t_last"] <= BURST_GAP_S * 1000
+-                and ex["t"] - b["t0"] <= BURST_MAX_S * 1000):
++        gap, longest, _ = limits(ex["twap"] or (b is not None and b["twap"]))
++        if (b is not None and kind in MERGE.get(b["kind"], ()) and ex["t"] - b["t_last"] <= gap * 1000
++                and ex["t"] - b["t0"] <= longest * 1000):
+             b.update(end=ex["end"], t_last=ex["t"], n=b["n"] + ex["n"], qty=b["qty"] + ex["qty"],
+                      notional=b["notional"] + ex["notional"], pnl=b["pnl"] + ex["pnl"], fee=b["fee"] + ex["fee"],
++                     twap=b["twap"] or ex["twap"], plan=b["plan"] or (ex["twap"] and self.plan_of(addr, ex)) or None,
+                      post=None, dirty=True)
+             return
+         if b is not None:
+@@ -1253,6 +1366,7 @@ class Feed:
+              "start": ex["start"], "end": ex["end"], "t0": ex["t"], "t_last": ex["t"], "n": ex["n"], "qty": ex["qty"],
+              "notional": ex["notional"], "pnl": ex["pnl"], "fee": ex["fee"], "late": now - ex["t"] > LATE_S * 1000,
+              "entry_before": was["entry"] if was and sign(was["szi"]) == sign(ex["start"]) else None,
++             "twap": ex["twap"], "plan": self.plan_of(addr, ex) if ex["twap"] else None,
+              "msg": None, "text": None, "dirty": False, "last_edit": 0.0, "post": None}
+         if kind in ("close", "flip", "liq"):
+             b["side"] = sign(ex["start"]) if kind != "flip" else sign(ex["end"])
+@@ -1295,7 +1409,7 @@ class Feed:
+         pos, acct = b["post"] if b.get("post") else self.after(addr, coin)
+         if pos is not None and sign(pos["szi"]) != sign(b["end"]):
+             pos = None
+-        text = render(b, w["rank"], pos, acct, self.clock())
++        text = render(b, w["rank"], pos, self.money(addr, acct), self.clock())
+         if b["msg"] is None:
+             b["msg"], b["text"] = self.send(text), text
+         elif text != b["text"]:
+@@ -1304,9 +1418,10 @@ class Feed:
+         b["last_edit"], b["dirty"] = time.monotonic(), False
+ 
+     def finish(self, addr, coin):
+-        """The burst ends: its last edit, and its line in the panel's last 24 hours."""
++        """The burst ends: its last edit, which no longer calls a TWAP order running, and its line in the panel's last 24
++        hours."""
+         w, st = self.whales[addr], self.mine(addr)
+-        b = w["bursts"].pop(coin)
++        b = dict(w["bursts"].pop(coin), twap=False)
+         self.publish(addr, coin, b)
+         st["log"].append({"t": b["t0"], "line": log_line(b)})
+         st["log"] = [e for e in st["log"] if self.clock() - e["t"] <= LOG_KEEP_MS]
+@@ -1344,7 +1459,7 @@ class Feed:
+             moved = money_of(u, addr)
+             if moved is None or abs(moved[0]) < MONEY_MIN_USD:
+                 continue
+-            acct = w["snaps"][-1][2] if w["snaps"] else None
++            acct = self.money(addr, w["snaps"][-1][2] if w["snaps"] else None)
+             at = int(u.get("time") or now)
+             self.send(render_money(w["rank"], moved[0], moved[1], acct, at, now))
+             self.mine(addr)["log"].append({"t": at, "line": log_money(moved[0], moved[1])})
+@@ -1394,8 +1509,33 @@ class Feed:
+                 if test_open is not None:
+                     test_open = {c: side for c, side, _ in p.get("open") or ()}
+         opened.update((c, r["t_open"]) for c, r in self.mine(addr)["realized"].items() if r.get("t_open"))
+-        return panel(w["rank"], addr, pos, acct, orders, self.symbols, test_open, self.mine(addr)["log"], at, now,
+-                     opened=opened)
++        return panel(w["rank"], addr, pos, self.money(addr, acct), orders, self.symbols, test_open, self.mine(addr)["log"],
++                     at, now, opened=opened, stand=self.mine(addr).get("stand"))
++
++    def read_standing(self, addr):
++        """TZ-110: the whale's whole account since he is followed -- its points kept, so the fall between the API's own, two
++        weeks apart, is seen -- and the rule that chose the test's pick read on it again: told when he stops passing it or
++        passes again. A whale the owner names was chosen by his trades, and no rule is read on him."""
++        w, st, now = self.whales[addr], self.mine(addr), self.clock()
++        try:
++            pf = dict(self.info({"type": "portfolio", "user": addr}))
++            points = paper.points_from(pf, w["join_ms"])
++            rule = None if w.get("owner") else paper.metrics(paper.whole(pf), now // paper.DAY_MS * paper.DAY_MS)
++            kept = [x for x in st.get("track") or () if x[0] >= points[0][0]]
++            part = float(pf["perpAllTime"]["accountValueHistory"][-1][1])
++        except paper.READ_FAILED + (IndexError,) as exc:
++            common.log("whales: standing %s failed (%s)" % (paper.addr_short(addr), exc.__class__.__name__))
++            return
++        st["track"] = sorted({int(x[0]): list(x) for x in kept + points}.values())
++        st["whole"] = points[-1][1] if points[-1][1] > 1.02 * part else None
++        if rule is not None and "blocks" not in rule:      # too young or too small for the rule: nothing to say of it
++            return
++        (ret, fall), was = paper.standing(st["track"]), (st.get("stand") or {}).get("fit", True)
++        st["stand"] = {"since_ms": w["join_ms"], "ret": ret, "fall": fall, "fit": rule is None or rule["r12"]}
++        if rule is not None:
++            st["stand"].update(fall52=rule["drawdown"], blocks=rule["blocks"])
++        if st["stand"]["fit"] != was:
++            self.send(render_standing(w["rank"], st["stand"]))
+ 
+     # -- the clock's work
+     def tick(self):
+@@ -1406,18 +1546,24 @@ class Feed:
+         if now >= self.due["view"]:
+             self.due["view"] = now + VIEW_EVERY_S * 1000
+             self.reload_view()
++            self.reload_owner()
+         if now >= self.due["symbols"]:
+             self.due["symbols"] = now + SYMBOLS_EVERY_S * 1000
+             self.reload_symbols()
+         for addr, w in self.whales.items():
+             for coin, b in list(w["bursts"].items()):
+-                if now - b["t_last"] > BURST_GAP_S * 1000 or now - b["t0"] > BURST_MAX_S * 1000:
++                gap, longest, every = limits(b["twap"])
++                if now - b["t_last"] > gap * 1000 or now - b["t0"] > longest * 1000:
+                     self.finish(addr, coin)
+-                elif b["dirty"] and time.monotonic() - b["last_edit"] >= EDIT_EVERY_S:
++                elif b["dirty"] and time.monotonic() - b["last_edit"] >= every:
+                     self.publish(addr, coin, b)
+         if now >= self.due["notices"]:
+             self.due["notices"] = now + NOTICES_EVERY_S * 1000
+             self.notices()
++        if now >= self.due["stand"]:
++            self.due["stand"] = now + STAND_EVERY_S * 1000
++            for addr in sorted(self.whales, key=lambda a: self.whales[a]["rank"]):
++                self.read_standing(addr)
+         ranks = sorted(w["rank"] for w in self.whales.values() if w.get("rank"))
+         if ranks and self.state.get("keyboard") != ranks:       # the first start, and each whale a rescan adds
+             if self.send(T_HELLO, keyboard=True) is not None:
+@@ -1488,9 +1634,8 @@ def stream(feed, stop):
+                 last_rx = time.monotonic()
+                 msg = json.loads(raw)
+                 channel, data = msg.get("channel"), msg.get("data")
+-                if channel in ("userFills", "clearinghouseState", "userNonFundingLedgerUpdates") and isinstance(data, dict):
+-                    kind = {"userFills": "fills", "clearinghouseState": "state"}.get(channel, "ledger")
+-                    feed.q.put((kind, str(data.get("user", "")).lower(), data))
++                if channel in SUBSCRIPTIONS and isinstance(data, dict):
++                    feed.q.put((SUBSCRIPTIONS[channel], str(data.get("user", "")).lower(), data))
+                 elif channel == "error":
+                     common.log("whales: stream error %s" % str(data)[:120])
+         except Exception as exc:
+@@ -1532,6 +1677,7 @@ def service():
+     feed.load()
+     feed.reload_symbols()
+     feed.reload_view()
++    feed.reload_owner()
+     stop = threading.Event()
+     for target in (stream, telegram):
+         threading.Thread(target=target, args=(feed, stop), daemon=True).start()
+@@ -1588,10 +1734,11 @@ def bind():
+ def probe(seconds):
+     """SEC seconds of the stream for every whale of the view, else of the selection: per whale the subscriptions
+     answered, the snapshot's fills, the states and the ledger's snapshot; counts only. Exit 0 when every whale's
+-    three subscriptions answered and a state arrived."""
++    subscriptions all answered and a state arrived."""
+     import websocket  # python3-websocket
+     feed = Feed(api=None, owner=None)
+     feed.reload_view()
++    feed.reload_owner()
+     addrs = sorted(feed.whales)
+     counts = {a: {"answered": 0, "fills": None, "states": 0, "ledger": None} for a in addrs}
+     t0 = time.monotonic()
