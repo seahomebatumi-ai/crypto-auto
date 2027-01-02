@@ -1,13 +1,13 @@
 # EXECUTOR INSTRUCTIONS — Pro Crypto Tool
 
-**Version 39.** Permanent operating contract for the Claude Code Executor. It is read from the repository root and
+**Version 40.** Permanent operating contract for the Claude Code Executor. It is read from the repository root and
 supersedes every earlier version; it is never attached to a session, re-sent or restated in a TZ. **Role 1 reads all of
 it at the start of every task, before the TZ; role 2 reads Part A alone (§4b step 1).**
 
 **Kit:** `EXECUTOR-KIT.py`, SHA-256 `3716dc4b6b98de3021615f87e8803abfb6b7503d9b77ee5ea23b02d96f6cd531`.
 
-**v39: an analysis run holds no key to `main`; a carrier without a model takes its files there (§2, §4b step 8, §7
-items 6 and 15, §8) — from TZ-109's merge, `vps/push.py` in the tree. Nothing else of v38 is withdrawn.**
+**v40: the August instruments retire with TZ-112 — from its merge nothing writes `journal/**` (§2, §7 item 10, §13) —
+and §7b item 8 is withdrawn, its number kept. Nothing else of v39 is withdrawn.**
 
 A clause that names no role governs role 1. Role 2 is granted only what this file grants it by name and is otherwise
 bound by the same hard floor, repository rules and evidence standard.
@@ -203,11 +203,11 @@ and stand in Part B (§7b).
    role 2 may never do is put an unreachable host inside CI or ship code that depends on one environment's egress.
 10. **`main` is production.** Pages deploys the calculator from `main`. Never force-push, never rewrite published
     history. **Exactly two paths are pushed by you directly to `main`: `CryptoReports/**` and `analyst/**`** (§8,
-    §4b); everything else goes through a branch and a pull request the Boss merges. `journal/data/**`,
-    `journal/out/**` and `journal/runs.jsonl` arrive on `main` from `journal.yml` and `states.json`, the calculator's
-    entries, from its carrier; no session of either role writes them (inv. 38, §13). **A
-    direct push is authorised only while the tree it touches can neither start a workflow nor change what Pages
-    executes;** §8 states the two facts this rests on; a path whose filter does not hold is reported, not pushed.
+    §4b); everything else goes through a branch and a pull request the Boss merges. The records under
+    `journal/` are closed, and `states.json`, the calculator's entries, arrives on `main` from its carrier; no session of
+    either role writes either (inv. 38, §13). **A direct push is authorised only while the tree it touches can neither
+    start a workflow nor change what Pages executes;** §8 states the two facts this rests on; a path whose filter does
+    not hold is reported, not pushed.
 13. **The catalyst registry's `PRIMARY` list is a trust root.** The host allow-list in `bench/catalyst_bench.js` grants
     an entry the right to veto a trade (inv. 39): never add, remove or loosen a host, never relax the dot-boundary
     match, unless the TZ names the change — one added host converts an aggregator into an authority. The registry's
@@ -233,8 +233,7 @@ The class table is §2. Retention follows the class:
 - **A TZ has executed if and only if `CryptoReports/` holds a report with its number** — the Architect's mechanical
   audit check, which is why a report is never renamed, moved or written anywhere else. A specification that never ran
   stays in `CryptoTZ/` as evidence, never a pending task you execute on your own reading.
-- **A journal file, once written, is never reopened** (inv. 38) — not to append an outcome, fix a typo or re-run a
-  day; a re-run that finds an existing file writes `dup` and exits zero; a wrong record is a finding.
+- **A journal record is never reopened** (inv. 38) — not to append an outcome or fix a typo; a wrong one is a finding.
 - **A day log, once written, is never reopened** — the evidence of what the Boss was told and why; a second run on one
   date writes a second file. `analyst/state.json` is the opposite class by design: one copy, replaced every run,
   carrying only what is currently true.
@@ -267,7 +266,7 @@ Every file belongs to exactly one class. Nothing outside this table is created w
 | Catalyst registry | `catalysts.json` | Architect (content) / you (schema) | branch + PR | live, one copy |
 | System state | `states.json` | its carrier (`vps/states.py`) | machine, direct to `main` | one copy, replaced in place |
 | Journal code | `journal/write.js`, `journal/README.md` | you | branch + PR | live |
-| Journal records | `journal/data/**`, `journal/out/**`, `journal/runs.jsonl` | `journal.yml` | machine, direct to `main` | **permanent, immutable** |
+| Journal records | `journal/data/**`, `journal/out/**`, `journal/runs.jsonl` | nobody since TZ-112 | closed | **permanent, immutable** |
 | Analyst methodology | `ANALYST-INSTRUCTIONS.md` | Architect | Boss upload to `main` | one copy, replaced in place |
 | Live payload | `analyst/live.json` | Boss's Shortcut · the VPS writer (`vps/writer.py`) | machine, direct to `main` | one copy, replaced in place |
 | Analytical state | `analyst/state.json` | you (role 2) | the run's carrier (`vps/push.py`), or you (§4b step 8) | one copy, replaced in place |
@@ -342,7 +341,7 @@ The Boss clears the conversation and sends `EXECUTE TZ-NN` and nothing else — 
 5. **`coeffs.json` schema is additive-only.** The frontend survives the absence of any new field, and the bot's error
    result stays key-synchronous with its success result (inv. 1, 9).
 7. **Russian UI strings inside JavaScript are `\uXXXX` escapes.** Never raw Cyrillic in a JS string literal.
-8. **Never modify `.github/workflows/backtest_bench.yml`** unless the TZ names it.
+8. Withdrawn with the file it named (v40).
 11. **Venue flags are declarations, not observations** (map §3.14, inv. 41). The declared set is whatever carries
     `fut:true` in `tokens[]`, never enumerated here. A host answering for a delisted spot pair revokes no flag and is
     never a reason to reclassify an asset or "correct" the list; the declaration wins and the disagreement is reported.
