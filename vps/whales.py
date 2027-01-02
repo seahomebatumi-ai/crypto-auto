@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""The whale feed (TZ-90; map section 10, row "Hyperliquid's large accounts"): every action the copy-trading test's
-tracked whales take on a coin Binance USD-M lists -- a new position, an add, a trim, a close, a flip, a liquidation,
-margin or money moved -- sent by the owner's copy bot the moment Hyperliquid's stream carries it; a panel per whale
-and one for the test on his buttons; the test's notices delivered.
+"""The whale feed (TZ-90; map section 10, rows "Hyperliquid's large accounts" and "Which whales to follow"): the accounts
+analyst/owner.json names, ten at most, each in its place, the best first. Of the first four, every action on a coin
+Binance USD-M lists -- a new position, an add, a trim, a close, a flip, a liquidation, margin or money moved -- is sent by
+the owner's copy bot the moment Hyperliquid's stream carries it; the rest are the reserve, read hourly (TZ-112). On his
+buttons: a panel per whale, red while the whale is in a downturn, the table of places and the copy test; the test's
+notices delivered.
 
     whales.py                 the service
     whales.py --bind          binds the one private chat that sent /start to the copy bot (exit 3: zero or several)
-    whales.py --probe [SEC]   SEC seconds of the stream for every whale; counts only
+    whales.py --probe [SEC]   SEC seconds of the stream for every whale of the first four places; counts only
 
 Python 3.12's standard library and python3-websocket. Reads the copy bot's token and the owner's chat id from
 $CREDENTIALS_DIRECTORY and prints neither. Reads the paper test's view and notices; writes nothing under analyst/,
@@ -44,7 +46,7 @@ WS_URL = "wss://api.hyperliquid.xyz/ws"
 SUBSCRIPTIONS = {"userFills": "fills", "clearinghouseState": "state", "userNonFundingLedgerUpdates": "ledger",
                  "userTwapSliceFills": "slices", "userTwapHistory": "twaps"}   # TZ-110: a TWAP order's slices and plan
                               # stand in channels of their own: of 21 live slices userFills carried none (01.01.2027)
-WEIGHT_PER_MIN = 120          # a tenth of the info API's documented 1 200 per IP; the paper test holds 600
+WEIGHT_PER_MIN = 240          # a fifth of the info API's documented 1 200 per IP; the paper test holds 600
 PING_S = 30                   # the stream drops a connection silent for 60 s
 STALE_S = 90                  # no frame for this long: the connection is dead
 RECONNECT_MAX_S = 60
@@ -72,7 +74,7 @@ MARK_RGB = {True: (52, 199, 89), False: (255, 59, 48)}     # the whale's gain gr
 VIEW_EVERY_S = 30
 SYMBOLS_EVERY_S = 900
 NOTICES_EVERY_S = 5
-STAND_EVERY_S = 3600          # TZ-110: the whale's whole account, its result since he is followed and the rule that chose him
+STAND_EVERY_S = 3600          # TZ-110: each whale's whole account
 POLL_TIMEOUT_S = 25
 MAX_AGE_S = 600               # a button pressed longer ago than this is not answered
 SEEN_KEEP_MS = 2 * 3600000
@@ -81,8 +83,13 @@ STATE_PATH = os.path.join(common.STATE_DIR, "whales.json")
 OFFSET_PATH = os.path.join(common.STATE_DIR, "whales-offset")
 PERPETUALS_PATH = os.path.join(common.STATE_DIR, exchange.PERPETUALS)
 SELECTION_PATH = os.path.join(common.DEPLOY_CLONE, paper.RECORD_DIR, "selection.json")
-OWNER_FILE = os.path.join(common.DEPLOY_CLONE, "analyst", "owner.json")   # TZ-110: the whales followed beside the test's
-USERS_MAX = 10                # the accounts one address may follow on Hyperliquid's stream
+OWNER_FILE = os.path.join(common.DEPLOY_CLONE, "analyst", "owner.json")   # TZ-110: the whales followed; TZ-112: in their places
+USERS_MAX = 10                # the accounts one address may follow on Hyperliquid's stream, and the owner's own limit
+PLACES = 4                    # TZ-112: the places told live
+# TZ-112: a whale is in a downturn from the moment his account stands further under its peak of 52 weeks than the test's own
+# rule allows, until it is back within DOWN_OUT: two lines, for one reading an hour must not flip the button back and forth.
+DOWN_IN, DOWN_OUT = paper.DRAWDOWN_MAX, 0.20
+YEAR_MS, MONTH_MS = paper.LOOKBACK_WEEKS * paper.WEEK_MS, 28 * paper.DAY_MS
 TOKEN, OWNER = "copy-bot-token", "copy-owner-chat-id"
 NO_PREVIEW = {"is_disabled": True}
 
@@ -168,15 +175,26 @@ T_PANEL_UPNL = "\u041e\u0442\u043a\u0440\u044b\u0442\u044b\u0439 \u0440\u0435\u0
 T_PANEL_TEST = "\U0001f9ea" + NB + "=" + NB + "\u0432 \u0437\u0430\u0447\u0451\u0442\u0435 \u0442\u0435\u0441\u0442\u0430:" + NB + "{n}" + NB + "\u0438\u0437" + NB + "{total}"
 T_PANEL_OFF = "\u0412\u043d\u0435 Binance Futures:" + NB + "{coins}"
 T_PANEL_AT = "<i>\u0414\u0430\u043d\u043d\u044b\u0435 \u043d\u0430" + NB + "{hhmm}" + NB + "\u0422\u0431\u0438\u043b\u0438\u0441\u0438</i>"
-# TZ-110: how the whale himself has fared since he is followed, and the rule that chose him, read on him again
-H_UNFIT = {False: "\u26a0\ufe0f \u0411\u041e\u041b\u042c\u0428\u0415 \u041d\u0415 \u041f\u0420\u041e\u0425\u041e\u0414\u0418\u0422 \u041e\u0422\u0411\u041e\u0420", True: "\u2705 \u0421\u041d\u041e\u0412\u0410 \u041f\u0420\u041e\u0425\u041e\u0414\u0418\u0422 \u041e\u0422\u0411\u041e\u0420"}
+# TZ-110: how the whale himself has fared since he is followed; TZ-112: how far he stands under his own peak
+DOWN = "\U0001f53b"
+H_DOWN = {True: DOWN + " \u041a\u0418\u0422 \u0412 \u0421\u041f\u0410\u0414\u0415", False: "\u2705 \u041a\u0418\u0422 \u0412\u042b\u0428\u0415\u041b \u0418\u0417 \u0421\u041f\u0410\u0414\u0410"}
 T_SINCE = "\u0421" + NB + "{date}:" + NB + "{mark}" + NB + "{pct}"
-T_SINCE_FALL = SEP + "\u043f\u0440\u043e\u0441\u0430\u0434\u043a\u0430" + NB + "{fall}"
-T_RULE_FALL = "\u041f\u0440\u043e\u0441\u0430\u0434\u043a\u0430 \u0437\u0430 \u0433\u043e\u0434:" + NB + "{fall}" + SEP + "\u043c\u043e\u0436\u043d\u043e" + NB + "{most}"
-T_RULE_BLOCKS = "\u041c\u0435\u0441\u044f\u0446\u0435\u0432 \u0432 \u043f\u043b\u044e\u0441:" + NB + "{n}" + NB + "\u0438\u0437" + NB + "{of}" + SEP + "\u043d\u0443\u0436\u043d\u043e" + NB + "{least}"
-T_UNFIT = "\u26a0\ufe0f" + NB + "\u041d\u0435 \u043f\u0440\u043e\u0445\u043e\u0434\u0438\u0442 \u043e\u0442\u0431\u043e\u0440"
-T_UNFIT_FOOT = "\u0415\u0433\u043e \u0441\u0434\u0435\u043b\u043a\u0438 \u2014 \u043d\u0435 \u043e\u043f\u043e\u0440\u0430 \u0434\u043b\u044f \u0432\u0445\u043e\u0434\u0430."
-I_FALL, I_RULE, I_UNFIT = "\u041f\u0440\u043e\u0441\u0430\u0434\u043a\u0430", "\u041e\u0442\u0431\u043e\u0440", "\u043d\u0435 \u043f\u0440\u043e\u0445\u043e\u0434\u0438\u0442"
+T_PEAK = "\u041e\u0442 \u043f\u0438\u043a\u0430:" + NB + "{pct}"
+T_DOWN = "\u0412 \u0441\u043f\u0430\u0434\u0435 \u0441" + NB + "{date}:" + NB + "{pct}" + NB + "\u043e\u0442 \u043f\u0438\u043a\u0430"
+T_MONTH = "\u0417\u0430" + NB + "4" + NB + "\u043d\u0435\u0434\u0435\u043b\u0438:" + NB + "{mark}" + NB + "{pct}"
+T_DOWN_FOOT = "\u0415\u0433\u043e \u0441\u0434\u0435\u043b\u043a\u0438 \u2014 \u043d\u0435 \u043e\u043f\u043e\u0440\u0430 \u0434\u043b\u044f \u0432\u0445\u043e\u0434\u0430."
+T_DOWN_BUTTON = "\u041a\u043d\u043e\u043f\u043a\u0430 \u043a\u0440\u0430\u0441\u043d\u0430\u044f \u0434\u043e \u0432\u043e\u0441\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u044f."
+I_PEAK, I_DOWN, I_MONTH = "\u041e\u0442 \u043f\u0438\u043a\u0430", "\u0412 \u0441\u043f\u0430\u0434\u0435 \u0441", "\u0417\u0430 4 \u043d\u0435\u0434."
+# TZ-112: the table of places
+PLACES_BUTTON = "\U0001f3c6 \u041c\u0415\u0421\u0422\u0410"
+H_PLACES = "<b>\U0001f3c6 \u041c\u0415\u0421\u0422\u0410 \u041a\u0418\u0422\u041e\u0412</b>"
+PLACES_HEAD = ("\u2116", "\u043a\u0438\u0442", "\u0433\u043e\u0434", "4\u043d\u0435\u0434", "\u043f\u0438\u043a")
+T_PLACES_WHAT = ("\u041c\u0435\u0441\u0442\u0430" + NB + "\u2014 \u043f\u043e \u0442\u043e\u0447\u043d\u043e\u0441\u0442\u0438 \u0441\u0434\u0435\u043b\u043e\u043a \u043a\u0438\u0442\u0430,\n\u043d\u0435 \u043f\u043e \u0440\u043e\u0441\u0442\u0443 \u0435\u0433\u043e \u0441\u0447\u0451\u0442\u0430.\n"
+                 "\u0413\u043e\u0434 \u0438" + NB + "4" + NB + "\u043d\u0435\u0434\u0435\u043b\u0438" + NB + "\u2014 \u0432\u0435\u0441\u044c \u0435\u0433\u043e \u0441\u0447\u0451\u0442,\n\u043f\u0438\u043a \u2014 \u043d\u0430\u0441\u043a\u043e\u043b\u044c\u043a\u043e \u043e\u043d \u043d\u0438\u0436\u0435 \u043c\u0430\u043a\u0441\u0438\u043c\u0443\u043c\u0430.\n"
+                 + DOWN + NB + "\u2014 \u043d\u0438\u0436\u0435 \u043f\u0438\u043a\u0430 \u0431\u043e\u043b\u044c\u0448\u0435 \u0447\u0435\u043c \u043d\u0430" + NB + "{most}")
+T_MOVED = "{addr}:" + NB + "{was}" + ARROW + "{now}"
+T_MOVED_NEW, T_MOVED_OUT = "\u043d\u043e\u0432\u044b\u0439", "\u0441\u043d\u044f\u0442"
+T_RESERVE = "\u0420\u0435\u0437\u0435\u0440\u0432: \u0435\u0433\u043e \u0441\u0434\u0435\u043b\u043a\u0438 \u0441\u044e\u0434\u0430 \u043d\u0435 \u043f\u0440\u0438\u0445\u043e\u0434\u044f\u0442"
 T_PANEL_UNREAD = "\u0421\u0447\u0451\u0442 \u043a\u0438\u0442\u0430 \u0441\u0435\u0439\u0447\u0430\u0441 \u043d\u0435 \u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044f \u2014 Hyperliquid \u043d\u0435 \u043e\u0442\u0432\u0435\u0442\u0438\u043b. \u041d\u0430\u0436\u043c\u0438 \u043a\u043d\u043e\u043f\u043a\u0443 \u0435\u0449\u0451 \u0440\u0430\u0437 \u0447\u0435\u0440\u0435\u0437 \u043c\u0438\u043d\u0443\u0442\u0443."
 # TZ-93, the feed's own card: its title, the price line with its mark, and the details in a quote -- a quote holds no
 # code and no custom emoji (the Bot API's rules on nesting), so the copyable prices and the mark stand above it
@@ -229,12 +247,13 @@ T_VERDICT_NULL = "\u041f\u0430\u0440\u044b \u0441\u043b\u0443\u0447\u0430\u0439\
 T_VERDICT_FOOT = "\u0420\u0430\u0437\u0431\u043e\u0440 \u2014 \u0443 \u0410\u0440\u0445\u0438\u0442\u0435\u043a\u0442\u043e\u0440\u0430. \u0420\u0435\u0430\u043b\u044c\u043d\u044b\u0435 \u0434\u0435\u043d\u044c\u0433\u0438 \u2014 \u0442\u043e\u043b\u044c\u043a\u043e \u043f\u043e\u0441\u043b\u0435 \u043d\u0435\u0433\u043e."
 T_VIEW_OLD = "<i>\u0414\u0430\u043d\u043d\u044b\u0435 \u0442\u0435\u0441\u0442\u0430 \u043d\u0435 \u043e\u0431\u043d\u043e\u0432\u043b\u044f\u043b\u0438\u0441\u044c \u0441 {when}</i>"
 T_HELLO = ("<b>\U0001f40b \u041b\u0435\u043d\u0442\u0430 \u043a\u0438\u0442\u043e\u0432</b>\n"
-           "\u041a\u0430\u0436\u0434\u043e\u0435 \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435 \u043e\u0442\u0441\u043b\u0435\u0436\u0438\u0432\u0430\u0435\u043c\u044b\u0445 \u043a\u0438\u0442\u043e\u0432 \u043f\u043e \u043c\u043e\u043d\u0435\u0442\u0430\u043c Binance Futures \u043f\u0440\u0438\u0445\u043e\u0434\u0438\u0442 \u0441\u044e\u0434\u0430 \u0441\u0440\u0430\u0437\u0443:\n"
+           "\u041a\u0430\u0436\u0434\u043e\u0435 \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435 \u043a\u0438\u0442\u043e\u0432 \u043d\u0430 \u043c\u0435\u0441\u0442\u0430\u0445 1\u2013{places} \u043f\u043e \u043c\u043e\u043d\u0435\u0442\u0430\u043c Binance Futures \u043f\u0440\u0438\u0445\u043e\u0434\u0438\u0442 \u0441\u044e\u0434\u0430 \u0441\u0440\u0430\u0437\u0443:\n"
            "\U0001f195 \u043d\u043e\u0432\u0430\u044f \u043f\u043e\u0437\u0438\u0446\u0438\u044f \u00b7 \u2795 \u0434\u043e\u0431\u043e\u0440 \u00b7 \u2796 \u0447\u0430\u0441\u0442\u0438\u0447\u043d\u043e\u0435 \u0437\u0430\u043a\u0440\u044b\u0442\u0438\u0435 \u00b7 \u2705 / \u274c \u0437\u0430\u043a\u0440\u044b\u0442\u0438\u0435 \u00b7 \U0001f501 \u0440\u0430\u0437\u0432\u043e\u0440\u043e\u0442 \u00b7 \U0001f4b0 \u043c\u0430\u0440\u0436\u0430 \u00b7 "
            "\u26a0\ufe0f \u043b\u0438\u043a\u0432\u0438\u0434\u0430\u0446\u0438\u044f\n"
            "\U0001f7e2 / \U0001f534 \u2014 \u0441\u0442\u043e\u0440\u043e\u043d\u0430 \u0441\u0434\u0435\u043b\u043a\u0438, \U0001f7e9 / \U0001f7e5 \u2014 \u043f\u0440\u0438\u0431\u044b\u043b\u044c \u0438\u043b\u0438 \u0443\u0431\u044b\u0442\u043e\u043a, \U0001f9ea \u2014 \u0441\u0434\u0435\u043b\u043a\u0430 \u0432 \u0437\u0430\u0447\u0451\u0442\u0435 \u0431\u0443\u043c\u0430\u0436\u043d\u043e\u0433\u043e \u0442\u0435\u0441\u0442\u0430\n"
            "\u23f3 \u2014 \u043a\u0438\u0442 \u043d\u0430\u0431\u0438\u0440\u0430\u0435\u0442 \u0438\u043b\u0438 \u0437\u0430\u043a\u0440\u044b\u0432\u0430\u0435\u0442 \u0447\u0430\u0441\u0442\u044f\u043c\u0438\n"
-           "\u041a\u043d\u043e\u043f\u043a\u0438 \u0432\u043d\u0438\u0437\u0443: \U0001f40b \u2014 \u0441\u0447\u0451\u0442 \u043a\u0438\u0442\u0430 \u0441\u0435\u0439\u0447\u0430\u0441, \U0001f9ea \u0422\u0415\u0421\u0422 \u2014 \u0441\u0447\u0451\u0442 \u0431\u0443\u043c\u0430\u0436\u043d\u043e\u0433\u043e \u0442\u0435\u0441\u0442\u0430.\n"
+           "\u041a\u043d\u043e\u043f\u043a\u0438 \u0432\u043d\u0438\u0437\u0443: \U0001f40b \u2014 \u0441\u0447\u0451\u0442 \u043a\u0438\u0442\u0430 \u0441\u0435\u0439\u0447\u0430\u0441, \u0446\u0438\u0444\u0440\u0430 \u0431\u0435\u0437 \u043a\u0438\u0442\u0430 \u2014 \u0440\u0435\u0437\u0435\u0440\u0432, \u0435\u0433\u043e \u0441\u0434\u0435\u043b\u043a\u0438 \u0441\u044e\u0434\u0430 \u043d\u0435 \u043f\u0440\u0438\u0445\u043e\u0434\u044f\u0442, \U0001f3c6 \u2014 \u043c\u0435\u0441\u0442\u0430, \U0001f9ea \u2014 \u0431\u0443\u043c\u0430\u0436\u043d\u044b\u0439 \u0442\u0435\u0441\u0442.\n"
+           "\u041a\u0440\u0430\u0441\u043d\u0430\u044f \u043a\u043d\u043e\u043f\u043a\u0430 \u0438 \U0001f53b \u2014 \u043a\u0438\u0442 \u0432 \u0441\u043f\u0430\u0434\u0435: \u0435\u0433\u043e \u0441\u0447\u0451\u0442 \u043d\u0438\u0436\u0435 \u0441\u0432\u043e\u0435\u0433\u043e \u043f\u0438\u043a\u0430 \u0431\u043e\u043b\u044c\u0448\u0435 \u0447\u0435\u043c \u043d\u0430 {most}.\n"
            "\u042d\u0442\u043e \u043d\u0430\u0431\u043b\u044e\u0434\u0435\u043d\u0438\u0435, \u043d\u0435 \u0441\u0438\u0433\u043d\u0430\u043b\u044b \u043a \u0441\u0434\u0435\u043b\u043a\u0430\u043c.")
 T_BOUND = "\u0411\u043e\u0442 \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0451\u043d. \u041b\u0435\u043d\u0442\u0430 \u043a\u0438\u0442\u043e\u0432 \u043d\u0430\u0447\u043d\u0451\u0442\u0441\u044f \u043f\u043e\u0441\u043b\u0435 \u043e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u044f \u0441\u0435\u0440\u0432\u0435\u0440\u0430."
 DAYS_WORD, HOURS_WORD, MINUTES_WORD = "\u0434\u043d", "\u0447", "\u043c\u0438\u043d"
@@ -337,8 +356,17 @@ def hhmm(ms, now=None):
     return text
 
 
+def number(rank):
+    return "\U0001f51f" if rank == 10 else paper.number(rank)
+
+
 def tag(rank):
-    return WHALE + paper.number(rank)
+    """The whale as his messages and his button name him: his place's number, in the reserve without the whale."""
+    return (WHALE if rank <= PLACES else "") + number(rank)
+
+
+def ddmm(ms):
+    return paper.tbilisi_date(ms)[:5]
 
 
 def lev_text(lev):
@@ -381,6 +409,37 @@ def positions(cs):
 def account(cs):
     ms = cs.get("marginSummary") or {}
     return {"value": float(ms.get("accountValue") or 0), "ntl": float(ms.get("totalNtlPos") or 0)}
+
+
+def since(points, ms):
+    """The points from the one nearest to ms on: the API's own stand two weeks apart, so a result is told from the day of the
+    point it begins at."""
+    return points[min(range(len(points)), key=lambda i: abs(points[i][0] - ms)):]
+
+
+def daily(kept, read):
+    """An account's (ms, value, PnL) points, one a day, the day's last: the API's own stand two weeks apart, so the ones read
+    before are kept beside what it answers now, which stands over them."""
+    days = {}
+    for ms, value, pnl in [*kept, *read]:
+        if ms >= days.get(ms // paper.DAY_MS, [0])[0]:
+            days[ms // paper.DAY_MS] = [ms, value, pnl]
+    return [days[d] for d in sorted(days)]
+
+
+def under_peak(points):
+    """TZ-112: (how far the account stands under its highest result of these points, when its downturn began or None): one
+    begins where the fall passes DOWN_IN and ends where it is back within DOWN_OUT."""
+    wealth, peak, fall, began = 1.0, 1.0, 0.0, None
+    for last, point in zip(points, points[1:]):
+        wealth *= 1 + paper.standing([last, point])[0]
+        peak = max(peak, wealth)
+        fall = 1 - wealth / peak
+        if began is None and fall > DOWN_IN:
+            began = point[0]
+        elif began is not None and fall < DOWN_OUT:
+            began = None
+    return fall, began
 
 
 def exits(orders, coin, side):
@@ -763,19 +822,49 @@ def render_money(rank, amount, source, acct, at, now):
     return "\n".join(lines)
 
 
-def render_standing(rank, st):
-    """The whale passed, or passes again, out of the rule that chose him: his result since he is followed and the rule's
-    two figures beside what it allows."""
-    return "\n".join([
-        "<b>%s%s%s</b>" % (H_UNFIT[st["fit"]], SEP, tag(rank)), since_line(st),
-        T_RULE_FALL.format(fall=pct(st["fall52"], signed=False), most=pct(paper.DRAWDOWN_MAX, signed=False).replace(".0", "")),
-        T_RULE_BLOCKS.format(n=st["blocks"], of=paper.LOOKBACK_WEEKS // paper.BLOCK_WEEKS, least=paper.BLOCKS_MIN)]
-        + ([] if st["fit"] else [T_UNFIT_FOOT]))
+def render_down(rank, st):
+    """TZ-112: a whale's downturn as it begins or ends: how far under his peak he stands and his last four weeks."""
+    return "\n".join(["<b>%s%s%s</b>" % (H_DOWN[bool(st["down"])], SEP, tag(rank))] + peak_lines(st, "")
+                     + ([T_DOWN_FOOT, T_DOWN_BUTTON] if st["down"] else []))
 
 
-def since_line(st, fall=False):
-    return T_SINCE.format(date=paper.tbilisi_date(st["since_ms"])[:5], mark=GAIN if st["ret"] >= 0 else LOSS, pct=pct(st["ret"])) \
-        + (T_SINCE_FALL.format(fall=pct(st["fall"], signed=False)) if fall else "")
+def peak_lines(st, mark=DOWN + NB):
+    """How far under his peak he stands, in a downturn since when; and his last four weeks, which say whether he comes back."""
+    return [mark + T_DOWN.format(date=ddmm(st["down"]), pct=pct(-st["peak"])) if st["down"]
+            else T_PEAK.format(pct=pct(-st["peak"])),
+            T_MONTH.format(mark=GAIN if st["month"] >= 0 else LOSS, pct=pct(st["month"]))]
+
+
+def most():
+    """What the fall from a peak may be before it is a downturn: 25 %."""
+    return pct(DOWN_IN, signed=False).replace(".0", "")
+
+
+def hello():
+    return T_HELLO.format(places=PLACES, most=most())
+
+
+def whole_pct(x):
+    """A fraction as whole percents for the table of places: +171%, \u22128%, 0%."""
+    n = round(100 * x)
+    return ("%+d%%" % n).replace("-", MINUS) if n else "0%"
+
+
+def places_text(rows, moved=()):
+    """TZ-112: the table of places, the best first: each whale's year, last four weeks and distance from his peak, the mark of
+    a downturn beside his number; under it whoever changed place: (address, the number before or None, the number now or
+    None)."""
+    def line(n, mark, who, *figures):
+        return "%-2s" % n + (mark or "  ") + "%-9s" % who + "".join("%6s" % x for x in figures)
+    table = [line(PLACES_HEAD[0], None, *PLACES_HEAD[1:])]
+    for rank, addr, st in rows:
+        st = st if st and "down" in st else None
+        table.append(line(rank, st and st["down"] and DOWN, paper.addr_short(addr)[2:],
+                          *([whole_pct(st["year"]), whole_pct(st["month"]), whole_pct(-st["peak"])] if st else [T_NA] * 3)))
+    return "\n".join([H_PLACES, "<pre>" + "\n".join(table) + "</pre>",
+                      T_PLACES_WHAT.format(most=most())]
+                     + [T_MOVED.format(addr=paper.addr_short(a)[2:], was=number(was) if was else T_MOVED_NEW,
+                                       now=number(now) if now else T_MOVED_OUT) for a, was, now in moved])
 
 
 def log_line(b):
@@ -905,10 +994,11 @@ def actions_block(log, now, guard):
 
 def panel(rank, addr, pos, acct, orders, symbols, test_open, log, at, now, opened=None, style=None, stand=None):
     """The whale's account at one instant, as messages: its summary and a card per position on Binance -- in as many
-    messages as Telegram's length needs --, then a message of his last actions. Whale 1 in the guard bot's style,
-    every other whale in the feed's own (PANEL_STYLE), until the owner picks one."""
+    messages as Telegram's length needs --, then a message of his last actions; log is None for a whale of the reserve,
+    whose actions are not read. Whale 1 in the guard bot's style, every other whale in the feed's own (PANEL_STYLE), until
+    the owner picks one."""
     guard = (style or PANEL_STYLE.get(rank, "quote")) == "island"
-    whale = WHALE + paper.number(rank)
+    whale = tag(rank)
     rows = sorted(pos.items(), key=lambda kv: -kv[1]["value"])
     listed = [(c, p) for c, p in rows if paper.symbol_for(c, symbols)]
     off = [c for c, p in rows if not paper.symbol_for(c, symbols)]
@@ -928,8 +1018,9 @@ def panel(rank, addr, pos, acct, orders, symbols, test_open, log, at, now, opene
         if test_open is not None and rows:      # None: the test's view not written yet
             summary.append((I_TEST, T_ISLAND_TEST.format(n=tested, total=len(rows))))
         if stand:
-            summary += [("\u0421 " + paper.tbilisi_date(stand["since_ms"])[:5], pct(stand["ret"])),
-                        (I_FALL, pct(stand["fall"], signed=False))] + ([] if stand["fit"] else [(I_RULE, I_UNFIT)])
+            summary += [("\u0421 " + ddmm(stand["since_ms"]), pct(stand["ret"])), (I_PEAK, pct(-stand["peak"]))]
+            summary += [(I_DOWN, ddmm(stand["down"]) + " " + DOWN)] if stand["down"] else []
+            summary.append((I_MONTH, pct(stand["month"])))
         first = title + "\n" + island(summary)
     else:
         lines = [title, T_ACCOUNT.format(value=usd(acct["value"]), lev=lev)]
@@ -941,7 +1032,10 @@ def panel(rank, addr, pos, acct, orders, symbols, test_open, log, at, now, opene
         else:
             lines.append(T_PANEL_NONE)
         if stand:
-            lines += [since_line(stand, fall=True)] + ([] if stand["fit"] else [T_UNFIT])
+            lines += [T_SINCE.format(date=ddmm(stand["since_ms"]), mark=GAIN if stand["ret"] >= 0 else LOSS, pct=pct(stand["ret"]))]
+            lines += peak_lines(stand)
+        if log is None:
+            lines.append(T_RESERVE)
         first = "\n".join(lines)
     cards = []
     for c, p in listed:
@@ -961,7 +1055,7 @@ def panel(rank, addr, pos, acct, orders, symbols, test_open, log, at, now, opene
             cur = T_PANEL_CONT.format(whale=whale, rank=rank)
         cur += "\n\n" + card
     messages.append(cur + "\n\n" + foot)
-    return messages + [actions_block(log, now, guard)]
+    return messages + ([actions_block(log, now, guard)] if log is not None else [])
 
 
 def test_panel(view, now):
@@ -1028,10 +1122,10 @@ class Feed:
         self.q = queue.Queue()
         self.lock = threading.Lock()
         self.whales, self.view, self.symbols = {}, None, set()
-        self.state = {"v": 1, "keyboard": None, "whales": {}}
+        self.state = {"v": 1, "whales": {}}
         self.saved = None
         self.last_call = 0.0
-        self.due = {"view": 0, "symbols": 0, "notices": 0, "marks": 0, "stand": 0}
+        self.due, self.read_at = {"view": 0, "symbols": 0, "notices": 0, "marks": 0}, {}
 
     # -- state
     def load(self):
@@ -1054,35 +1148,54 @@ class Feed:
                                                        "realized": {}, "in_test": {}, "log": []})
 
     def wanted(self):
+        """The whales told live."""
         with self.lock:
-            return set(self.whales)
+            return {a for a, w in self.whales.items() if w["rank"] <= PLACES}
+
+    def stand(self, addr):
+        """The whale's last standing, or None until one is read."""
+        st = self.mine(addr).get("stand")
+        return st if st and "down" in st else None
 
     # -- what the test and the exchange say
-    def reload_owner(self):
-        """TZ-110: the whales the owner follows beside the test's picks, analyst/owner.json's "whales" as main holds it:
-        one it names joins, one it names no longer leaves; a file that cannot be read changes nothing."""
+    def reload_places(self):
+        """TZ-112: whom the bot follows and in which place: analyst/owner.json's "places" as main holds it, the best first, ten
+        at most, and after them the copy test's picks it does not name, until the test has its verdict. A file that cannot be
+        read, or names an account twice, changes nothing."""
+        view = self.view or {}
+        picks = {p["address"].lower(): p["join_ms"] for p in sorted(view.get("picks") or (), key=lambda p: p["rank"])}
         try:
             with open(OWNER_FILE, encoding="utf-8") as fh:
-                rows = [(r["address"].lower(), int(r["rank"]), paper.day_start(r["since"])) for r in json.load(fh).get("whales") or ()]
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            return
+                rows = [(r["address"].lower(), paper.day_start(r["since"])) for r in json.load(fh).get("places") or ()]
+            if len(dict(rows)) < len(rows):
+                raise ValueError("an account twice")
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            if self.whales:
+                return
+            common.log("whales: places not read (%s)" % exc.__class__.__name__)
+            rows = []
+        if not view.get("verdict"):
+            rows += [x for x in picks.items() if x[0] not in dict(rows)]
+        want = {a: (k, picks.get(a, day)) for k, (a, day) in enumerate(rows[:USERS_MAX], 1)}
+        told = self.state.get("places")
+        out = [a for a, w in self.whales.items() if a not in want or w["rank"] <= PLACES < want[a][0]]
+        for a in out:
+            for coin in list(self.whales[a]["bursts"]):
+                self.finish(a, coin)
         with self.lock:
-            tested = {a for a, w in self.whales.items() if not w.get("owner")}
-            named = {a: (rank, since) for a, rank, since in rows[:USERS_MAX - len(tested)] if a not in tested}
-            for a in [a for a, w in self.whales.items() if w.get("owner") and a not in named]:
+            for a in out:
                 del self.whales[a]
-            for a, (rank, since) in named.items():
+            for a, (rank, day) in want.items():
                 w = self.whales.setdefault(a, {"snaps": [], "bursts": {}, "seen": {}})
-                w.update(rank=rank, join_ms=since, owner=True)
+                if rank <= PLACES < min(w.get("rank", USERS_MAX), (told or {a: 1}).get(a, USERS_MAX)):
+                    self.mine(a).update(cursor=None, twap_cursor=None)      # told from now on: the days before are no news
+                w.update(rank=rank, join_ms=day)
 
     def reload_view(self):
-        """The paper test's view, else the selection the deployer's clone holds; the whales follow it."""
+        """The paper test's view, else the selection the deployer's clone holds; then the places."""
         now = self.clock()
-        try:
-            with open(common.COPY_VIEW, encoding="utf-8") as fh:
-                view = json.load(fh)
-        except (OSError, ValueError):
-            view = None
+        view = common.read_json(common.COPY_VIEW)
+        if not view:
             try:
                 with open(SELECTION_PATH, encoding="utf-8") as fh:
                     sel = json.load(fh)
@@ -1092,19 +1205,15 @@ class Feed:
                         "picks": [{"address": p["address"], "rank": p.get("rank"), "join_ms": sel["follow_from_ms"],
                                    "booked": None, "open": []} for p in sel["picks"]], "fallback": True}
             except (OSError, ValueError, KeyError):
-                return
+                view = self.view
         self.view = view
-        with self.lock:
-            for p in view["picks"]:
-                addr = p["address"].lower()
-                w = self.whales.setdefault(addr, {"snaps": [], "bursts": {}, "seen": {}})
-                w.update(rank=p["rank"], join_ms=p["join_ms"], owner=False)
-        for p in view["picks"]:
+        for p in (view or {}).get("picks") or ():
             st = self.mine(p["address"].lower())
             for coin, side, t_open in p.get("open") or ():
                 st["in_test"][coin] = {"side": side, "t_open": t_open, "seen": now}
             for coin in [c for c, x in st["in_test"].items() if now - x["seen"] > TEST_KEEP_MS]:
                 del st["in_test"][coin]
+        self.reload_places()
 
     def reload_symbols(self):
         try:
@@ -1121,10 +1230,18 @@ class Feed:
         except (OSError, ValueError, KeyError):
             pass
 
-    def keyboard(self):
-        ranks = sorted(w["rank"] for w in self.whales.values() if w.get("rank"))
-        return {"keyboard": [[{"text": tag(r)} for r in ranks], [{"text": TEST_BUTTON}]], "resize_keyboard": True,
-                "is_persistent": True}
+    def placed(self):
+        """[(number, address)], the best first."""
+        return sorted((w["rank"], a) for a, w in self.whales.items())
+
+    def keyboard(self, styled=True):
+        """A button per whale -- the places told live, then the reserve --, red and marked while he is in a downturn; under
+        them the table of places and the test."""
+        rows = [], [], [{"text": PLACES_BUTTON}, {"text": TEST_BUTTON}]
+        for rank, a in self.placed():
+            down = bool((self.stand(a) or {}).get("down"))
+            rows[rank > PLACES].append(dict({"text": tag(rank) + DOWN * down}, **({"style": "danger"} if down and styled else {})))
+        return {"keyboard": [r for r in rows if r], "resize_keyboard": True, "is_persistent": True}
 
     # -- Telegram
     def call(self, method, params):
@@ -1149,9 +1266,11 @@ class Feed:
         if status == 400 and "<tg-emoji" in text:
             params["text"] = text = self.marks_refused(doc, text)
             status, doc = self.call("sendMessage", params)
-        if status == 400:
+        if status == 400:                            # the last try: no markup, no colour on a button
             params.pop("parse_mode")
             params["text"] = plain(text)
+            if keyboard:
+                params["reply_markup"] = self.keyboard(styled=False)
             status, doc = self.call("sendMessage", params)
         if status == 200 and doc.get("ok"):
             return doc["result"]["message_id"]
@@ -1226,18 +1345,20 @@ class Feed:
     # -- the stream's answers
     def handle(self, item):
         kind, addr, data = item
-        if kind == "fills" and addr in self.whales and not data.get("isSnapshot"):
+        if addr is not None and addr not in self.wanted():      # his place is another's since this was sent
+            return
+        if kind == "fills" and not data.get("isSnapshot"):
             self.take_fills(addr, data.get("fills") or [])
-        elif kind == "slices" and addr in self.whales and not data.get("isSnapshot"):
+        elif kind == "slices" and not data.get("isSnapshot"):
             self.take_fills(addr, slices_of(data.get("twapSliceFills") or []))
-        elif kind == "twaps" and addr in self.whales:                            # its snapshot names those that run now
+        elif kind == "twaps":                                    # its snapshot names those that run now
             self.take_twaps(addr, data.get("history") or [])
-        elif kind == "state" and addr in self.whales and not data.get("dex"):    # the main dex; a builder's lists
-            self.take_state(addr, data.get("clearinghouseState") or {})           # no coin Binance has
-        elif kind == "ledger" and addr in self.whales and not data.get("isSnapshot"):
+        elif kind == "state" and not data.get("dex"):            # the main dex; a builder's lists no coin Binance has
+            self.take_state(addr, data.get("clearinghouseState") or {})
+        elif kind == "ledger" and not data.get("isSnapshot"):
             self.take_ledger(addr, data.get("nonFundingLedgerUpdates") or [])
         elif kind == "up":
-            for a in list(self.whales):
+            for a in sorted(self.wanted()):
                 self.catch_up(a)
         elif kind == "update":
             self.answer(data)
@@ -1475,16 +1596,23 @@ class Feed:
         if not isinstance(msg.get("date"), int) or time.time() - msg["date"] > MAX_AGE_S:
             return
         text = (msg.get("text") or "").strip()
-        for addr, w in self.whales.items():
-            if text == tag(w["rank"]):
+        named = text.replace(DOWN, "").replace(WHALE, "")         # a button of an older keyboard names the same place
+        for rank, addr in self.placed():
+            if named == number(rank):
                 texts = self.panel_texts(addr)
                 for i, one in enumerate(texts):
                     self.send(one, keyboard=i == len(texts) - 1)
                 return
-        if text == TEST_BUTTON and self.view is not None:
-            self.send(test_panel(self.view, self.clock()), keyboard=True)
-            return
-        self.send(T_HELLO, keyboard=True)
+        if text == PLACES_BUTTON:
+            self.send(self.places(), keyboard=True)
+        elif text == TEST_BUTTON and self.view is not None:
+            self.send(test_panel(dict(self.view, picks=[dict(p, rank=self.whales.get(p["address"].lower(), p)["rank"])
+                                                        for p in self.view["picks"]]), self.clock()), keyboard=True)
+        else:
+            self.send(hello(), keyboard=True)
+
+    def places(self, moved=()):
+        return places_text([(rank, a, self.stand(a)) for rank, a in self.placed()], moved)
 
     def panel_texts(self, addr):
         w, now = self.whales[addr], self.clock()
@@ -1509,33 +1637,38 @@ class Feed:
                 if test_open is not None:
                     test_open = {c: side for c, side, _ in p.get("open") or ()}
         opened.update((c, r["t_open"]) for c, r in self.mine(addr)["realized"].items() if r.get("t_open"))
-        return panel(w["rank"], addr, pos, self.money(addr, acct), orders, self.symbols, test_open, self.mine(addr)["log"],
-                     at, now, opened=opened, stand=self.mine(addr).get("stand"))
+        return panel(w["rank"], addr, pos, self.money(addr, acct), orders, self.symbols, test_open,
+                     self.mine(addr)["log"] if w["rank"] <= PLACES else None, at, now, opened=opened, stand=self.stand(addr))
 
     def read_standing(self, addr):
-        """TZ-110: the whale's whole account since he is followed -- its points kept, so the fall between the API's own, two
-        weeks apart, is seen -- and the rule that chose the test's pick read on it again: told when he stops passing it or
-        passes again. A whale the owner names was chosen by his trades, and no rule is read on him."""
+        """The whale's whole account (TZ-110): his result since he is followed, his year, his last four weeks and how far under
+        his peak he stands; a downturn told as it begins and as it ends (TZ-112)."""
         w, st, now = self.whales[addr], self.mine(addr), self.clock()
         try:
             pf = dict(self.info({"type": "portfolio", "user": addr}))
-            points = paper.points_from(pf, w["join_ms"])
-            rule = None if w.get("owner") else paper.metrics(paper.whole(pf), now // paper.DAY_MS * paper.DAY_MS)
-            kept = [x for x in st.get("track") or () if x[0] >= points[0][0]]
-            part = float(pf["perpAllTime"]["accountValueHistory"][-1][1])
+            points = since(daily(st.get("track") or (), paper.points_from(pf, now - YEAR_MS)), now - YEAR_MS)
+            value, part = points[-1][1], float(pf["perpAllTime"]["accountValueHistory"][-1][1])
         except paper.READ_FAILED + (IndexError,) as exc:
             common.log("whales: standing %s failed (%s)" % (paper.addr_short(addr), exc.__class__.__name__))
             return
-        st["track"] = sorted({int(x[0]): list(x) for x in kept + points}.values())
-        st["whole"] = points[-1][1] if points[-1][1] > 1.02 * part else None
-        if rule is not None and "blocks" not in rule:      # too young or too small for the rule: nothing to say of it
+        was, result, first = self.stand(addr), lambda ms: paper.standing(since(points, ms))[0], since(points, w["join_ms"])[0][0]
+        peak, down = under_peak(points)
+        st["track"], st["whole"] = points, value if value > 1.02 * part else None
+        st["stand"] = {"since_ms": first, "ret": result(first), "year": result(0), "month": result(now - MONTH_MS), "peak": peak,
+                       "down": down}
+        if was is not None and bool(was["down"]) != bool(down):
+            self.send(render_down(w["rank"], st["stand"]), keyboard=True)
+
+    def tell_places(self):
+        """TZ-112: the table of places with the keyboard that shows them, whenever they are not the ones last told; at the first
+        start the greeting above it."""
+        now_, was = {a: w["rank"] for a, w in self.whales.items()}, self.state.get("places")
+        if not now_ or now_ == was:
             return
-        (ret, fall), was = paper.standing(st["track"]), (st.get("stand") or {}).get("fit", True)
-        st["stand"] = {"since_ms": w["join_ms"], "ret": ret, "fall": fall, "fit": rule is None or rule["r12"]}
-        if rule is not None:
-            st["stand"].update(fall52=rule["drawdown"], blocks=rule["blocks"])
-        if st["stand"]["fit"] != was:
-            self.send(render_standing(w["rank"], st["stand"]))
+        moved = [(a, was.get(a), now_.get(a)) for a in sorted({**now_, **(was or {})}, key=lambda a: (now_.get(a, 99), was.get(a, 99)))
+                 if was.get(a) != now_.get(a)] if was else ()
+        if self.send(self.places(moved) if was else hello() + "\n\n" + self.places(), keyboard=True) is not None:
+            self.state["places"] = now_
 
     # -- the clock's work
     def tick(self):
@@ -1546,7 +1679,6 @@ class Feed:
         if now >= self.due["view"]:
             self.due["view"] = now + VIEW_EVERY_S * 1000
             self.reload_view()
-            self.reload_owner()
         if now >= self.due["symbols"]:
             self.due["symbols"] = now + SYMBOLS_EVERY_S * 1000
             self.reload_symbols()
@@ -1560,32 +1692,21 @@ class Feed:
         if now >= self.due["notices"]:
             self.due["notices"] = now + NOTICES_EVERY_S * 1000
             self.notices()
-        if now >= self.due["stand"]:
-            self.due["stand"] = now + STAND_EVERY_S * 1000
-            for addr in sorted(self.whales, key=lambda a: self.whales[a]["rank"]):
-                self.read_standing(addr)
-        ranks = sorted(w["rank"] for w in self.whales.values() if w.get("rank"))
-        if ranks and self.state.get("keyboard") != ranks:       # the first start, and each whale a rescan adds
-            if self.send(T_HELLO, keyboard=True) is not None:
-                self.state["keyboard"] = ranks
+        due = [a for _, a in self.placed() if now - self.read_at.get(a, 0) >= STAND_EVERY_S * 1000]
+        if due:                                                  # one a tick: ten in a row would hold the live feed
+            self.read_at[due[0]] = now
+            self.read_standing(due[0])
+        else:
+            self.tell_places()
         self.save()
 
     def notices(self):
         """The paper test's notices, oldest first, through the copy bot (bot.send_file's delivery)."""
-        try:
-            names = sorted(n for n in os.listdir(common.COPY_OUTBOX) if n.endswith(".json") and not n.startswith("."))
-        except FileNotFoundError:
-            return
-        for name in names:
-            path = os.path.join(common.COPY_OUTBOX, name)
+        for path in bot.outbox_files(common.COPY_OUTBOX):
             try:
                 stats = bot.send_file(self.api, self.owner, path)
-            except (OSError, ValueError) as exc:          # an unreadable file is set aside, never holding the rest
-                common.log("whales: notice %s unreadable (%s)" % (name, exc.__class__.__name__))
-                try:
-                    os.replace(path, path + bot.DEAD_SUFFIX)
-                except OSError:
-                    pass
+            except OSError as exc:
+                common.log("whales: notice %s unreadable (%s)" % (os.path.basename(path), exc.__class__.__name__))
                 continue
             if not stats["complete"] and not stats["dead"]:
                 return
@@ -1598,8 +1719,8 @@ def margin_moved(was, now):
 
 
 def stream(feed, stop):
-    """The stream: every whale's fills, state and ledger, a ping every PING_S, a reconnect after STALE_S of
-    silence or any failure, at 1 s doubling to RECONNECT_MAX_S."""
+    """The stream: the fills, state and ledger of every whale told live, a ping every PING_S, a reconnect after STALE_S of
+    silence or any failure, at 1 s doubling to RECONNECT_MAX_S, and once the places change hands."""
     import websocket  # python3-websocket
     delay = 1
     while not stop.is_set():
@@ -1610,16 +1731,17 @@ def stream(feed, stop):
             stop.wait(delay)
             delay = min(RECONNECT_MAX_S, delay * 2)
             continue
-        delay, subscribed = 1, set()
+        delay, subscribed = 1, feed.wanted()
         feed.q.put(("up", None, None))
         last_rx = last_ping = time.monotonic()
         try:
             ws.settimeout(1.0)
+            for addr in sorted(subscribed):
+                for sub in SUBSCRIPTIONS:
+                    ws.send(json.dumps({"method": "subscribe", "subscription": {"type": sub, "user": addr}}))
             while not stop.is_set():
-                for addr in sorted(feed.wanted() - subscribed):
-                    for sub in SUBSCRIPTIONS:
-                        ws.send(json.dumps({"method": "subscribe", "subscription": {"type": sub, "user": addr}}))
-                    subscribed.add(addr)
+                if feed.wanted() != subscribed:                  # a fresh connection asks for the new places alone
+                    raise ConnectionError("places")
                 if time.monotonic() - last_ping >= PING_S:
                     ws.send('{"method":"ping"}')
                     last_ping = time.monotonic()
@@ -1677,7 +1799,6 @@ def service():
     feed.load()
     feed.reload_symbols()
     feed.reload_view()
-    feed.reload_owner()
     stop = threading.Event()
     for target in (stream, telegram):
         threading.Thread(target=target, args=(feed, stop), daemon=True).start()
@@ -1732,14 +1853,13 @@ def bind():
 
 
 def probe(seconds):
-    """SEC seconds of the stream for every whale of the view, else of the selection: per whale the subscriptions
-    answered, the snapshot's fills, the states and the ledger's snapshot; counts only. Exit 0 when every whale's
-    subscriptions all answered and a state arrived."""
+    """SEC seconds of the stream for every whale told live: per whale the subscriptions answered, the snapshot's fills, the
+    states and the ledger's snapshot; counts only. Exit 0 when every whale's subscriptions all answered and a state
+    arrived."""
     import websocket  # python3-websocket
     feed = Feed(api=None, owner=None)
     feed.reload_view()
-    feed.reload_owner()
-    addrs = sorted(feed.whales)
+    addrs = sorted(feed.wanted())
     counts = {a: {"answered": 0, "fills": None, "states": 0, "ledger": None} for a in addrs}
     t0 = time.monotonic()
     try:

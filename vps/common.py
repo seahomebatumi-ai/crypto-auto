@@ -9,6 +9,7 @@ import json
 import math
 import os
 import re
+import stat
 import subprocess
 import tempfile
 import time
@@ -55,6 +56,8 @@ RESERVE_BYTES = 64 * MiB
 # resident at TZ-54 A2, and a ceiling below one Claude process cannot hold the run's.
 MEMORY_MAX_FLOOR_BYTES = 160 * MiB
 OUTBOX_KINDS = ("answer", "alert", "notice")
+PLAIN_MAX = 16 * MiB                      # TZ-112: the largest file a program of this host takes from a spool
+REFUSED = ".refused-"                     # TZ-112: what bore a request's name and is no plain file; cleanup.py removes it
 
 # --- TZ-54 §12.1, character for character --------------------------------
 S1 = "\u25b6 \u0410\u043d\u0430\u043b\u0438\u0437 \u0440\u044b\u043d\u043a\u0430"
@@ -408,11 +411,7 @@ def run_active():
 def pending_requests():
     """True when the requests directory holds a .req file whose name does not
     start with "."; a missing directory is false (TZ-60 §12.5)."""
-    try:
-        names = os.listdir(REQUESTS_DIR)
-    except FileNotFoundError:
-        return False
-    return any(name.endswith(".req") and not name.startswith(".") for name in names)
+    return bool(spooled(REQUESTS_DIR, ".req"))
 
 
 def utc_now():
@@ -447,12 +446,65 @@ def login_active():
     return os.path.exists(LOGIN_ACTIVE)
 
 
-def spooled(directory, suffix):
-    """The names in a spool directory that end with suffix and do not start with "."; none where it is missing."""
+def read_plain(path):
+    """TZ-112: the bytes of a plain file of at most PLAIN_MAX; OSError for anything else. A session that reads web pages
+    writes the spools, and a directory, a link, a pipe or a giant under a request's name must neither fail its reader nor
+    hold it."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     try:
-        return [name for name in os.listdir(directory) if name.endswith(suffix) and not name.startswith(".")]
+        seen = os.fstat(fd)
+        if not stat.S_ISREG(seen.st_mode) or seen.st_size > PLAIN_MAX:
+            raise OSError("not a plain file of at most %d bytes" % PLAIN_MAX)
+        with os.fdopen(fd, "rb", closefd=False) as fh:
+            return fh.read(PLAIN_MAX)
+    finally:
+        os.close(fd)
+
+
+def parsed(blob):
+    """The object a JSON text holds; {} where it holds none or is nested past the parser's depth."""
+    try:
+        doc = json.loads(blob)
+    except (ValueError, RecursionError):
+        return {}
+    return doc if isinstance(doc, dict) else {}
+
+
+def spooled(directory, suffix):
+    """The plain files of a spool directory whose names end with suffix and do not start with "."; none where it is
+    missing. Anything else under such a name is renamed out of it, for a name that stays starts its path unit again until
+    systemd gives the path up (TZ-112)."""
+    try:
+        names = [name for name in os.listdir(directory) if name.endswith(suffix) and not name.startswith(".")]
     except FileNotFoundError:
         return []
+    plain = []
+    for name in names:
+        path = os.path.join(directory, name)
+        try:
+            seen = os.lstat(path)
+            if stat.S_ISREG(seen.st_mode) and seen.st_size <= PLAIN_MAX:
+                plain.append(name)
+                continue
+            os.rename(path, os.path.join(directory, "%s%d" % (REFUSED, time.time_ns())))
+            log("spool: %s in %s is no plain file, set aside" % (ascii(name)[:80], directory))
+        except FileNotFoundError:
+            pass                              # taken meanwhile
+        except OSError as exc:
+            log("spool: %s in %s not set aside (%s)" % (ascii(name)[:80], directory, exc.__class__.__name__))
+    return plain
+
+
+def consume(directory, suffix):
+    """Every file a spool directory holds under suffix, gone; how many there were."""
+    n = 0
+    for name in spooled(directory, suffix):
+        try:
+            os.unlink(os.path.join(directory, name))
+            n += 1
+        except FileNotFoundError:
+            pass
+    return n
 
 
 def leave(directory, source, suffix, doc):
@@ -467,16 +519,12 @@ def leave(directory, source, suffix, doc):
 
 def take(path):
     """The document of a spooled file, and the file gone; {} where it cannot be read."""
-    try:
-        with open(path, encoding="utf-8") as fh:
-            doc = json.load(fh)
-    except (OSError, ValueError):
-        doc = {}
+    doc = read_json(path)
     try:
         os.unlink(path)
-    except FileNotFoundError:
+    except OSError:
         pass
-    return doc if isinstance(doc, dict) else {}
+    return doc
 
 
 def request_login(source, why=None):
@@ -487,11 +535,9 @@ def request_login(source, why=None):
 def read_json(path):
     """The object a program of this host keeps at path, or {} where it is not there or not readable."""
     try:
-        with open(path, encoding="utf-8") as fh:
-            doc = json.load(fh)
-    except (OSError, ValueError):
+        return parsed(read_plain(path))
+    except OSError:
         return {}
-    return doc if isinstance(doc, dict) else {}
 
 
 def read_login():

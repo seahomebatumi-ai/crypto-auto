@@ -1897,7 +1897,6 @@ def size_card(cd, tier, rank, cut, owner, consts):
     tier_margin = margins[min(rank, len(margins)) - 1]
     risk = risks[min(rank, len(risks)) - 1] * (owner["risk"]["risk_mult_high"] if cut else 1.0)
     r_usd = capital * risk / 100
-    a = cd["anchor"]
     f = cd["dist"] + 2 * consts["FEE_TAKER"]
     top = min(tier_margin, card["margin_max_usdt"])
     margin = max(card["margin_min_usdt"], top)
@@ -1906,15 +1905,35 @@ def size_card(cd, tier, rank, cut, owner, consts):
         lev = card["lev_min"]
         margin = max(card["margin_min_usdt"], r_usd / (lev * f))
     margin = max(card["margin_min_usdt"], min(margin, top))
-    notional = margin * lev
-    raw = notional / a
+    return sized(cd, margin, lev, f, r_usd, capital, consts)
+
+
+def size_by_grade(cd, grade, owner, consts):
+    """The size of an entry by the grade vps/order.py gives it (TZ-112), on the steps of card's other tier: the first for a high
+    grade, the third for a middle one -- the tested weights, 1.5 and 1 -- and none for a low one. Of the leverages production
+    allows, the one at which the margin, held between card.margin_min_usdt and the step's own, loses at the stop nearest the
+    step's risk; of several, the nearest card.lev_min, which an entry here may stand under: the loss follows the grade."""
+    step = {"high": 0, "middle": 2}.get(grade)
+    if step is None or cd["lmax"] < 1:
+        return None
+    card, capital = owner["card"], owner["capital"]["usdt"]
+    of = lambda steps: steps[min(step, len(steps) - 1)]
+    r_usd, f = capital * of(card["risk_other_pct"]) / 100, cd["dist"] + 2 * consts["FEE_TAKER"]
+    top = max(card["margin_min_usdt"], min(of(card["margin_other_usdt"]), card["margin_max_usdt"]))
+    margin = lambda lev: max(card["margin_min_usdt"], min(top, r_usd / (lev * f)))
+    lev = min(range(1, cd["lmax"] + 1), key=lambda n: (round(abs(margin(n) * n * f - r_usd), 6), abs(n - card["lev_min"])))
+    return sized(cd, margin(lev), lev, f, r_usd, capital, consts)
+
+
+def sized(cd, margin, lev, f, r_usd, capital, consts):
+    """What a margin and a leverage buy: the quantity rounded down to three digits, and the stop and the target in USDT."""
+    a = cd["anchor"]
+    raw = margin * lev / a
     digits = 3 - int(math.floor(math.log10(raw))) - 1
     qty = math.floor(raw * 10 ** digits) / 10 ** digits
     position = qty * a
-    loss = position * f
-    gain = qty / 2 * abs(cd["target"] - a) - qty / 2 * a * 2 * consts["FEE_TAKER"]
-    return dict(margin=margin, lev=lev, qty=qty, qty_text=qty_text(qty, digits), position=position, loss=loss,
-                gain=gain, r_usd=r_usd, capital=capital)
+    return dict(margin=margin, lev=lev, qty=qty, qty_text=qty_text(qty, digits), position=position, loss=position * f,
+                gain=qty / 2 * abs(cd["target"] - a) - qty / 2 * a * 2 * consts["FEE_TAKER"], r_usd=r_usd, capital=capital)
 
 
 def qty_text(qty, digits):

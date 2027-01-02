@@ -16,5 +16,5 @@ ProtectHome=yes
 PrivateTmp=yes
 ReadWritePaths=/var/spool/crypto-auto /var/lib/crypto-auto
 MemoryAccounting=yes
-MemoryMax=64M
+MemoryMax=256M
 TimeoutStartSec=900

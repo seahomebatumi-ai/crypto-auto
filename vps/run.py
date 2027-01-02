@@ -115,23 +115,6 @@ CLAUDE = [CLI, "-p", PROMPT, "--setting-sources", "project",
           "--append-system-prompt", APPEND]
 
 
-def consume_requests():
-    """Step 1, before anything that can fail, so a path unit cannot loop."""
-    n = 0
-    try:
-        names = os.listdir(common.REQUESTS_DIR)
-    except FileNotFoundError:
-        return 0
-    for name in names:
-        if name.endswith(".req") and not name.startswith("."):
-            try:
-                os.unlink(os.path.join(common.REQUESTS_DIR, name))
-                n += 1
-            except FileNotFoundError:
-                pass
-    return n
-
-
 def _own_cgroup():
     """This process's own cgroup path, relative to /sys/fs/cgroup."""
     with open("/proc/self/cgroup", encoding="utf-8") as fh:
@@ -542,7 +525,7 @@ def main(argv=None):
 
     signal.signal(signal.SIGTERM, on_term)
 
-    line["requests"] = consume_requests()
+    line["requests"] = common.consume(common.REQUESTS_DIR, ".req")      # before anything that can fail: no path unit loops
     admitted, waited = admit(seen)
     line["admitted"], line["waited_s"] = ("yes" if admitted else "no"), waited
     if not admitted:

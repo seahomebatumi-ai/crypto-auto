@@ -8,8 +8,8 @@ pushes to every path of main: the page, the bot, a workflow. So that user holds 
 request in the spool -- a message, whole files as text, the version of main each replaces -- and crypto-push.path starts
 this program, as cryptopaper, with the deploy key and no model. TABLE is all it writes: the payload and the state in
 place of main's, a press's record and a day log once and never again (inv. 38). A request that names any other path, or
-other bytes for a record main holds, is refused whole. Beside the run's usage go the closed trades of the two ledgers,
-copied from the scorecard's own directory and never taken from a request.
+other bytes for a record main holds, is refused whole. Beside the run's usage go the scorecard's records -- the closed
+trades of its ledgers and every entry it told --, copied from its own directory and never taken from a request.
 
 Exit 0 every request served, 1 one of them did not reach main.
 """
@@ -39,8 +39,8 @@ MAX_BYTES = 4 * common.MiB                 # of one file: the largest on main is
 TO = "HEAD:main"                           # where a push lands, named inside the command (contract section 8)
 TRIES, PAUSE_S = 3, 5
 ANSWER_MAX_AGE_S = 3600
-# TZ-87: the two ledgers the gate reads (map section 10), each closed trade a file written once, copied as it is.
-LEDGERS = (("score-cards", "analyst/score/cards"), ("score-held", "analyst/score/held"))
+# TZ-87, TZ-112: what the gate and the audit of the order read (map section 10), a file a trade or an entry, copied once.
+LEDGERS = tuple(("score-" + name, "analyst/score/" + name) for name in ("cards", "held", "placed", "plan", "wide"))
 
 
 def replaces(rel):
@@ -90,8 +90,8 @@ def moved_on(tree, rel, old, doc):
 
 
 def ledger_files(tree, state_dir=None):
-    """TZ-87: every closed trade of the two ledgers that the clone does not carry, copied in: [relative paths]. A
-    file main already holds is never rewritten -- a record is written once (inv. 38)."""
+    """TZ-87: every file of the ledgers that the clone does not carry, copied in: [relative paths]. A file main already
+    holds is never rewritten -- a record is written once (inv. 38)."""
     state_dir = state_dir or common.STATE_DIR
     copied = []
     for src_name, dst_rel in LEDGERS:
@@ -178,9 +178,7 @@ def main():
     try:
         for name in names:
             path = os.path.join(common.PUSH_DIR, name)
-            doc = {} if os.path.islink(path) else common.take(path)
-            if os.path.lexists(path):
-                os.unlink(path)                                # consumed before anything that can fail: no path unit loops
+            doc = common.take(path)                            # consumed before anything that can fail: no path unit loops
             scratch = scratch or tempfile.mkdtemp(prefix="crypto-push.", dir=states.SCRATCH)
             try:
                 said = serve(os.path.join(scratch, "main"), doc)
