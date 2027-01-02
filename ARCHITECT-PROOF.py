@@ -7,6 +7,8 @@ into the folder it is given and calls the repository's own rule (vps/book.py), n
                                   included, and the USDT spot pairs before perpetuals existed
     rule  DIR [--to DAY]          the rule in force after costs and funding, and the exam of map section 10
     limits DIR [--to DAY]         what each limit between the rule and the owner kept back on his list, and what it made
+    order DIR [--to DAY]          vps/order.py itself on every entry of the hundred largest: does the better-placed earn more;
+                                  and the entries the morning message told, each against the archive's
     markets DIR                   the same rule on futures markets outside crypto since 1970, read once on 24.12.2026
     try   DIR FILE [--holdout K]  a candidate against the rule in force
     replay DIR [--per N]          the proof of the program itself, after `fetch`: vps/press.py of this tree at N random
@@ -64,6 +66,10 @@ import book  # noqa: E402
 import paper  # noqa: E402
 import score  # noqa: E402
 import writer  # noqa: E402
+try:
+    import order as placing  # noqa: E402
+except ModuleNotFoundError:                # it reaches main with TZ-112, after this file
+    placing = None
 
 LISTING = "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision"
 FILES = "https://data.binance.vision/"
@@ -649,6 +655,88 @@ def limits(folder, to):
     print("the forward book since %s, from an empty one: %d signals %+.2f R; %d held %+.2f R; %d over the ceilings %+.2f R"
           % (go, len(live), sum(x[2] for x in live), len(inside), sum(inside), len(live) - len(inside),
              sum(x[2] for x in live) - sum(inside)))
+
+
+def ranked(m, rows):
+    """Every entry of the rule on a coin of the hundred largest at its open, scored by vps/order.py from the days before it:
+    (day, asset, side, R to its exit or the last close, score, trade)."""
+    member, paid = m.universe(placing.HUNDRED)[0], np.vstack([np.zeros(m.shape[1]), np.cumsum(np.nan_to_num(m.funding), axis=0)])
+    out = []
+    for j, t, r, shut in rows:
+        a = (t["t_entry"] - T0) // DAY
+        if a >= m.days or not member[a, j]:
+            continue
+        x, side = marked(m, (j, t, r, shut), paid, m.days - 1)[0], t["side"]
+        days = [(0,) * 7 + (m.turnover[d, j], 0, 0, m.taker[d, j]) for d in range(max(m.first[j], a - placing.MONEY_N - 1), a)]
+        prints = [(T0 + (d + 1) * DAY, m.funding[d, j]) for d in range(max(m.first[j], a - placing.CROWD_D - 1), a)]
+        s = placing.score(side, abs(t["entry"] - t["stop"]) / t["entry"], placing.money_of(days, side),
+                          placing.crowd_of(prints, side, t["t_entry"]))
+        if not np.isnan(x):
+            out.append((a, j, side, x, s, t))
+    return out
+
+
+def against(label, part, span=5):
+    """Two entries of one side within `span` days, the better-placed less the other in R, each group weighing by its entries, months
+    resampled; then the thirds the score is cut into."""
+    groups = collections.defaultdict(list)
+    for x in part:
+        groups[x[2], x[0] // span].append(x)
+    month = collections.defaultdict(lambda: np.zeros(2))
+    for (_, g), x in groups.items():
+        if len(x) > 1:
+            s, r = np.array([y[4] for y in x]), np.array([y[3] for y in x])
+            i, k = np.triu_indices(len(x), 1)
+            month[when(g * span).strftime("%Y%m")] += (np.sign(s[i] - s[k]) * (r[i] - r[k])).mean() * len(x), len(x)
+    if len(month) < 5:
+        print("  %-28s %d entries" % (label, len(part)))
+        return
+    a, rng = np.array(list(month.values())), np.random.default_rng(1)
+    q = a[rng.integers(0, len(a), (DRAWS, len(a)))].sum(1)
+    q = q[:, 0] / q[:, 1]
+    print("  %-28s %4d entries, the better-placed earns %+.3f R more [%+.3f; %+.3f] p %.4f" % (
+        label, len(part), a[:, 0].sum() / a[:, 1].sum(), *np.percentile(q, (2.5, 97.5)), (q <= 0).mean()))
+    for name in ("high", "middle", "low"):
+        trades_line("  " + name, [(j, dict(t, t_exit=t.get("t_exit", T0 + (d + 1) * DAY)), x, True)
+                                  for d, j, _, x, s, t in part if placing.grade(s) == name], BASE, date(2100, 1, 1))
+
+
+def message(m, got, folder):
+    """The entries the morning message told (analyst/score/placed) against the archive's: each scored the same, and none of the hundred's
+    left out since the first of them."""
+    rows = [json.load(open(os.path.join(folder, n), encoding="utf-8")) for n in sorted(os.listdir(folder))] if os.path.isdir(folder) else []
+    if not rows:
+        print("no entry told has reached the repository")
+        return
+    have = {(m.name[j].split("~")[0] + "USDT", t["t_entry"]): (side, t["stop"], s) for _, j, side, _, s, t in got}
+    keys, first = {(p["symbol"], p["t_entry"]) for p in rows}, min(p["t_entry"] for p in rows)
+    off = ["%s %s %.2f" % (p["symbol"], when((p["t_entry"] - T0) // DAY), p["score"]) for p in rows if (p["symbol"], p["t_entry"]) in have
+           and not (lambda h: h[0] == p["side"] and abs(h[1] / p["stop"] - 1) < 1e-6 and abs(h[2] - p["score"]) < 0.01)(
+               have[p["symbol"], p["t_entry"]])]
+    beyond, last = [k for k in keys if k not in have and (k[1] - T0) // DAY < m.days], T0 + m.days * DAY
+    lost = ["%s %s" % (s, when((t - T0) // DAY)) for s, t in sorted(have) if first <= t < last and (s, t) not in keys]
+    print("the morning message since %s: %d entries told, %d beyond the archive's hundred; not as the archive scores them: %s; of the "
+          "hundred's and never told: %s" % (when((first - T0) // DAY), len(rows), len(beyond), ", ".join(off) or "none", ", ".join(lost) or "none"))
+
+
+def order(folder, to):
+    """The order of the entries as it is shipped, on the reference it was drawn from, on the window it was read on once, and on every
+    month since, which nothing has seen; then the message's own record of it."""
+    if placing is None:
+        sys.exit("order: this tree holds no vps/order.py")
+    m = Market(*read(folder, to), to)
+    got, mine = ranked(m, replays(m)), of_list(m)
+    print("the %d largest perpetuals of each day to %s; of the two the better-placed by vps/order.py" % (placing.HUNDRED, to))
+    for label, a, b in (("the reference, to 2023", *DISCOVERY), ("read once, 2024-2026", DISCOVERY[1], date(2027, 1, 1)),
+                        ("unseen, 2027 on", date(2027, 1, 1), to + timedelta(1))):
+        part = [x for x in got if at(a) <= x[0] < at(b)]
+        print(label)
+        against("every entry", part)
+        against("the owner's list", [x for x in part if x[1] in mine])
+        against("outside the list", [x for x in part if x[1] not in mine])
+        for side, word in ((1, "longs"), (-1, "shorts")):
+            against("outside the list, " + word, [x for x in part if x[1] not in mine and x[2] == side])
+    message(m, got, os.path.join(ROOT, "analyst", "score", "placed"))
 
 
 # ---------------------------------------------------------------- the whole program on past minutes
@@ -1537,6 +1625,8 @@ def places(folder, to):
     the same coin begun on other days, the one order of accounts that held from a year into the next (map section 10). Beside
     it what decides whether one may take a place: how far he stands under his own peak, and his last trade."""
     import whales as feed
+    if not hasattr(feed, "under_peak"):
+        sys.exit("vps/whales.py of this tree has no under_peak: TZ-112 is not merged")
     own, store, end = os.path.join(folder, "places", str(to)), os.path.join(folder, "whales", "bars"), stamp(to) + DAY - 1
     os.makedirs(own, exist_ok=True)
     os.makedirs(store, exist_ok=True)
@@ -1691,6 +1781,8 @@ def copytest():
                                     for e in paper.read_jsonl(os.path.join(root, "episodes", d + ".jsonl"))
                                     if e["k"] == "ep" and e["role"] == "pick"]
     import whales as feed
+    if not hasattr(feed, "under_peak"):
+        sys.exit("vps/whales.py of this tree has no under_peak: TZ-112 is not merged")
     place = {a: (k, t) for a, k, t in followed()}
     follow = sorted([(place.get(a, (99, 0))[0], a, joins[a], "pick") for a in picks] + [
         (k, a, t, "followed") for a, (k, t) in place.items() if a not in picks])
@@ -1959,7 +2051,7 @@ def attempt(folder, path, holdout, to):
 
 def main():
     ap = argparse.ArgumentParser(description="the proof bench")
-    ap.add_argument("mode", choices=("fetch", "rule", "limits", "markets", "try", "replay", "watch", "whales", "places", "copytest",
+    ap.add_argument("mode", choices=("fetch", "rule", "limits", "order", "markets", "try", "replay", "watch", "whales", "places", "copytest",
                                      "chain"))
     ap.add_argument("folder", nargs="?")
     ap.add_argument("file", nargs="?")
@@ -1979,6 +2071,8 @@ def main():
         rule(a.folder, a.to)
     elif a.mode == "limits":
         limits(a.folder, a.to)
+    elif a.mode == "order":
+        order(a.folder, a.to)
     elif a.mode == "markets":
         markets(a.folder)
     elif a.mode == "replay":
