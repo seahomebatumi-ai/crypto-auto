@@ -6,6 +6,7 @@ into the folder it is given and calls the repository's own rule (vps/book.py), n
     fetch DIR [--to DAY]          data.binance.vision's daily bars and funding: every USDT perpetual, the delisted
                                   included, and the USDT spot pairs before perpetuals existed
     rule  DIR [--to DAY]          the rule in force after costs and funding, and the exam of map section 10
+    limits DIR [--to DAY]         what each limit between the rule and the owner kept back on his list, and what it made
     markets DIR                   the same rule on futures markets outside crypto since 1970, read once on 24.12.2026
     try   DIR FILE [--holdout K]  a candidate against the rule in force
     replay DIR [--per N]          the proof of the program itself, after `fetch`: vps/press.py of this tree at N random
@@ -16,6 +17,8 @@ into the folder it is given and calls the repository's own rule (vps/book.py), n
     whales DIR [--to DAY]         the search for whales worth following: every living account of Hyperliquid's leaderboard by
                                   the year of its whole money, those that pass by their own trades copied 30 minutes late on
                                   Binance; three hours, nearly all of them the API's rate; begun again it goes on
+    places DIR [--to DAY]         the order of the whales followed and of the frozen twenty: every trade the API serves, copied as
+                                  `whales` copies them; fifteen minutes, begun again it goes on
     copytest                      the copy test as it stands and the whales followed, for the owner's report; JSON
     chain                         the monthly audit's first command: every part of the chain by what it left behind
 
@@ -586,15 +589,9 @@ def rule(folder, to):
     trades_line("the perpetuals", unseen, BASE, end)
     low = trades_line("both, at %.2f %%" % LEVEL, old + unseen, BASE, end, LEVEL)
     print("  GATE, archive condition -- the lower end above zero: %s" % ("PASS" if low and low > 0 else "FAIL"))
-    # the owner's list: the coin that holds the ticker today, in book.rank()'s order
-    live = {}
-    for j, s in enumerate(m.name):
-        if s.split("~")[0] in lists:
-            live[s.split("~")[0]] = j
-    order = book.rank([s + "USDT" for s in lists])
-    rank = {j: order[s + "USDT"] for s, j in live.items()}
+    rank = of_list(m)
     own = held(m, rows, lambda j, d: rank.get(j), ceilings)
-    print("the owner's list of today, %d coins -- chosen in 2025-2026, so its past flatters it" % len(live))
+    print("the owner's list of today, %d coins -- chosen in 2025-2026, so its past flatters it" % len(rank))
     trades_line("the list", own, BASE, end)
     a, b = at(DISCOVERY[0]), m.days - 1
     print("day by day, each book scaled to %.0f %% volatility a year" % (100 * VOL_TARGET))
@@ -608,6 +605,50 @@ def rule(folder, to):
     print("the forward book since %s: %d closed %+.2f R; %d open, no less than %+.2f R at their stops, funding out; "
           "together %+.2f R" % (go, len(done), sum(done), len(left), sum(left), sum(done) + sum(left)))
     exam(m, rows, rank, ceilings, low)
+
+
+def of_list(m):
+    """The owner's list: each asset that holds one of its tickers today, and its place in book.rank()'s order."""
+    lists = [s[:-4] for s in writer.payload_symbols(ROOT)]
+    live = {s.split("~")[0]: j for j, s in enumerate(m.name) if s.split("~")[0] in lists}
+    order = book.rank([s + "USDT" for s in lists])
+    return {j: order[s + "USDT"] for s, j in live.items()}
+
+
+def limits(folder, to):
+    """What stands between the rule and the owner on his list: the signals each limit keeps back or marks, in R after
+    costs and funding to the rule's own exit or the last close, beside every signal's. A limit whose signals did not
+    lose has no proof, and hides nothing (CANON, the golden rule)."""
+    import press
+    m = Market(*read(folder, to), to)
+    rows, rank, end = replays(m), of_list(m), to + timedelta(1)
+    ceilings, go = paper.ceilings(paper.owner_book(ROOT)), date.fromisoformat(score.GO_LIVE)
+    paid, last = np.vstack([np.zeros(m.shape[1]), np.cumsum(np.nan_to_num(m.funding), axis=0)]), m.days - 1
+    own = [(j, dict(t, t_exit=t.get("t_exit", T0 + m.days * DAY)), marked(m, (j, t, r, shut), paid, last)[0], True)
+           for j, t, r, shut in rows if j in rank]
+    with open(os.path.join(ROOT, "analyst", "owner.json"), encoding="utf-8") as fh:
+        card = json.load(fh)["card"]
+    with open(os.path.join(ROOT, "index.html"), encoding="utf-8") as fh:
+        page = fh.read()
+    _, lev = press.production(page, [["cardLev", float(abs(t["entry"] - t["stop"]) / t["entry"]),
+                                      float(press.vol_hour(t["atr"], t["entry"])), card["lev_max"]] for _, t, _, _ in own])
+    key = lambda row: (row[0], row[1]["t_entry"])
+    took = {key(x) for x in held(m, rows, lambda j, d: rank.get(j), ceilings)}
+    parts = (("every signal", own),
+             ("Bitcoin's own", [x for x in own if x[0] == m.btc]),
+             ("over %d a side, %d in all" % ceilings, [x for x in own if key(x) not in took]),
+             ("under %dx at the stop" % card["lev_min"], [x for x, v in zip(own, lev) if v < card["lev_min"]]))
+    print("the owner's list of today, %d coins, to %s" % (len(rank), to))
+    for label, a in (("every year", BASE), ("2023 on", SEEN[0]), ("since %s" % go, go)):
+        print(label)
+        for name, x in parts:
+            trades_line(name, x, a, end)
+    now = {key(x) for x in held(m, rows, lambda j, d: rank.get(j) if when(d + 1) >= go else None, ceilings)}
+    live = [x for x in own if when((x[1]["t_entry"] - T0) // DAY) >= go]
+    inside = [x[2] for x in live if key(x) in now]
+    print("the forward book since %s, from an empty one: %d signals %+.2f R; %d held %+.2f R; %d over the ceilings %+.2f R"
+          % (go, len(live), sum(x[2] for x in live), len(inside), sum(inside), len(live) - len(inside),
+             sum(x[2] for x in live) - sum(inside)))
 
 
 # ---------------------------------------------------------------- the whole program on past minutes
@@ -1446,11 +1487,8 @@ def whales(folder, to):
           sum(1 for x in known.values() if x.get("life", 0) >= LIFE), LIFE, len(good), 100 * FALL), flush=True)
     with open(os.path.join(ROOT, "analyst", "paper", "selection.json"), encoding="utf-8") as fh:
         test = json.load(fh)
-    with open(os.path.join(ROOT, "analyst", "owner.json"), encoding="utf-8") as fh:
-        mine = json.load(fh).get("whales") or ()
     symbols, floor = set(test["symbols"]), test["rule"]["inv_floor_sd"]
-    since = {p["address"]: test["follow_from_ms"] for p in test["picks"]}
-    since.update((w["address"].lower(), paper.day_start(w["since"])) for w in mine)
+    since = dict({a: t for a, _, t in followed()}, **{p["address"]: test["follow_from_ms"] for p in test["picks"]})
     named = set(since) | set(GROUP)
     got = {a: once("trades/%s.json" % a, lambda: ask(lambda: trades_of(a, first, end, symbols, limiter, a not in named)))
            for a in sorted(set(good) | named)}
@@ -1486,6 +1524,44 @@ def whales(folder, to):
     for a, t in sorted(since.items(), key=lambda x: x[1]):
         rows = [r for r in year.get(a, ()) if r[0]["t_open"] >= t]
         print("  %s since %s: %s" % (a, paper.utc_date(t), told(judge(rows)) if len(rows) > 2 else "%d trades" % len(rows)))
+
+
+def followed():
+    """[(address, its place, followed from, ms)]: the whales the owner follows, analyst/owner.json's "places" in their order."""
+    with open(os.path.join(ROOT, "analyst", "owner.json"), encoding="utf-8") as fh:
+        return [(w["address"].lower(), k, paper.day_start(w["since"])) for k, w in enumerate(json.load(fh).get("places") or (), 1)]
+
+
+def places(folder, to):
+    """Who is the best of the whales followed and of the frozen twenty: by t of every trade the API serves over the same side of
+    the same coin begun on other days, the one order of accounts that held from a year into the next (map section 10). Beside
+    it what decides whether one may take a place: how far he stands under his own peak, and his last trade."""
+    import whales as feed
+    own, store, end = os.path.join(folder, "places", str(to)), os.path.join(folder, "whales", "bars"), stamp(to) + DAY - 1
+    os.makedirs(own, exist_ok=True)
+    os.makedirs(store, exist_ok=True)
+    with open(os.path.join(ROOT, "analyst", "paper", "selection.json"), encoding="utf-8") as fh:
+        test = json.load(fh)
+    limiter, symbols, now, got = paper.Limiter(1000), set(test["symbols"]), {a: k for a, k, _ in followed()}, {}
+    for a in dict.fromkeys([*now, *GROUP]):
+        path = os.path.join(own, a + ".json")
+        if not os.path.exists(path):
+            x = paper.retrying(lambda: dict(trades_of(a, 0, end, symbols, limiter, False), pf=paper.info(
+                {"type": "portfolio", "user": a}, limiter)), give_up=True)
+            with open(path, "w") as fh:
+                json.dump(x, fh)
+        with open(path) as fh:
+            got[a] = json.load(fh)
+    got = {a: x for a, x in got.items() if x}
+    rows = priced(session(), store, {a: x["eps"] for a, x in got.items()}, test["rule"]["inv_floor_sd"], end)
+    first = end - YEAR * DAY
+    word = lambda r: "%4d trades over %+.2f t %+.2f, his exit %+.2f t %+.1f" % tuple(judge(r)[k] for k in (
+        "n", "over", "t", "own", "t_own")) if len(r) > 2 else "%4d trades" % len(r)
+    for a in sorted((a for a in got if len(rows.get(a, ())) > 2), key=lambda a: -judge(rows[a])["t"]):
+        peak, down = feed.under_peak([p for p in paper.points_from(dict(got[a]["pf"]), first) if p[0] <= end])
+        print("%-3s %s %s | the year %s | %3.0f%% under his peak%s, last entry %s" % (
+            now.get(a, "-"), a, word(rows[a]), word([r for r in rows[a] if r[0]["t_open"] >= first]), 100 * peak,
+            ", in a downturn since " + paper.utc_date(down) if down else "", paper.utc_date(max(e["t_open"] for e in got[a]["eps"]))))
 
 
 def anew(accounts):
@@ -1614,13 +1690,15 @@ def copytest():
                                     for d in days("episodes") if d >= since
                                     for e in paper.read_jsonl(os.path.join(root, "episodes", d + ".jsonl"))
                                     if e["k"] == "ep" and e["role"] == "pick"]
-    follow = [(a, accounts[a]["rank"], joins[a], "pick") for a in picks] + [
-        (w["address"].lower(), w["rank"], paper.day_start(w["since"]), "candidate") for w in load("owner.json").get("whales") or ()]
+    import whales as feed
+    place = {a: (k, t) for a, k, t in followed()}
+    follow = sorted([(place.get(a, (99, 0))[0], a, joins[a], "pick") for a in picks] + [
+        (k, a, t, "followed") for a, (k, t) in place.items() if a not in picks])
     limiter, symbols, out["whales"] = paper.Limiter(), set(sel["symbols"]), []
-    for a, rank, t, role in follow:
+    for rank, a, t, role in follow:
         ask = lambda body: paper.retrying(lambda: paper.info(dict(body, user=a), limiter), give_up=True)
         pf, state = ask({"type": "portfolio"}), ask({"type": "clearinghouseState"})
-        row = {"rank": rank, "address": a, "role": role, "since": paper.utc_date(t)}
+        row = {"place": rank, "address": a, "role": role, "since": paper.utc_date(t)}
         out["whales"].append(row)
         if not pf or not state:
             row["unread"] = True
@@ -1629,8 +1707,11 @@ def copytest():
         value = float(whole["accountValueHistory"][-1][1])          # the whole account: a unified one's futures part is its margin
         row.update(account_usd=round(value), leverage=round(sum(float(x["positionValue"]) for x in held) / value, 2), positions=len(held),
                    long=sum(1 for x in held if float(x["szi"]) > 0))
-        if hasattr(paper, "standing"):
-            row["result"], row["deepest_fall"] = (round(x, 4) for x in paper.standing(paper.points_from(dict(pf), t)))
+        points = paper.points_from(dict(pf), now - feed.YEAR_MS)
+        (peak, down), mine = feed.under_peak(points), feed.since(points, t)
+        row.update(result=round(paper.standing(mine)[0], 4), result_since=paper.utc_date(mine[0][0]), under_peak=round(peak, 4),
+                   downturn_since=down and paper.utc_date(down),
+                   four_weeks=round(paper.standing(feed.since(points, now - feed.MONTH_MS))[0], 4))
         row["largest"] = ["%s %s from %s, %.1f%% of the account%s" % (
             x["coin"], "LONG" if float(x["szi"]) > 0 else "SHORT", x["entryPx"], 100 * float(x["positionValue"]) / value,
             "" if paper.symbol_for(x["coin"], symbols) else ", not on Binance")
@@ -1641,10 +1722,10 @@ def copytest():
 # ---------------------------------------------------------------- the whole chain, by what each part left behind
 
 def chain():
-    """The first command of the monthly audit (CANON, the golden rule): the calculator's data and its page, its journal,
-    the copy test, the presses' lanes, hunts, price and models, the server's units, the searches that find nothing, the
-    closed trades, the fingerprints, work outside main, the workflows' actions, the run's CLI and the calendar. LOOK asks for
-    a reason; what does not answer is unread, never failed (map inv. 70). A press before TZ-87 left no record here."""
+    """The first command of the monthly audit (CANON, the golden rule): the calculator's data and its page, the copy test, the
+    whales' places, the presses' lanes, hunts, price and models, the server's units, the searches that find nothing, the closed
+    trades, the fingerprints, work outside main, the workflows' actions, the run's CLI and the calendar. LOOK asks for a
+    reason; what does not answer is unread, never failed (map inv. 70). A press before TZ-87 left no record here."""
     import hashlib
     import urllib.request
     import common
@@ -1674,14 +1755,14 @@ def chain():
         return age <= late and len(made["analysis_data"]) == want and not bad, "%d min old, %d of %d coins, errors: %s" % (
             age, len(made["analysis_data"]), want, " ".join(bad) or "none")
 
-    def journal():
-        have = {n[:10] for n in os.listdir(here("journal", "data"))}
-        gone = [d for d in ((now.date() - timedelta(k)).isoformat() for k in range(30, 0, -1)) if d not in have]
-        return not gone, "%d of the last 30 days; missing: %s" % (30 - len(gone), " ".join(gone) or "none")
-
     def copy():
         a, b = (max(os.listdir(here("analyst", "paper", x)))[:10] for x in ("episodes", "book"))
         return ago(a) <= 2 and ago(b) <= 4, "episodes to %s, booked to %s" % (a, b)
+
+    def whale_places():
+        named = [a for a, _, _ in followed()]
+        return 4 <= len(named) <= 10 and len(set(named)) == len(named), "%d named in analyst/owner.json, %d once" % (
+            len(named), len(set(named)))
 
     def lanes():
         got, short = presses()[-10:], collections.Counter()
@@ -1789,8 +1870,8 @@ def chain():
         return size[worst] <= 30_000 and min(size.values()) > 0, "%d reads, the largest %d bytes: %s" % (len(size), size[worst], worst)
     print("THE CHAIN on %s, main at %s" % (now.strftime("%Y-%m-%d %H:%MZ"), git("log", "-1", "--format=%h", "origin/main")[0]))
     for name, read_ in (("calculator data", bot), ("calculator's system", board), ("documents and page", documents),
-                        ("the roles' reads", reads), ("calculator journal", journal),
-                        ("copy test", copy), ("press lanes", lanes), ("answers and hunts", hunts), ("price and models", price),
+                        ("the roles' reads", reads), ("copy test", copy), ("the whales' places", whale_places),
+                        ("press lanes", lanes), ("answers and hunts", hunts), ("price and models", price),
                         ("the server's units", units), ("searches", searches), ("closed trades", trades), ("work outside main", work),
                         ("workflow actions", actions), ("the run's CLI", cli), ("calendar", calendar)):
         try:
@@ -1878,7 +1959,8 @@ def attempt(folder, path, holdout, to):
 
 def main():
     ap = argparse.ArgumentParser(description="the proof bench")
-    ap.add_argument("mode", choices=("fetch", "rule", "markets", "try", "replay", "watch", "whales", "copytest", "chain"))
+    ap.add_argument("mode", choices=("fetch", "rule", "limits", "markets", "try", "replay", "watch", "whales", "places", "copytest",
+                                     "chain"))
     ap.add_argument("folder", nargs="?")
     ap.add_argument("file", nargs="?")
     ap.add_argument("--to", type=date.fromisoformat, default=datetime.now(timezone.utc).date() - timedelta(2))
@@ -1895,6 +1977,8 @@ def main():
         fetch(a.folder, a.to)
     elif a.mode == "rule":
         rule(a.folder, a.to)
+    elif a.mode == "limits":
+        limits(a.folder, a.to)
     elif a.mode == "markets":
         markets(a.folder)
     elif a.mode == "replay":
@@ -1903,6 +1987,8 @@ def main():
         watch(a.folder, a.to)
     elif a.mode == "whales":
         whales(a.folder, a.to)
+    elif a.mode == "places":
+        places(a.folder, a.to)
     elif a.file:
         attempt(a.folder, a.file, a.holdout, a.to)
     else:
