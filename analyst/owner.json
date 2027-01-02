@@ -1,8 +1,8 @@
 {
-  "v": 7,
+  "v": 8,
   "k": "owner",
-  "updated": "2027-01-01",
-  "rule": "capital and risk are the owner's own facts: he declared the capital and delegated the risk policy to the Architect on 2026-09-30, and on 2026-10-01 asked that size follow the quality of the setup rather than be restricted by default. An object graded strong is sized at risk_pct_strong, one graded medium at risk_pct_medium, and either is multiplied by risk_mult_high where the exceptional-risk label prints (ANALYST-INSTRUCTIONS.md sections 2, 4 and 8). The capital changes only on his declaration of his account size; the policy changes only by an owner decision or at the scorecard gate of SYSTEM-MAP-CRYPTOCALCUL.md section 10. The engine reads this file and never writes it. A vectors entry is a hypothesis with no authority: it is resolved against a primary source or reported unresolved with the host that was read. Since v4 (2026-11-18) the card block sizes every card of the analysis answer by the owner's decisions of that day: a margin by rank between margin_min_usdt and margin_max_usdt, the larger margin for the stronger card, the leverage the rank's risk allows on it and never one at which the stop fills after liquidation, up to his own lev_max of 15 (ANALYST-INSTRUCTIONS.md sections 2, 4 and 8). Since v5 (2026-11-21, the owner's own rule) the leverage never falls under lev_min of 3, and portfolio_max_pct left with the portfolio line he struck out. The risk block keeps sizing the scorecard and the paper test unchanged, so their records do not restart; risk_mult_high halves a card's risk where the exceptional-risk label prints. Since v6 (2026-11-26) the other tier sizes by rank as the strong one does: margin_other_usdt and risk_other_pct are lists, a rank past a list taking its last value, and the first risk prices the record's R. Since v7 (2027-01-01, the owner's decision that the search for whales never stops) whales names the Hyperliquid accounts his whale bot follows beside the copy test's two picks, each a candidate with its number there and the day it is followed from (map section 10); no analysis reads them.",
+  "updated": "2027-01-02",
+  "rule": "capital and risk are the owner's own facts: he declared the capital and delegated the risk policy to the Architect on 2026-09-30, and on 2026-10-01 asked that size follow the quality of the setup rather than be restricted by default. An object graded strong is sized at risk_pct_strong, one graded medium at risk_pct_medium, and either is multiplied by risk_mult_high where the exceptional-risk label prints (ANALYST-INSTRUCTIONS.md sections 2, 4 and 8). The capital changes only on his declaration of his account size; the policy changes only by an owner decision or at the scorecard gate of SYSTEM-MAP-CRYPTOCALCUL.md section 10. The engine reads this file and never writes it. A vectors entry is a hypothesis with no authority: it is resolved against a primary source or reported unresolved with the host that was read. Since v4 (2026-11-18) the card block sizes every card of the analysis answer by the owner's decisions of that day: a margin by rank between margin_min_usdt and margin_max_usdt, the larger margin for the stronger card, the leverage the rank's risk allows on it and never one at which the stop fills after liquidation, up to his own lev_max of 15 (ANALYST-INSTRUCTIONS.md sections 2, 4 and 8). Since v5 (2026-11-21, the owner's own rule) the leverage never falls under lev_min of 3, and portfolio_max_pct left with the portfolio line he struck out. The risk block keeps sizing the scorecard and the paper test unchanged, so their records do not restart; risk_mult_high halves a card's risk where the exceptional-risk label prints. Since v6 (2026-11-26) the other tier sizes by rank as the strong one does: margin_other_usdt and risk_other_pct are lists, a rank past a list taking its last value, and the first risk prices the record's R. Since v8 (2027-01-02, his words of that day: ten whales watched at most, the best four kept, the best first) places names the Hyperliquid accounts his whale bot follows in the order of their places: the first four are told live, the rest are the reserve; since is the day each is followed from, for the copy test's two picks the test's own. The order is the Architect's, set at each monthly audit by the trades of each (map section 10, row «Which whales to follow»); no analysis reads it. whales is the list the bot read before TZ-112 and leaves with the next edit.",
   "capital": {
     "usdt": 30000,
     "asof": "2026-11-06"
@@ -63,6 +63,48 @@
       "address": "0xc9ac7d67d204257cb1063c710630c676e05fb378",
       "rank": 4,
       "since": "2027-01-01"
+    }
+  ],
+  "places": [
+    {
+      "address": "0xc9ac7d67d204257cb1063c710630c676e05fb378",
+      "since": "2027-01-01"
+    },
+    {
+      "address": "0x3e6805e8694bb2b717a828c1bfa32df5d6580cc9",
+      "since": "2027-01-01"
+    },
+    {
+      "address": "0x8fc7c0442e582bca195978c5a4fdec2e7c5bb0f7",
+      "since": "2026-10-17"
+    },
+    {
+      "address": "0xa5fd942d4badbab4fe84a9e10f565dd40d5f15ff",
+      "since": "2026-10-17"
+    },
+    {
+      "address": "0x643430283b19fa5bd70a1138b495c2b43523cdd5",
+      "since": "2027-01-02"
+    },
+    {
+      "address": "0x2fcb6898d5a0623de19c3691904927685014c4d8",
+      "since": "2027-01-02"
+    },
+    {
+      "address": "0x24555b39d91e53c4c7811219ece75b15fd9eabc3",
+      "since": "2027-01-02"
+    },
+    {
+      "address": "0x2bdf0cb47d8c06488022852e9048ef1f7eef9f2a",
+      "since": "2027-01-02"
+    },
+    {
+      "address": "0x6e4d47dad1e97833f4ecb0ef56347ba8e6fd1c0e",
+      "since": "2027-01-02"
+    },
+    {
+      "address": "0x69b05701f8175c276ecd0138387a197948e240bb",
+      "since": "2027-01-02"
     }
   ]
 }
