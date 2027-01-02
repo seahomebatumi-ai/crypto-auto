@@ -123,10 +123,8 @@ T_ENTRY = "**{n}. {dot} {side} {sym}** \u00b7 \u043e\u0446\u0435\u043d\u043a\u04
 T_OFF = " \u00b7 \u0432\u043d\u0435 \u0441\u043f\u0438\u0441\u043a\u0430"
 T_PART = (" \u00b7 \u043e\u0446\u0435\u043d\u043a\u0430 "
           "\u043d\u0435\u043f\u043e\u043b\u043d\u0430\u044f")
-T_WILD = (" \u00b7 \u0432\u043e\u043b\u0430\u0442\u0438\u043b\u044c\u043d\u043e\u0441\u0442\u044c "
-          "\u0432\u044b\u0448\u0435 \u043f\u0440\u0435\u0434\u0435\u043b\u0430")
-T_LONG = (" \u00b7 \u0442\u0430\u043a\u0438\u0435 \u043b\u043e\u043d\u0433\u0438 \u0442\u0435\u0440\u044f\u044e\u0442 "
-          "\u0441 2024")
+T_WILD = " \u00b7 " + order.WILD_RU
+T_LONG = " \u00b7 " + order.LONG_RU
 T_LATE = " \u00b7 \u0432\u0445\u043e\u0434 \u0431\u044b\u043b {date}"
 T_LEVELS = "\u0432\u0445\u043e\u0434 `{entry}` \u00b7 \u0441\u0442\u043e\u043f `{stop}` ({dist}%)"
 T_TARGET = " \u00b7 \u0446\u0435\u043b\u044c `{target}` ({tdist}%)"
@@ -164,17 +162,8 @@ T_WHEN = ("\u0412\u0445\u043e\u0434 \u2014 \u043f\u043e \u0440\u044b\u043d\u043a
           "\u0442\u0435\u0447\u0435\u043d\u0438\u0435 \u0434\u043d\u044f, \u043f\u043e\u043a\u0430 "
           "\u0446\u0435\u043d\u0430 \u043d\u0435 \u0434\u043e\u0448\u043b\u0430 \u0434\u043e "
           "\u0441\u0442\u043e\u043f\u0430.")
-T_STARS = ("\u2605\u2605\u2605 \u0441\u0438\u043b\u044c\u043d\u044b\u0439 \u0432\u0445\u043e\u0434 "
-           "\u00b7 \u2605\u2605 \u0441\u0440\u0435\u0434\u043d\u0438\u0439 \u00b7 \u2605 "
-           "\u0441\u043b\u0430\u0431\u044b\u0439: \u0432 \u0430\u0440\u0445\u0438\u0432\u0435 "
-           "\u0442\u0430\u043a\u0438\u0435 \u0442\u0435\u0440\u044f\u043b\u0438, "
-           "\u0440\u0430\u0437\u043c\u0435\u0440 \u043d\u0435 \u0434\u0430\u044e.")
-T_TOP = ("\u041c\u0435\u0441\u0442\u0430 \u2014 \u043f\u043e \u043e\u0446\u0435\u043d\u043a\u0435. "
-         "\u0411\u0435\u0440\u0438\u0442\u0435 \u0441\u0432\u0435\u0440\u0445\u0443: "
-         "\u043c\u043e\u043d\u0435\u0442\u044b \u0445\u043e\u0434\u044f\u0442 "
-         "\u0432\u043c\u0435\u0441\u0442\u0435, \u0438 \u0432\u0441\u0451 "
-         "\u0441\u0440\u0430\u0437\u0443 \u2014 \u043e\u0434\u043d\u0430 "
-         "\u0431\u043e\u043b\u044c\u0448\u0430\u044f \u0441\u0442\u0430\u0432\u043a\u0430.")
+T_STARS = order.STARS_RU
+T_TOP = order.TOP_RU + "."
 # The coins outside the list: their events on one line a kind, and their own count.
 W_SCALED = ("\U0001f3af **\u0426\u0435\u043b\u044c \u0432\u0437\u044f\u0442\u0430, \u0432\u043d\u0435 "
             "\u0441\u043f\u0438\u0441\u043a\u0430** (\u043f\u043e\u043b\u043e\u0432\u0438\u043d\u0430 "
@@ -219,7 +208,6 @@ F_FOOT = ("\u041a\u0430\u043d\u0434\u0438\u0434\u0430\u0442 \u2014 \u0435\u0449\
 SIDE = {1: "\u043b\u043e\u043d\u0433", -1: "\u0448\u043e\u0440\u0442"}
 SIDE_HEAD = {1: "\u041b\u043e\u043d\u0433", -1: "\u0428\u043e\u0440\u0442"}
 DOT = {1: "\U0001f7e2", -1: "\U0001f534"}
-STARS = {"high": "\u2605\u2605\u2605", "middle": "\u2605\u2605", "low": "\u2605"}
 WHY = {"stop": "\u043f\u043e \u0441\u0442\u043e\u043f\u0443", "channel": "\u043f\u043e \u043f\u0440\u0430\u0432\u0438\u043b\u0443 \u0432\u044b\u0445\u043e\u0434\u0430"}
 MINUS = "\u2212"
 
@@ -327,8 +315,8 @@ def entry_lines(n, o):
     """An entry: its place, its side, its score; its entry, its stop and its target; its size. A low one stands on one line,
     its entry and its stop, and has no size."""
     side, far = side_of(o), lambda price: signed((price / o["entry"] - 1) * 100, 1)
-    head = T_ENTRY.format(n=n, dot=DOT[side], side=SIDE_HEAD[side], sym=name(o["symbol"]), score=points(o["score"]),
-                          stars=STARS[o["grade"]]) + ("" if o["listed"] else T_OFF) + (T_PART if o["partial"] else "") + (
+    head = T_ENTRY.format(n=n, dot=DOT[side], side=SIDE_HEAD[side], sym=name(o["symbol"]), score=order.points(o["score"]),
+                          stars=order.STARS[o["grade"]]) + ("" if o["listed"] else T_OFF) + (T_PART if o["partial"] else "") + (
         "" if o["entry_due"] else T_LATE.format(date=ddmm(o["entry_date"])))
     levels = T_LEVELS.format(entry=px(o["entry"]), stop=px(o["stop"]), dist=far(o["stop"]))
     if o["grade"] == "low":
@@ -337,12 +325,6 @@ def entry_lines(n, o):
     return [head, levels + T_TARGET.format(target=px(o["target"]), tdist=far(o["target"]))] + (
         [T_SIZE.format(margin="%d" % round(size["margin"]), lev=size["lev"], loss="%d" % round(size["loss"]),
                        share="%.1f" % (size["loss"] / size["capital"] * 100))] if size else [])
-
-
-def points(score):
-    """The score as it prints, 0 to 100, rounded to the nearest that keeps its grade."""
-    near = int(math.floor(score * 100 + 0.5))
-    return next(n for n in (near, near + 1, near - 1) if order.grade(n / 100) == order.grade(score))
 
 
 def majors_first(rows):
@@ -382,7 +364,7 @@ def by_grade(placed, rows):
     """What the entries told since TZ-112 came to, by the grade each was told with, the list's and the others' together: the
     order's own forward record. ([(stars, closed, R)], the day of the first entry told)."""
     grade = {row_name(p): p["grade"] for p in placed}
-    return [(STARS[g], sum(1 for r in rows if grade.get(row_name(r)) == g),
+    return [(order.STARS[g], sum(1 for r in rows if grade.get(row_name(r)) == g),
              sum(r["r"] for r in rows if grade.get(row_name(r)) == g)) for g in ("high", "middle", "low")], min(
         (day(p["t_entry"]) for p in placed), default=None)
 
@@ -395,9 +377,7 @@ def compose(asof, baseline, entries, scaled, closing, closed, rows, open_rows, m
     The baseline also prints every position of the list with its stop and its target. A symbol of the list unread today is
     named, for the count leaves it out."""
     blocks, low = [[(T_HEAD_BASE if baseline else T_HEAD).format(d=ddmm(asof))]], []
-    n, last = 0, None
-    for o in entries:                     # entries that print one score share one place, the owner's rule
-        last, n = (o["grade"] == "low", points(o["score"])), n + ((o["grade"] == "low", points(o["score"])) != last)
+    for n, o in zip(order.numbers([(o["grade"] == "low", order.points(o["score"])) for o in entries]), entries):
         if o["grade"] == "low":
             low += entry_lines(n, o)
         else:
@@ -558,9 +538,8 @@ def card_trade(card, bars, minutes, plan, sent):
     minute its answer reached main, `sent` (TZ-85), and the plan's replay of those bars, (trades, position) of
     book.replay at SCALE_R: ("waiting", None) while the freeze day has not closed, ("lapsed", None) where the card
     made no trade the owner could take, else ("open", position) or ("closed", trade). No card fills before the
-    owner read it: a `now` card at the first minute's open after `sent`, unless that price stands past its void
-    price -- `STOP_ATR / 2` atr20 inside its stop, its «не выше / не ниже» line, atr20 the book's on the days before
-    the freeze day -- or at or past its target; a `limit` card at its limit on the first of those minutes that
+    owner read it: a `now` card at the first minute's open after `sent`, unless that price stands at or past its stop
+    or its target (TZ-113: no line stands before the stop); a `limit` card at its limit on the first of those minutes that
     reaches it before the next recalculation, the day's end, or at that minute's open where it opened beyond, unless
     that fill stands at or past its stop; a `wait` card is the plan's own entry on its side at the next open, which
     the book makes only where the freeze day closed beyond the trigger, unless that open came before `sent`. An
@@ -587,12 +566,8 @@ def card_trade(card, bars, minutes, plan, sent):
     if sent >= day0 + book.DAY_MS - MINUTE_MS or not minutes:
         return "lapsed", None
     if card["kind"] == "now":
-        a = book.atr(bars, k - 1) if k > 0 else None
-        if not a:
-            raise ValueError("no atr20 on the days before the freeze day")
         fill, t_fill, later, toward = minutes[0][1], minutes[0][0], minutes, None
-        void = card["stop"] + side * book.STOP_ATR / 2 * a
-        if side * (fill - void) < 0 or side * (card["target"] - fill) <= 0:
+        if side * (fill - card["stop"]) <= 0 or side * (card["target"] - fill) <= 0:
             return "lapsed", None
     else:
         j = next((i for i, m in enumerate(minutes)

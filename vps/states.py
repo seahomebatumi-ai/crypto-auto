@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import book  # noqa: E402
 import common  # noqa: E402
+import order  # noqa: E402
 import press  # noqa: E402
 
 FILE = "states.json"
@@ -46,10 +47,11 @@ def last_close(now_ms):
     return stamp(now_ms // book.DAY_MS * book.DAY_MS - book.DAY_MS)
 
 
-def row_of(state):
+def row_of(state, score=None):
     """What index.html reads of one coin's state: the two closes a flat coin waits for; of a position its side, its
-    day, the stop that holds it now and its exit; on the day it is entered also the target, the price past which the
-    entry is too late (book.card_of's void) and what the coin moves in an hour, in USDT (press.vol_hour)."""
+    day, the stop that holds it now and its exit; on the day it is entered also the target, the price half-way to the
+    stop (book.card_of's void), what the coin moves in an hour, in USDT (press.vol_hour), and with its score, what the
+    message prints of it (vps/order.py, TZ-113)."""
     if state["state"] not in ("long", "short"):
         return {k: state[k] for k in ("state", "long_trigger", "short_trigger") if k in state}
     row = {k: state[k] for k in ("state", "entry_date", "exit_level", "entry_due", "exit_due", "scale_date") if k in state}
@@ -57,6 +59,9 @@ def row_of(state):
     if state["entry_due"]:
         row.update(target=state["target"], limit=book.card_of(state, state["entry"])["void"],
                    vol=press.vol_hour(state["atr20"], 1.0))
+        if score is not None:
+            grade = order.grade(score, 1 if state["state"] == "long" else -1)
+            row.update(score=order.points(score), grade=grade, stars=order.STARS[grade])
     return row
 
 
@@ -67,7 +72,11 @@ def read_rows(symbols, now_ms):
             bars, open_now = book.live_bars(symbol, now_ms)
             if stamp(bars[-1][0]) != last_close(now_ms):
                 raise ValueError("its last closed day is " + stamp(bars[-1][0]))
-            return row_of(book.state_of(symbol, bars, open_now, book.SCALE_R)[0])
+            state, score = book.state_of(symbol, bars, open_now, book.SCALE_R)[0], None
+            if state.get("entry_due"):
+                score = order.of_entry(lambda url: json.loads(book._get(url)), symbol, 1 if state["state"] == "long" else -1,
+                                       state["entry"], state["stop"], bars[-1][0] + book.DAY_MS)[0]
+            return row_of(state, score)
         except Exception as exc:
             common.log("states: %s unread, %s: %s" % (symbol, exc.__class__.__name__, exc))
             return None

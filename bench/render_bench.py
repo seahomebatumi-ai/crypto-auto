@@ -283,8 +283,10 @@ function probe107(s) {
             currentSide = side; showOff = true; boardSym = null; CAPTURED['results'] = '';
             update();
             var html = CAPTURED['results'], cards = {}, rows = {}, boards = {}, flips = {};
-            html.split('token-name tap"').slice(1).forEach(function(c){
-                cards[/^[^>]*>([A-Z0-9]+)</.exec(c)[1]] = lines(c);
+            html.split('token-name tap"').forEach(function(c, i, parts){        // a card's badge stands before its name
+                if (!i) return;
+                var one = cards[/^[^>]*>([A-Z0-9]+)</.exec(c)[1]] = lines(c);
+                one.badge = (/<span class="tier-badge"[^>]*>([^<]*)/.exec(parts[i - 1]) || [])[1] || '';
             });
             lastRows.forEach(function(r){
                 if (r.state !== 'ok') return;
@@ -347,7 +349,11 @@ function probe107(s) {
         });
         shot('nobar');
         perpDay = kept;
-        // an event of the registry against the entry's side: confirmed it refuses, disputed it does not
+        // states written before they carried a score: the entry stands all the same
+        var full = SYS.rows; SYS.rows = JSON.parse(JSON.stringify(full));
+        Object.keys(SYS.rows).forEach(function(p){ delete SYS.rows[p].score; delete SYS.rows[p].grade; delete SYS.rows[p].stars; });
+        shot('unscored'); SYS.rows = full;
+        // an event of the registry against the entry's side: confirmed it is said, disputed it is not
         catalystsApply(s.veto); shot('veto');
         catalystsApply(s.disputed); shot('disputed');
         catalystsApply('{"v":1,"items":{}}');
@@ -900,15 +906,17 @@ NOW107 = int(datetime.datetime(2026, 12, 31, 9, tzinfo=datetime.timezone.utc).ti
 CARD107 = {'lev_min': 3, 'lev_max': 15}
 WIDE = 24         # characters beside a label that stand on one line: figures take up to 21, words from 48 on (TZ-109)
 ENTRY_TXT = '\u0412\u0425\u041e\u0414 \u0421\u0415\u0419\u0427\u0410\u0421'                 # ВХОД СЕЙЧАС
-WHY_TXT = {'forming-day': 'стоп системы сегодня сработал', 'half-way': 'цена ушла к стопу, вход упущен',
-           'liquidation': 'волатильность: безопасное плечо ниже 3X', 'target': 'цель системы уже пройдена',
-           'nobar': 'система входит, но свеча дня ещё не прочитана', 'exit': 'система вышла сегодня'}
+WHY_TXT = {'forming-day': 'стоп системы сегодня сработал', 'nobar': 'система входит, но свеча дня ещё не прочитана',
+           'exit': 'система вышла сегодня'}
+LOW_TXT, WILD_TXT = 'в архиве такие входы теряли, размера нет', 'волатильность выше предела, размера нет'
+NEAR_TXT, TAKEN_TXT, EVENT_TXT = 'цена прошла больше половины пути к стопу', 'цель сигнала сегодня уже взята', 'событие против: EVENT'
 LEADS_TXT = 'Открытую позицию ведёт эта строка, всё ниже — расчёт новой сделки.'
 AUGUST_TXT = ('ПРОТИВ СТРУКТУРЫ', 'ВНИМАНИЕ', 'СОЗРЕЕТ', 'ЗАЩИТА ПОЗИЦИИ', 'ОТКУДА ПЛЕЧО', 'Жёстче всего', 'структурн',
               'выше порога', 'в порог ', 'горизонт 7 дней', 'катализаторов')
 SYSTEM_TXT = ('стопом системы', 'стоп системы|', 'Половина на цели', 'от капитала', 'закрой половину', 'даёт система')
 ENTRIES = [('enter', side, m) for side in (1, -1) for m in (0.0, 0.5, -0.5, -0.97, -1.03, 1.9, 3.9, 4.1)]
-KINDS = ENTRIES + [('touched', 1, 0.3), ('touched', -1, 0.3), ('wild', 1, 0.0), ('wild', -1, 0.0), ('flat', 0, 0.3),
+KINDS = ENTRIES + [('touched', 1, 0.3), ('touched', -1, 0.3), ('wild', 1, 0.0), ('wild', -1, 0.0), ('wild', -1, 1.5), ('wilder', 1, 0.0), ('wilder', -1, 0.0),
+                   ('taken', 1, 0.5), ('taken', -1, 0.5), ('flat', 0, 0.3),
                    ('flat', 0, -0.3), ('flat', 0, 0.7), ('hold', 1, 0.1), ('hold', -1, 0.1), ('stopped', -1, 0.1),
                    ('scaled', 1, 0.1), ('exit', 1, 0.0), ('short', 0, 0.0), ('unread', 0, 0.0),
                    ('young', 1, 0.0)]            # entered under ninety days old, as GRAM was on 27.09.2026
@@ -918,8 +926,8 @@ def world107(kind, side, m, rnd, px):
     """(closed bars, today's bar) of a coin whose book stands, at the last close, where `kind` says: ninety quiet days,
     then closes moved by so many quiet days' ranges. m places the price now: in ATR from today's open where the coin is
     entered, in quiet ranges from its close elsewhere."""
-    a = 0.14 if kind == 'wild' else rnd.uniform(0.02, 0.06)
-    moves = {'enter': [0.9], 'young': [0.9], 'touched': [0.9], 'wild': [0.9], 'hold': [0.9, 0.2, -0.1, 0.1], 'stopped': [0.9, 0.2, -0.1, 0.1],
+    a = {'wild': 0.14, 'wilder': 0.34}.get(kind) or rnd.uniform(0.02, 0.06)
+    moves = {'enter': [0.9], 'young': [0.9], 'touched': [0.9], 'taken': [0.9], 'wild': [0.9], 'wilder': [0.9], 'hold': [0.9, 0.2, -0.1, 0.1], 'stopped': [0.9, 0.2, -0.1, 0.1],
              'scaled': [0.9] + [0.7] * 8, 'exit': [0.9] + [0.7] * 8 + [0.05] * 22 + [-1.2]}.get(kind, [])
     days = [(px, px * (1 + a / 2), px * (1 - a / 2), px)] * {'short': 50, 'young': 60}.get(kind, 90)
     c = px
@@ -930,10 +938,12 @@ def world107(kind, side, m, rnd, px):
     bars = [(t0 - (len(days) - i) * DAY,) + d for i, d in enumerate(days)]
     o = c * (1 + side * a / 20)
     st = BOOK.state_of('X', bars, o, BOOK.SCALE_R)[0]
-    now = o + side * m * st['atr20'] if kind in ('enter', 'touched', 'wild') else c * (1 + (side or 1) * m * a)
+    now = o + side * m * st['atr20'] if kind in ('enter', 'touched', 'taken', 'wild', 'wilder') else c * (1 + (side or 1) * m * a)
     hi, lo = max(o, now) * 1.0001, min(o, now) * 0.9999
     if kind in ('touched', 'stopped'):
         hi, lo = (hi, st['stop'] * 0.999) if side > 0 else (st['stop'] * 1.001, lo)
+    if kind == 'taken':                            # the day went to the target and came back
+        hi, lo = (st['target'] * 1.001, lo) if side > 0 else (hi, st['target'] * 0.999)
     return bars, (t0, o, hi, lo, now)
 
 
@@ -953,7 +963,7 @@ def case107(seed):
     cards = PRESS.candidates(names, read, prices, {}, {})
     PRESS.liquidation(cards, CARD107, io.open(HTML, encoding='utf-8').read())
     plan = dict((s, BOOK.state_of(s, worlds[s][0], worlds[s][1][1], BOOK.SCALE_R)[0]) for s in names)
-    rows = dict((s, states.row_of(plan[s])) for s in names if kinds[s][0] != 'unread')
+    rows = dict((s, states.row_of(plan[s], rnd.random())) for s in names if kinds[s][0] != 'unread')
     doc = states.document(rows, [s for s in names if s not in rows], CARD107, NOW107)
     midnight = NOW107 // DAY * DAY
     c.update(name='tz107-%d' % seed, probe=True, now=NOW107, entry=ENTRY_TXT, wide=WIDE, states=json.dumps(doc),
@@ -962,12 +972,11 @@ def case107(seed):
              bars=dict((s, [[t, repr(o), repr(h), repr(l), repr(p), '0'] for t, o, h, l, p in w[0][-89:] + [w[1]]])
                        for s, w in worlds.items()))
     c['bars']['BTCUSDT'] = daily_bars(rnd, 68000.0)
-    target = [s for s in names if plan[s].get('entry_due') and s in rows
-              and (1 if plan[s]['state'] == 'long' else -1) * (rows[s]['target'] - prices[s]) <= 0]
     now = dict((cd['sym'], cd) for cd in cards if cd['kind'] == 'now' and cd['sym'] in rows)
-    trade = sorted(s for s in now if now[s]['refusal'] is None and s not in target)
+    trade = sorted(s for s in now if now[s]['refusal'] is None)
     if trade:
-        x, st = trade[0], plan[trade[0]]
+        x = next(s for s in trade if now[s]['lmax'] > 0 and now[s]['target'] > 0)
+        st = plan[x]
         item = {'d': states.stamp(NOW107 + 3 * DAY), 't': 'EVENT', 'dir': 'short' if st['state'] == 'long' else 'long'}
         c['veto'], c['disputed'] = [json.dumps({'v': 1, 'items': {x[:-4]: [dict(item, conf=w)]}}) for w in ('confirmed', 'disputed')]
         c['touch'] = [x, st['stop'], prices[x]]
@@ -975,7 +984,7 @@ def case107(seed):
                                                      2 * st['stop'] - rows[x]['limit'])]
     else:
         c['veto'] = c['disputed'] = '{"v":1,"items":{}}'
-    return c, dict(names=names, prices=prices, plan=plan, rows=rows, now=now, target=target, trade=trade, today=dict(
+    return c, dict(names=names, prices=prices, plan=plan, rows=rows, now=now, trade=trade, today=dict(
         (s, w[1]) for s, w in worlds.items()))
 
 
@@ -1006,8 +1015,13 @@ def audit107(rec, case, want):
         return gone or ('enter' if st['entry_due'] else 'hold')
 
     def refusal(s):
+        return want['now'][s]['refusal']
+
+    def notes(s):
+        """What the page says beside an entry, as the press's own card has it (TZ-113)."""
         cd = want['now'][s]
-        return cd['refusal'] or ('target' if s in want['target'] else None)
+        return [t for t, due in ((LOW_TXT, rows[s]['grade'] == 'low'), (WILD_TXT, cd['lmax'] < 1 or cd['target'] <= 0), (NEAR_TXT, cd['near']),
+                                 (TAKEN_TXT, cd['taken'])) if due]
 
     def deal(s, side):
         """Whether the press's card of the coin stands unrefused on this side."""
@@ -1024,10 +1038,19 @@ def audit107(rec, case, want):
             flip = live['short' if side == 'long' else 'long']['flips'][s[:-4]]
             for where, got in (('card', card), ('board', b), ('board opened from the other list', flip)):
                 line = text(got['plan']) if got else None
-                exp = ENTRY_TXT + (' не ниже ' if side == 'long' else ' не выше ') + ' \u00b7 '.join(
-                    [usd(rows[s]['limit']), 'СТОП ' + usd(rows[s]['stop']), 'ЦЕЛЬ ' + usd(want['now'][s]['target'])]) if trade else None
+                exp = ' \u00b7 '.join(['%s %s %d' % ('СЛАБЫЙ ВХОД' if rows[s]['grade'] == 'low' else ENTRY_TXT, rows[s]['stars'], rows[s]['score']),
+                                       'СТОП ' + usd(rows[s]['stop'])] + ['ЦЕЛЬ ' + usd(want['now'][s]['target'])] * (
+                                           want['now'][s]['target'] > 0)) + ''.join(
+                                           '\u26a0 ' + t for t in notes(s)) if trade else None
                 ck((line or '').split('Сначала')[0] == (exp or '') and (not trade or 'Анализ рынка' in line),
                    '%s %s: the %s prints %r for %r' % (s, side, where, line, exp))
+            # 24. one score on the entry's day, the order's own: the badge and the board's line name it, and no other card does
+            at = ('#%d' % r['no']) if r['no'] else ''
+            if card and card['badge']:
+                ck(card['badge'].startswith('Сигнал') == trade and (not trade or card['badge'] == ' '.join(
+                    x for x in ('Сигнал', at, '\u2014 %d' % rows[s]['score']) if x)), '%s %s: the badge reads %r' % (s, side, card['badge']))
+            ck(('|Оценка входа|%s%s \u00b7 %d|' % (at + ' \u00b7 ' if at else '', rows[s]['stars'], rows[s]['score']) in b['text']) if trade
+               else 'Оценка входа' not in b['text'], '%s %s: the board scores the entry as %r' % (s, side, b['text'][:400]))
             if not trade and mine and plan[s].get('entry_due') and s in rows:
                 ck(r['why'] == WHY_TXT[refusal(s)], '%s %s is refused for %r, the press for %r' % (s, side, r['why'], refusal(s)))
             ck(b['bad'] == (None if trade else 'нет сделки: ' + r['why']), '%s %s: the board says %r' % (s, side, b['bad']))
@@ -1065,9 +1088,11 @@ def audit107(rec, case, want):
             ck(live['long']['rows'][s[:-4]]['closed'] != up and live['short']['rows'][s[:-4]]['closed'] == up,
                '%s waits on the farther side' % s)
     for sd in ('long', 'short'):
-        order = [live[sd]['rows'][x]['enter'] for x in live[sd]['shown'] if x in live[sd]['rows'] and not live[sd]['rows'][x]['off']]
-        ck(order == sorted(order, reverse=True), 'the %s list opens on a coin the system does not enter' % sd)
-        ck(live[sd]['entries'] == sum(1 for r in live[sd]['rows'].values() if r['action'] == 'trade'), '%s entries over the list' % sd)
+        order = [(live[sd]['rows'][x]['enter'], rows[x + 'USDT']['score'] if live[sd]['rows'][x]['enter'] else 0)
+                 for x in live[sd]['shown'] if x in live[sd]['rows'] and not live[sd]['rows'][x]['off']]
+        ck(order == sorted(order, reverse=True), 'the %s list opens on a coin the system does not enter, or out of the order: %r' % (sd, order[:6]))
+        ck(live[sd]['entries'] == sum(1 for x, r in live[sd]['rows'].items() if r['action'] == 'trade' and rows[x + 'USDT']['grade'] != 'low'),
+           '%s entries over the list' % sd)
         ck(any('фон рынка' in t for t in live[sd]['top']), 'the regime still speaks as a permission')
     top = [t for t in live['none']['top'] if 'СИСТЕМА, закрытие 30.12' in t and t.startswith('<div')]
     held = lambda side: sum(1 for s in listed if s in rows and plan[s]['state'] == side and not plan[s].get('entry_due')           # noqa: E731
@@ -1075,7 +1100,9 @@ def audit107(rec, case, want):
     ck(len(top) == 1 and all('%s %d' % (w, held(k)) in top[0] for w, k in (('в лонге', 'long'), ('в шорте', 'short'), (
         'ждут сигнала', 'flat'))), 'the list says %r' % top)
     enter = [s for s in listed if s in rows and plan[s].get('entry_due')]
-    ck(all('%s %s' % (s[:-4], 'ЛОНГ' if plan[s]['state'] == 'long' else 'ШОРТ') in top[0] for s in enter), 'the list names %r of %r' % (top, enter))
+    said = re.search('входит сегодня: (.*?) \u00b7', top[0])
+    ck(not enter or said and said[1].split(', ')[:len(enter)] == ['%s %s %s' % (s[:-4], 'ЛОНГ' if plan[s]['state'] == 'long' else 'ШОРТ', rows[s]['stars'])
+       for s in sorted(enter, key=lambda s: (-rows[s]['score'], s[:-4]))], 'the list names %r of %r' % (top, enter))
 
     # 21. the board of the trade the system enters is that trade and no other
     for s in listed:
@@ -1091,19 +1118,21 @@ def audit107(rec, case, want):
                 continue
             st, cd, px = rows[s], want['now'][s], want['prices'][s]
             gap, far, qty = abs(px - st['stop']), abs(cd['target'] - px), 300 / px                    # 100 USDT at 3X
-            for line in ('ПОТОЛОК|%dX|Ликвидация остаётся за стопом системы' % min(cd['lmax'], 7),
+            for line in ('ПОТОЛОК|%dX|Ликвидация остаётся за стопом системы' % min(cd['lmax'], 7) if cd['lmax'] else
+                         '|БЕЗ БЕЗОПАСНОГО ПЛЕЧА|Волатильность выше предела.|',
                          'ПОРА ВЫХОДИТЬ|%s|%.1f%% от входа · стоп системы|' % (usd(st['stop']), gap / px * 100),
-                         'Выход по стопу %s|−$%.2f|' % (usd(st['stop']), qty * gap),
-                         'Половина на цели %s|+$%.2f|' % (usd(cd['target']), qty * far * 0.5),
-                         'Риск / прибыль|1 : %.1f|На цели закрой половину' % (far / gap)):
+                         'Выход по стопу %s|−$%.2f|' % (usd(st['stop']), qty * gap)) + ((
+                             'Половина на цели %s|+$%.2f|' % (usd(cd['target']), qty * far * 0.5),
+                             'Риск / прибыль|1 : %.1f|На цели закрой половину' % (far / gap)) if cd['target'] > 0 else (
+                                 'Для такой цены входа у системы нет цели.',)):
                 ck(line in b, '%s %s: the board lost «%s»' % (s, side, line))
     if case.get('own'):
         (x, side, _), (late, own, past) = case['own'][0], rec['own']
         mine = BOOK.card_of(plan[x + 'USDT'], case['own'][1][2])['target']
-        ck('|ВХОД УПУЩЕН|Система входит %s %s.|' % ('не ниже' if side == 'long' else 'не выше', usd(rows[x + 'USDT']['limit'])) in late
-           and 'ПОТОЛОК' not in late and 'выше потолка' in late, '%s entered half-way to its stop: %r' % (x, late[:300]))
+        ck('ПОТОЛОК|' in late and 'УПУЩЕН' not in late, '%s entered half-way to its stop: %r' % (x, late[:300]))
         ck('|Половина на цели %s|' % usd(mine) in own and '|1 : 2.0|' in own, '%s entered at a price of his own: its target is not %s' % (x, usd(mine)))
-        ck('|Для такой цены входа у системы нет цели.|' in past and 'ПОТОЛОК' not in past, '%s entered past its stop' % x)
+        ck('|Для такой цены входа у системы нет цели.|' in past and '|ЦЕНА ЗА СТОПОМ|' in past and 'ПОТОЛОК' not in past,
+           '%s entered past its stop: %r' % (x, past[:300]))
 
     # 22. words beside a label wrap
     for side in ('long', 'short'):
@@ -1127,7 +1156,7 @@ def audit107(rec, case, want):
 
     # 20. what refuses an entry beside the press's card, and what the page asks for
     x = case['touch'][0] if case.get('touch') else None
-    for step, why in (('nobar', WHY_TXT['nobar']), ('veto', 'EVENT'), ('touched', WHY_TXT['forming-day'])):
+    for step, why in (('nobar', WHY_TXT['nobar']), ('touched', WHY_TXT['forming-day'])):
         for s in want['trade']:
             r = rec['seen'][step][plan[s]['state']]['rows'].get(s[:-4])
             if r is None:
@@ -1135,8 +1164,15 @@ def audit107(rec, case, want):
             hit = step == 'nobar' or s == x
             ck(r['action'] == ('none' if hit else 'trade') and (not hit or r['why'] == why), '%s: %s is %s for %r' % (step, s, r['action'], r['why']))
     for s in want['trade']:
-        r = rec['seen']['disputed'][plan[s]['state']]['rows'].get(s[:-4])
-        ck(r is None or r['action'] == 'trade', 'a disputed event refused %s' % s)
+        got = rec['seen']['unscored'][plan[s]['state']]['cards'].get(s[:-4])
+        ck(got is None or (text(got['plan']) or '').startswith(ENTRY_TXT + ' \u00b7 СТОП ') and 'Сигнал' not in got['badge'],
+           '%s without a score: %r' % (s, got))
+    for s in want['trade']:                                          # an event warns beside the trade and refuses none (TZ-113)
+        for step in ('veto', 'disputed'):
+            got = rec['seen'][step][plan[s]['state']]
+            r, line = got['rows'].get(s[:-4]), text(got['cards'].get(s[:-4], {}).get('plan'))
+            ck(r is None or r['action'] == 'trade' and (EVENT_TXT in (line or '')) == (step == 'veto' and s == x),
+               '%s: %s is %r, its line %r' % (step, s, r, line))
     pairs = lambda urls: sorted(set(re.search(r'symbol=([A-Z0-9]+)&', u).group(1) for u in urls if 'klines' in u) & set(want['names']))   # noqa: E731
     ck(rec['askedFirst'][0].startswith('states.json?t=') and len(rec['askedFirst']) > 20, 'the file brings no levels: %r' % rec['askedFirst'][:2])
     ck(rec['askedLive'] == [], 'a day already read is asked for again')

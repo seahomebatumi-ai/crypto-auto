@@ -34,6 +34,11 @@ DAY_MS = 86_400_000
 MONEY_N, CROWD_D = 30, 7            # the days the day's buys are held against, and the days whose funding is counted
 HIGH, LOW = 0.5934, 0.42            # the reference's own thirds
 HUNDRED, USUAL_D, MIN_BARS = 100, 30, 60    # the universe the reference and the reading stand on (ARCHITECT-PROOF.py)
+# What both messages print of it: a grade's stars and their meaning, why a low one has no size, and from which end to take.
+STARS = {"high": "\u2605\u2605\u2605", "middle": "\u2605\u2605", "low": "\u2605"}
+STARS_RU = "\u2605\u2605\u2605 \u0441\u0438\u043b\u044c\u043d\u044b\u0439 \u0432\u0445\u043e\u0434 \u00b7 \u2605\u2605 \u0441\u0440\u0435\u0434\u043d\u0438\u0439 \u00b7 \u2605 \u0441\u043b\u0430\u0431\u044b\u0439: \u0432 \u0430\u0440\u0445\u0438\u0432\u0435 \u0442\u0430\u043a\u0438\u0435 \u0442\u0435\u0440\u044f\u043b\u0438, \u0440\u0430\u0437\u043c\u0435\u0440 \u043d\u0435 \u0434\u0430\u044e."
+WILD_RU, LONG_RU = "\u0432\u043e\u043b\u0430\u0442\u0438\u043b\u044c\u043d\u043e\u0441\u0442\u044c \u0432\u044b\u0448\u0435 \u043f\u0440\u0435\u0434\u0435\u043b\u0430", "\u0442\u0430\u043a\u0438\u0435 \u043b\u043e\u043d\u0433\u0438 \u0442\u0435\u0440\u044f\u044e\u0442 \u0441 2024"
+TOP_RU = "\u041c\u0435\u0441\u0442\u0430 \u2014 \u043f\u043e \u043e\u0446\u0435\u043d\u043a\u0435. \u0411\u0435\u0440\u0438\u0442\u0435 \u0441\u0432\u0435\u0440\u0445\u0443: \u043c\u043e\u043d\u0435\u0442\u044b \u0445\u043e\u0434\u044f\u0442 \u0432\u043c\u0435\u0441\u0442\u0435, \u0438 \u0432\u0441\u0451 \u0441\u0440\u0430\u0437\u0443 \u2014 \u043e\u0434\u043d\u0430 \u0431\u043e\u043b\u044c\u0448\u0430\u044f \u0441\u0442\u0430\u0432\u043a\u0430"
 # The coins whose thirty days are read to find the hundred: the largest by the day's own turnover. Derived from the
 # archive: on the days of 2024-2026 a coin of the hundred stood below the 300th place of its day in 0.08 % of cases.
 FIRST = 300
@@ -98,6 +103,20 @@ def grade(value, side=-1, listed=True):
     if side > 0 and not listed:
         return "low"
     return "high" if value >= HIGH else "low" if value <= LOW else "middle"
+
+
+def points(value):
+    """A score as it prints, 0 to 100, rounded to the nearest that keeps its grade."""
+    near = int(math.floor(value * 100 + 0.5))
+    return next(n for n in (near, near + 1, near - 1) if grade(n / 100) == grade(value))
+
+
+def numbers(keys):
+    """The place each of a row of entries prints, from 1: neighbours that print one key share one, the owner's rule."""
+    out = []
+    for k, key in enumerate(keys):
+        out.append(1 if not k else out[-1] + (key != keys[k - 1]))
+    return out
 
 
 def money_of(rows, side):
