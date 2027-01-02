@@ -1131,9 +1131,9 @@ def figures(past, x):
     got = re.search(r"book holds long (\d+) · short (\d+)", x["final"])
     old = [v for s, v in held.items() if seen[s][1] != "entry"]
     say("the book's head", (int(got[1]), int(got[2])), (old.count(1), old.count(-1)))
-    # the ten signs, their count and the word
+    # the ten signs, their count and the word; the exchange gives the day's change to three decimals, and the press reads it so
     o = middle(one)
-    ind = [band(since(BTC, 14), o * 14 ** 0.5), band(since(BTC, 7), o * 7 ** 0.5), band(since(BTC, 1), o),
+    ind = [band(since(BTC, 14), o * 14 ** 0.5), band(since(BTC, 7), o * 7 ** 0.5), band(round(since(BTC, 1), 3), o),
            "red" if 3 * short >= 2 * len(seen) else "green" if 3 * long >= 2 * len(seen) else "white",
            "red" if max(flows) < 0 else "green" if min(flows) > 0 else "white", *money, *whom,
            band(since("QQQUSDT", 7), 1)]
@@ -1148,20 +1148,20 @@ def figures(past, x):
 
 
 def the_run(flows):
-    """Which of its sign the newest of these sessions is and what it ended, in the answer's words, no session lacking."""
-    into, out = "притока", "оттока"
-    sign = "".join("+" if v > 0 else "-" for v in flows)
+    """Which of its sign the newest of these sessions is and what it ended, in the answer's words, no session lacking; a flow that
+    prints as 0.0 is a day of neither."""
+    words = {"+": "притока", "-": "оттока", "0": "без притока и оттока"}
+    sign = "".join("0" if abs(v) < 5e4 else "+" if v > 0 else "-" for v in flows)
     head = sign[:len(sign) - len(sign.lstrip(sign[0]))]
-    tail = sign[len(head):]
-    word, other = (into, out) if sign[0] == "+" else (out, into)
+    tail, word = sign[len(head):], words[sign[0]]
     if len(head) > 1:
-        return "%s%d-й день %s подряд, %s %s" % ("" if tail else "не меньше чем ", len(head), word, word[:-1],
-                                                 "растёт" if abs(flows[0]) > abs(flows[1]) else "слабеет")
-    if not tail:
+        return "%s%d-й день %s подряд%s" % ("" if tail else "не меньше чем ", len(head), word, "" if sign[0] == "0" else ", %s %s" % (
+            word[:-1], "растёт" if abs(flows[0]) > abs(flows[1]) else "слабеет"))
+    if tail[:1] in ("", "0"):
         return "день " + word
     n = len(tail) - len(tail.lstrip(tail[0]))
-    return "первый день %s после %s%s %s%s" % (word, "" if len(tail) > n else "не меньше чем ", "дня" if n == 1 else "%d дней" % n, other,
-                                               "" if n == 1 else " подряд")
+    return "первый день %s после %s%s %s%s" % (word, "" if len(tail) > n else "не меньше чем ", "дня" if n == 1 else "%d дней" % n,
+                                               words[tail[0]], "" if n == 1 else " подряд")
 
 
 def ranged(bars):
@@ -2021,13 +2021,18 @@ def chain():
         return ago(doc["read"]) <= 31 and bool(ahead), "read %s, %d dates ahead, next %s" % (
             doc["read"], len(ahead), ahead[0]["id"] if ahead else "none")
     def board():
-        """states.json, the calculator's entries (TZ-107): the last close's, whole, and equal to the press's of that close."""
+        """states.json, the calculator's entries (TZ-107): the last close's, whole, and equal to the press's of that close, an
+        entry's score and stars (TZ-113) included where the press scored it. A score apart while every level is equal was read
+        before the funding print of 00:00 was out (map section 10, row «What the next TZ that opens `vps/press.py` carries»)."""
         import states
         doc, day = json.loads(text(states.FILE)), states.last_close(now.timestamp() * 1000)
         rec = next((r for r in reversed(presses()) if any(v.get("asof") == doc["asof"] for v in r["states"].values())), None)
-        both = {s: states.row_of(v) for s, v in rec["states"].items() if s in doc["rows"] and v.get("asof") == doc["asof"]
+        told = {c["sym"]: c["score"] for c in rec["cards"] if c.get("score") is not None} if rec else {}
+        both = {s: states.row_of(v, told.get(s)) for s, v in rec["states"].items() if s in doc["rows"] and v.get("asof") == doc["asof"]
                 and "left" not in v} if rec else {}
-        off = [s for s, v in both.items() if v != doc["rows"][s]]
+        apart = {s: [k for k in sorted({*v, *doc["rows"][s]}) if v.get(k) != doc["rows"][s].get(k) and (
+            s in told or k not in ("score", "grade", "stars"))] for s, v in both.items()}
+        off = ["%s:%s" % (s, ",".join(k)) for s, k in apart.items() if k]
         whole = len(doc["rows"]) == len(writer.payload_symbols(ROOT)) - 1 and not doc["unread"]
         return doc["asof"] == day and whole and not off, "of %s, %d coins, unread %s; %d compared with a press, unequal: %s" % (
             doc["asof"], len(doc["rows"]), " ".join(doc["unread"]) or "none", len(both), " ".join(off) or "none")
