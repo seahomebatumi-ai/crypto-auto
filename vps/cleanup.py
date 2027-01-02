@@ -4,8 +4,8 @@
     cleanup.py [--dry-run]
 
 Removes exactly: the run unit's own record directory's old entries under the run user's
-/var/lib/cryptorun/.claude/projects/, the outbox and requests spools (a .dead
-outbox file ages out like any other), the login and the push spools', and announcements.jsonl. No other
+/var/lib/cryptorun/.claude/projects/, the spools' -- whatever stands in them, a .dead file and what
+common.spooled() set aside included (TZ-112) -- and announcements.jsonl. No other
 directory under any .claude/ and no clone. --dry-run prints what would be
 removed or ended and does neither.
 
@@ -55,16 +55,20 @@ def select_records(entries, now):
 
 
 def remove(path, dry_run):
-    print(("cleanup: would remove %s" if dry_run else "cleanup: remove %s") % path, flush=True)
+    print(("cleanup: would remove %s" if dry_run else "cleanup: remove %s") % ascii(path)[1:-1], flush=True)
     if dry_run:
         return
-    if os.path.isdir(path) and not os.path.islink(path):
-        shutil.rmtree(path)
-    else:
-        os.unlink(path)
+    try:
+        if os.path.isdir(path) and not os.path.islink(path):
+            shutil.rmtree(path)
+        else:
+            os.unlink(path)
+    except (OSError, RecursionError) as exc:      # one that cannot go never keeps the rest
+        print("cleanup: %s stays (%s)" % (ascii(path)[1:-1], exc.__class__.__name__), flush=True)
 
 
-def old_files(directory, max_age_s, now):
+def old_entries(directory, max_age_s, now):
+    """Whatever a spool has held longer than max_age_s. None of them has a directory of its own."""
     try:
         names = sorted(os.listdir(directory))
     except FileNotFoundError:
@@ -72,8 +76,11 @@ def old_files(directory, max_age_s, now):
     out = []
     for name in names:
         path = os.path.join(directory, name)
-        if os.path.isfile(path) and now - os.path.getmtime(path) > max_age_s:
-            out.append(path)
+        try:
+            if now - os.lstat(path).st_mtime > max_age_s:
+                out.append(path)
+        except FileNotFoundError:
+            pass
     return out
 
 
@@ -183,9 +190,9 @@ def main(argv=None):
         kept, removed = len(keep), len(drop)
         for name in drop:
             remove(os.path.join(RUN_RECORDS, name), args.dry_run)
-    outbox = old_files(common.OUTBOX_DIR, OUTBOX_MAX_AGE_S, now)
-    requests = [path for spool in (common.REQUESTS_DIR, common.LOGIN_DIR, common.PUSH_DIR)
-                for path in old_files(spool, REQUEST_MAX_AGE_S, now)]
+    outbox = [path for spool in (common.OUTBOX_DIR, common.COPY_OUTBOX) for path in old_entries(spool, OUTBOX_MAX_AGE_S, now)]
+    requests = [path for spool in (common.REQUESTS_DIR, common.STOP_DIR, common.LOGIN_DIR, common.PUSH_DIR)
+                for path in old_entries(spool, REQUEST_MAX_AGE_S, now)]
     for path in outbox + requests:
         remove(path, args.dry_run)
     trimmed = trim_announcements(ANNOUNCEMENTS, int(now * 1000), args.dry_run)

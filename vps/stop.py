@@ -21,24 +21,6 @@ import common  # noqa: E402
 RUNNING = ("active", "activating", "deactivating", "reloading", "refreshing")
 
 
-def consume(directory, suffix):
-    """Delete every file of directory ending with suffix whose name does not
-    start with "."; returns the count. A missing directory counts 0."""
-    n = 0
-    try:
-        names = os.listdir(directory)
-    except FileNotFoundError:
-        return 0
-    for name in names:
-        if name.endswith(suffix) and not name.startswith("."):
-            try:
-                os.unlink(os.path.join(directory, name))
-                n += 1
-            except FileNotFoundError:
-                pass
-    return n
-
-
 def unit_state(unit):
     """The first line of `systemctl is-active <unit>`'s stdout, stripped; "-" when empty."""
     out = subprocess.run(["systemctl", "is-active", unit], capture_output=True, text=True).stdout
@@ -58,8 +40,8 @@ def main(argv=None):
     parser.add_argument("--unit", default=common.RUN_UNIT)
     parser.add_argument("--spool", default=common.SPOOL_DIR)
     args = parser.parse_args(argv)
-    stops = consume(os.path.join(args.spool, "stop"), ".stop")   # first, so that its path unit cannot loop
-    requests = consume(os.path.join(args.spool, "requests"), ".req")
+    stops = common.consume(os.path.join(args.spool, "stop"), ".stop")   # first, so that its path unit cannot loop
+    requests = common.consume(os.path.join(args.spool, "requests"), ".req")
     before = unit_state(args.unit)
     stop_exit = subprocess.run(["systemctl", "stop", args.unit]).returncode
     reset_exit = subprocess.run(["systemctl", "reset-failed", args.unit], capture_output=True).returncode

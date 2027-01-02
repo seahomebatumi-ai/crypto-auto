@@ -1,5 +1,5 @@
 [Unit]
-Description=Crypto assistant: the whale feed, the copy-trading test's whales to the owner's copy bot
+Description=Crypto assistant: the whale feed, the whales the owner follows to his copy bot
 Wants=network-online.target
 After=network-online.target
 

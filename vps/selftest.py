@@ -55,6 +55,7 @@ import health  # noqa: E402
 import liq  # noqa: E402
 import login  # noqa: E402
 import paper  # noqa: E402
+import order  # noqa: E402
 import press  # noqa: E402
 import push  # noqa: E402
 import radar  # noqa: E402
@@ -3270,7 +3271,7 @@ def section_w_orders(s):
 
 # --- AB: the book's signal and its forward ledger (TZ-79), the plan's (TZ-80), the book held (TZ-81) -------------
 AB_LINE = re.compile(r"score: asof=\d{4}-\d\d-\d\d symbols=\d+ read=\d+ unread=\d+ open=\d+ outside=\d+ opened=\d+ "
-                     r"skipped=\d+ scaled=\d+ closing=\d+ closed=\d+ pending=\d+ late=\d+ disagree=\d+ ledger=\d+ "
+                     r"wide=\d+ scaled=\d+ closing=\d+ closed=\d+ pending=\d+ late=\d+ disagree=\d+ ledger=\d+ "
                      r"plan=\d+ rule=\d+ look=(-|\d+/\d+/\d+) alert=(yes|no) cards=(-|\d+/\d+/\d+)")
 AB_LOOK = re.compile(r"score: forming day=\d{4}-\d\d-\d\d symbols=\d+ read=\d+ unread=\d+ stopped=\d+ scaled=\d+ "
                      r"entries=\d+ alert=(yes|no)")
@@ -3278,6 +3279,14 @@ AB_LOOK_MS = 15 * 3600 * 1000 + 10 * 60 * 1000          # the look's hour: 15:10
 AB_OWN = {"capital_usdt": 30000.0, "risk_pct": 0.5, "side_max_pct": 3.0, "book_max_pct": 5.0}
 AB_TIGHT = {"capital_usdt": 30000.0, "risk_pct": 0.5, "side_max_pct": 0.5, "book_max_pct": 1.0}   # 1 a side, 2 in all
 AB_H8 = 8 * 3600 * 1000
+AB_CARD = {"capital": {"usdt": 30000}, "risk": {"risk_mult_high": 0.5}, "card": {
+    "margin_strong_usdt": [5000], "risk_strong_pct": [3.0], "margin_other_usdt": [2500, 2000, 1500, 1000],
+    "risk_other_pct": [1.5, 1.25, 1.0], "margin_min_usdt": 1000, "margin_max_usdt": 10000, "lev_min": 3, "lev_max": 15}}
+
+
+def ab_wild(world, far=4.0):
+    """The same world with the high and the low of every day `far` from its close: the same signals, a stop further away."""
+    return [(t, o, max(h, c + far), min(l, c - far), c) for t, o, h, l, c in world]
 
 
 def ab_later(world, days):
@@ -3288,11 +3297,19 @@ def ab_later(world, days):
 
 def ab_klines(bars, fill, part=None):
     """What fapi's daily klines answer for these closed bars and a forming day that opened at fill -- or, with
-    part, a forming day that stands at (open, high, low, last)."""
-    closed = [[b[0], str(b[1]), str(b[2]), str(b[3]), str(b[4]), "0", b[0] + book.DAY_MS - 1] for b in bars]
+    part, a forming day that stands at (open, high, low, last). Market buys are 52 % of an even day's turnover and 48 %
+    of an odd one's."""
+    tail = lambda t: ["1000", 9, "0", "520" if t // book.DAY_MS % 2 == 0 else "480", "0"]
+    closed = [[b[0], str(b[1]), str(b[2]), str(b[3]), str(b[4]), "0", b[0] + book.DAY_MS - 1] + tail(b[0]) for b in bars]
     o, h, l, c = part or (fill, fill + 1, fill - 1, fill + 0.25)
-    forming = [bars[-1][0] + book.DAY_MS, str(o), str(h), str(l), str(c), "0", 10 ** 15]
+    forming = [bars[-1][0] + book.DAY_MS, str(o), str(h), str(l), str(c), "0", 10 ** 15] + tail(bars[-1][0] + book.DAY_MS)
     return json.dumps(closed + [forming]).encode()
+
+
+def ab_heads(text):
+    """The entries of a message: (place, side and coin, score, stars, whether it stands off the list)."""
+    return [(int(m[1]), m[2], int(m[3]), m[4], score.T_OFF in line) for line in text.split("\n") for m in [re.match(
+        "\\*\\*(\\d+)\\. \\S+ (.+)\\*\\* \u00b7 \u043e\u0446\u0435\u043d\u043a\u0430 \\*\\*(\\d+)\\*\\* (\u2605+)", line)] if m]
 
 
 def ab_funding(url, rate="0.0001", hole=None):
@@ -3308,7 +3325,10 @@ class AbHost:
     """The exchange and the state directory of one test: worlds maps a symbol to its bars, or to an
     exception its read raises; run(n) reads the day whose forming bar is bar n of every world, each run a
     second after the one before it; look(n, part) looks at that day at 15:10 UTC, each symbol of part standing at
-    its (open, high, low, last)."""
+    its (open, high, low, last). off are the symbols the list does not hold, wide the hundred largest of the day or the
+    exception their read raises, missed those of the first look that did not answer, gone what the exchange trades no more.
+    An alert is read with its blocks joined; raw keeps the last one as it was written."""
+    off, wide, missed, gone, raw = (), (), (), (), ""
 
     def __init__(self, tmp, worlds, funding=ab_funding, own=AB_OWN):
         self.tmp, self.worlds, self.funding, self.own = tmp, worlds, funding, own
@@ -3328,24 +3348,34 @@ class AbHost:
         bars = world[:self.n + self.shift.get(symbol, 0)]
         return ab_klines(bars, world[len(bars)][1] if len(bars) < len(world) else bars[-1][4], self.part.get(symbol))
 
+    def hundred(self, get, now_ms):
+        if isinstance(self.wide, Exception):
+            raise self.wide
+        return list(self.wide), list(self.missed), set(self.worlds) - set(self.gone)
+
     def call(self, argv, n, shift, part, at_ms):
         """(exit code, what it printed, the alerts it wrote) of one score.py call on day n."""
         self.n, self.shift, self.part, self.runs = n, shift or {}, part or {}, self.runs + 1
-        saved = book._get, score.list_symbols, common.OUTBOX_DIR, paper.owner_now, score.log_dir
-        book._get, score.list_symbols, common.OUTBOX_DIR = self.get, lambda: list(self.worlds), self.outbox
+        saved = (book._get, score.list_symbols, common.OUTBOX_DIR, paper.owner_now, score.log_dir, order.hundred,
+                 press.read_owner)
+        book._get, common.OUTBOX_DIR = self.get, self.outbox
+        score.list_symbols = lambda: [x for x in self.worlds if x not in self.off]
         paper.owner_now, score.log_dir = (lambda: self.own), (lambda: os.path.join(self.tmp, "logs"))
+        order.hundred, press.read_owner = self.hundred, lambda tree: AB_CARD
         try:
             with contextlib.redirect_stdout(io.StringIO()) as out:
                 code = score.main(["--state", self.state] + argv, now_ms=n * book.DAY_MS + at_ms + self.runs * 1000)
         finally:
-            book._get, score.list_symbols, common.OUTBOX_DIR, paper.owner_now, score.log_dir = saved
+            (book._get, score.list_symbols, common.OUTBOX_DIR, paper.owner_now, score.log_dir, order.hundred,
+             press.read_owner) = saved
             self.part = {}
         texts = []
         for name in sorted(set(os.listdir(self.outbox)) - self.sent):
             self.sent.add(name)
             with open(os.path.join(self.outbox, name), encoding="utf-8") as fh:
                 doc = json.load(fh)
-            texts.append((doc["kind"], doc["text"]))
+            self.raw = doc["text"]
+            texts.append((doc["kind"], doc["text"].replace("\n\n", "\n")))
         return code, out.getvalue(), texts
 
     def run(self, n, shift=None):
@@ -3437,7 +3467,7 @@ def section_ab(s):
         s.check("baseline: the line reads symbols=2 read=1 unread=1 open=1 outside=0 opened=1 ledger=0 plan=0 rule=0 "
                 "look=- alert=yes",
                 [ab_field(printed, f) for f in ("asof", "symbols", "read", "unread", "open", "outside", "opened",
-                                                "skipped", "scaled", "closing", "closed", "pending", "late", "disagree",
+                                                "wide", "scaled", "closing", "closed", "pending", "late", "disagree",
                                                 "ledger", "plan", "rule", "look", "alert")]
                 == ["1970-03-02", "2", "1", "1", "1", "0", "1", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "-",
                     "yes"])
@@ -3445,29 +3475,31 @@ def section_ab(s):
         s.check("baseline: one alert, of kind alert", len(alerts) == 1 and alerts[0][0] == "alert")
         s.check("baseline: its head names the day the book stands on",
                 text.split("\n")[0] == score.T_HEAD_BASE.format(d="02.03"))
-        s.check("baseline: the entry due today, two lines -- fill and stop 105 - 2 x 2.2; the target 105 + 2 x 4.4, "
-                "and 150 USDT over 4.4 of 105 as 3580 USDT, 1193 of margin at 3x", text.split("\n")[1:3] == [
-                    score.T_ENTRY.format(dot=score.DOT[1], side=score.SIDE_HEAD[1], sym="AAA", entry="105", stop="100.6",
-                                         dist="\u22124.2"),
-                    score.T_PLAN.format(target="113.8", tdist="+8.4")
-                    + score.T_PLAN_SIZE.format(notional="3580", margin="1193", lev=3)])
+        s.check("baseline: the entry due today, three lines -- its place, its side, its score and its stars; fill and stop "
+                "105 - 2 x 2.2, the target 105 + 2 x 4.4; 450 USDT over 4.4 of 105 as 2098 of margin at 5x",
+                text.split("\n")[1:4] == [
+                    score.T_ENTRY.format(n=1, dot=score.DOT[1], side=score.SIDE_HEAD[1], sym="AAA", score="71",
+                                         stars=score.STARS["high"]),
+                    score.T_LEVELS.format(entry="105", stop="100.6", dist="\u22124.2")
+                    + score.T_TARGET.format(target="113.8", tdist="+8.4"),
+                    score.T_SIZE.format(margin="2098", lev=5, loss="450", share="1.5")])
         held_aaa = score.T_HELD.format(dot=score.DOT[1], side=score.SIDE_HEAD[1], sym="AAA", stop="100.6", target="113.8")
         s.check("baseline: no closed trade yet, one open, no second line for the entry printed in full",
                 score.T_SCORE_NONE.format(since="01.01.1970") in text and score.T_OPEN_NOW.format(n=1, nl=1, ns=0, r="+0.00") in text
                 and held_aaa not in text)
-        s.check("under an entry: what the target means, when to enter, the owner's ceilings, each once and in that order",
-                text.split("\n")[-4:] == [score.T_HOW, score.T_WHEN, score.T_LIMIT.format(side_n=6, book_n=10, risk="150"),
-                                          score.T_LEGEND]
-                and "6" in score.T_LIMIT.format(side_n=6, book_n=10, risk="150"))
+        s.check("under an entry: what the target means, when to enter, what the stars and the places are, each once, in that "
+                "order, and no ceiling anywhere",
+                text.split("\n")[-5:] == [score.T_HOW, score.T_WHEN, score.T_STARS, score.T_TOP, score.T_LEGEND]
+                and "\u041b\u0438\u043c\u0438\u0442" not in text and "\u043b\u0438\u043c\u0438\u0442" not in text)
         s.check("baseline: the legend of R is printed once, and on no later alert",
                 text.split("\n").count(score.T_LEGEND) == 1)
         s.check("baseline: no ledger file is written while no trade has closed",
                 ledger is None and h.ledger(score.PLAN) is None and h.ledger(score.HELD) is None)
         s.check("record keys v k ts asof since symbols unread ceilings held open outside closed pending late disagree "
-                "look plan rule cards, in order",
+                "look plan rule cards wide_unread, in order",
                 record is not None and list(record) == ["v", "k", "ts", "asof", "since", "symbols", "unread", "ceilings",
                                                         "held", "open", "outside", "closed", "pending", "late",
-                                                        "disagree", "look", "plan", "rule", "cards"])
+                                                        "disagree", "look", "plan", "rule", "cards", "wide_unread"])
         s.check("a day nobody looked at carries no look's count", record is not None and record["look"] is None)
         s.check("record v 3, k score, asof the last closed day, the unread symbol named, the ceilings 6 and 10, the "
                 "book's one span: the long due at the open, standing",
@@ -3542,12 +3574,11 @@ def section_ab(s):
         text = alerts[0][1] if alerts else ""
         s.check("an alert after the baseline with no entry carries no legend, no held position and no line about entries",
                 score.T_LEGEND not in text and held_aaa not in text and "AAA** \u00b7 " + score.T_HELD.split("** \u00b7 ")[1].split("`")[0] not in text
-                and score.T_HOW not in text and score.T_WHEN not in text and score.T_LIMIT.split("{")[0] not in text)
+                and score.T_HOW not in text and score.T_WHEN not in text and score.T_TOP not in text)
         s.check("the close is told with the plan's R, and the plan's record follows it",
                 len(alerts) == 1 and text.split("\n")[1] == score.T_CLOSED.format(
                     sym="AAA", side=score.SIDE[1], why=score.WHY["channel"], r=score.signed(want_plan, 2))
-                and score.T_SCORE.format(since="01.01.1970", n=1, total=score.signed(want_plan, 2), wins=1) in text
-                and score.T_GROUPS.format(n1=0, r1="+0.00", n2=1, r2=score.signed(want_plan, 2)) in text)
+                and score.T_SCORE.format(since="01.01.1970", n=1, total=score.signed(want_plan, 2), wins=1) in text)
         s.check("the record totals the book held, the plan and the rule apart: one trade each, a null profit factor "
                 "where nothing lost",
                 record["closed"]["all"]["n"] == 1 and record["closed"]["all"]["pf"] is None
@@ -3617,23 +3648,22 @@ def section_ab(s):
         s.check("the stopped short: its row closes at the open beyond the stop, the short receiving three prints",
                 rows.get("BTCUSDT", {}).get("why") == "stop" and rows["BTCUSDT"]["exit"] == 103.0
                 and rows["BTCUSDT"]["side"] == -1 and abs(rows["BTCUSDT"]["r"] - want_short) < eps)
-        s.check("a trade stopped on its entry day has no span: its R carries no funding, and no print is asked for",
+        s.check("a trade stopped on its entry day has no span: its R carries no funding, and no print after its entry is asked",
                 abs(rows.get("DAYUSDT", {}).get("r", 0) - want_day) < eps
-                and not [u for u in h.urls if "fundingRate" in u and "DAYUSDT" in u])
+                and [int(re.search(r"endTime=(\d+)", u)[1]) - 61 * book.DAY_MS for u in h.urls
+                     if "fundingRate" in u and "DAYUSDT" in u] == [59999])
         text = alerts[0][1] if alerts else ""
         s.check("one alert carries the long opened today and both closes, a line each",
                 len(alerts) == 1
-                and score.T_ENTRY.format(dot=score.DOT[1], side=score.SIDE_HEAD[1], sym="BTC", entry="103", stop="97.9",
-                                         dist="\u22125.0") in text.split("\n")
+                and [x[:2] for x in ab_heads(text)] == [(1, score.SIDE_HEAD[1] + " BTC")]
+                and text.split("\n")[2].startswith(score.T_LEVELS.format(entry="103", stop="97.9", dist="\u22125.0"))
                 and score.T_CLOSED.format(sym="BTC", side=score.SIDE[-1], why=score.WHY["stop"],
                                           r=score.signed(want_short, 2)) in text.split("\n")
                 and score.T_CLOSED.format(sym="DAY", side=score.SIDE[1], why=score.WHY["stop"],
                                           r=score.signed(want_day, 2)) in text.split("\n"))
         s.check("the five named symbols are totalled apart from the others",
                 record["closed"]["majors"]["n"] == 1 and record["closed"]["others"]["n"] == 1
-                and record["closed"]["all"]["n"] == 2
-                and score.T_GROUPS.format(n1=1, r1=score.signed(want_short, 2), n2=1, r2=score.signed(want_day, 2))
-                in text)
+                and record["closed"]["all"]["n"] == 2)
         s.check("no number of the alert carries a float's tail or an exponent, and no symbol its USDT",
                 all(re.fullmatch(r"\d+(\.\d{1,8})?", span) for span in re.findall(r"`([^`]*)`", text))
                 and "BTCUSDT" not in text and "DAYUSDT" not in text and "e-" not in text
@@ -3718,19 +3748,16 @@ def section_ab(s):
             json.dump({"v": 2, "k": "score", "ts": "1970-03-02T00:10:00Z", "asof": "1970-03-01"}, fh)
         code, printed, alerts, ledger, record = h.run(70)
         text = alerts[0][1] if alerts else ""
-        s.check("after TZ-80's record: an entry since its day prints in full, with its target, the majors first",
-                text.split("\n")[1:3] == [score.T_ENTRY.format(dot=score.DOT[1], side=score.SIDE_HEAD[1], sym="BTC",
-                                                                entry="105", stop="100.6", dist="\u22124.2")
-                                          + score.T_LATE.format(date="03.03"),
-                                          score.T_PLAN.format(target="113.8", tdist="+8.4")
-                                          + score.T_PLAN_SIZE.format(notional="3580", margin="1193", lev=3)])
+        s.check("after TZ-80's record: an entry since its day prints in full and late; two of one score stand by their names",
+                [x[1:3] for x in ab_heads(text)] == [(score.SIDE_HEAD[1] + " AAA", 71), (score.SIDE_HEAD[1] + " BTC", 71)]
+                and text.count(score.T_LATE.format(date="03.03")) == 2)
         with open(os.path.join(h.state, score.RECORD), "w", encoding="utf-8") as fh:
             json.dump({"v": 2, "k": "score", "ts": "1970-03-05T00:10:00Z", "asof": "1970-03-04"}, fh)
         code, printed, alerts, ledger, record = h.run(70)
         text = alerts[0][1] if alerts else ""
         s.check("after TZ-80's record: a position it had told prints on one line, its target reached and the rest's stop",
                 score.T_HELD_DONE.format(dot=score.DOT[1], side=score.SIDE_HEAD[1], sym="BTC", stop="105")
-                in text.split("\n") and score.T_ENTRY.split("**")[0] not in "\n".join(text.split("\n")[1:2]))
+                in text.split("\n") and ab_heads(text) == [])
         # The owner's file unreadable: no ceilings, so no book -- nothing read, written or told (TZ-81).
         h = AbHost(os.path.join(tmp, "j"), {"AAAUSDT": long_world, "ETHUSDT": long_world}, own=None)
         code, printed, alerts, ledger, record = h.run(61)
@@ -3738,17 +3765,16 @@ def section_ab(s):
                 code == 6 and printed == "score: the owner's ceilings are unread, nothing written\n" and h.urls == []
                 and alerts == [] and os.listdir(h.state) == [])
         code, printed, alerts, looked = h.look(61)
-        s.check("the owner's file unreadable at the look: exit 6, one line, nothing read, written or told",
-                code == 6 and printed == "score: forming day=1970-03-03 the owner's ceilings are unread, nothing written\n"
-                and h.urls == [] and alerts == [] and os.listdir(h.state) == [])
-        # Majors first among the day's entries.
-        h = AbHost(os.path.join(tmp, "j2"), {"AAAUSDT": long_world, "ETHUSDT": long_world})
+        s.check("the look asks no ceiling: with the owner's file unreadable it reads, and has nothing to tell",
+                code == 0 and alerts == [] and looked is not None and h.urls != [])
+        h = AbHost(os.path.join(tmp, "j2"), {"AAAUSDT": long_world, "ETHUSDT": long_world, "WILDUSDT": ab_wild(long_world)})
         h.run(60)
         code, printed, alerts, ledger, record = h.run(62)
         text = alerts[0][1] if alerts else ""
-        heads = [x for x in text.split("\n") if x.startswith(score.DOT[1] + " **")]
-        s.check("the day's entries print BTC ETH SOL BNB XRP first, then the others in the list's order",
-                [x.split("**")[1] for x in heads] == [score.SIDE_HEAD[1] + " ETH", score.SIDE_HEAD[1] + " AAA"])
+        s.check("the day's entries stand by their scores and not by their size or their place in the list: the one whose stop "
+                "is furthest last",
+                [x[1] for x in ab_heads(text)] == [score.SIDE_HEAD[1] + " AAA", score.SIDE_HEAD[1] + " ETH", score.SIDE_HEAD[1] + " WILD"]
+                and ab_heads(text)[2][2] < 71)
         # The look at the day still forming (TZ-80): what the day has done, and what its close would do.
         h = AbHost(os.path.join(tmp, "n"), {"AAAUSDT": long_world, "BTCUSDT": short_world, "BADUSDT": OSError("refused")})
         h.run(60)
@@ -3776,15 +3802,14 @@ def section_ab(s):
                     score.F_ENTRY_PLAN.format(stop="99.3", target="111.9")])
         s.check("the look: a candidate is named one, and the last line says the close alone confirms it",
                 text.split("\n")[5:] == [score.F_FOOT] and text.count(score.F_ENTRY.split("{side}")[0]) == 2
-                and score.T_ENTRY.split("{entry}")[0].split("\u00b7")[1] not in text
-                and score.T_PLAN_SIZE.split("`")[0] not in text)
+                and ab_heads(text) == [] and score.T_SIZE.split("`")[0] not in text)
         s.check("the look's record: keys v k ts day symbols unread stopped scaled entries, in order, mode 0640",
                 looked is not None and list(looked) == ["v", "k", "ts", "day", "symbols", "unread", "stopped", "scaled",
                                                         "entries"]
                 and os.stat(os.path.join(h.state, score.FORMING, "1970-03-02.json")).st_mode & 0o7777 == 0o640)
-        s.check("the look's record: v 2, k score-forming, its day, the unread symbol, the entries it named with their sides",
+        s.check("the look's record: v 3, k score-forming, its day, the unread symbol, the entries it named with their sides",
                 looked is not None and (looked["v"], looked["k"], looked["day"], looked["symbols"], looked["unread"])
-                == (2, "score-forming", "1970-03-02", 3, ["BADUSDT"])
+                == (3, "score-forming", "1970-03-02", 3, ["BADUSDT"])
                 and looked["entries"] == [{"symbol": "BTCUSDT", "side": -1}, {"symbol": "AAAUSDT", "side": 1}]
                 and (looked["stopped"], looked["scaled"]) == ([], [])
                 and looked["ts"] == "1970-03-02T15:10:02Z")
@@ -3806,8 +3831,7 @@ def section_ab(s):
         s.check("the close after it: both candidates are entries, and the close counts the look -- 2 of 2 named, 2 made",
                 code == 0 and ab_field(printed, "look") == "2/2/2" and record["look"] == {"named": 2, "hit": 2, "entries": 2}
                 and ab_field(printed, "opened") == "2"
-                and [x.split("**")[1] for x in text.split("\n") if x.startswith((score.DOT[1], score.DOT[-1]))]
-                == [score.SIDE_HEAD[-1] + " BTC", score.SIDE_HEAD[1] + " AAA"])
+                and [x[1:3] for x in ab_heads(text)] == [(score.SIDE_HEAD[1] + " AAA", 71), (score.SIDE_HEAD[-1] + " BTC", 64)])
         code, printed, alerts, looked = h.look(63, {"BTCUSDT": (103.0, 104.0, 102.0, 103.0), "AAAUSDT": (107.0, 109.0, 106.0, 108.0)})
         s.check("a stop of an earlier day is not the look's to tell, nor an entry made at today's open a candidate",
                 code == 0 and alerts == [] and (looked["stopped"], looked["entries"]) == ([], [])
@@ -3888,34 +3912,31 @@ def section_ab(s):
                     and book.live_bars("AAAUSDT", 61 * book.DAY_MS + AB_LOOK_MS) == (bars, 105.0))
         finally:
             book._get = saved_get
-        # A look TZ-80 wrote (v 1) named the plan's entries, not the book's: the close counts no look of it.
+        # A look written before TZ-112 (v 2) named the book's entries alone: the close counts no look of it.
         h = AbHost(os.path.join(tmp, "w"), {"AAAUSDT": long_world})
         h.run(60)
         os.makedirs(os.path.join(h.state, score.FORMING))
         with open(os.path.join(h.state, score.FORMING, "1970-03-02.json"), "w", encoding="utf-8") as fh:
-            json.dump({"v": 1, "k": "score-forming", "day": "1970-03-02",
+            json.dump({"v": 2, "k": "score-forming", "day": "1970-03-02",
                        "entries": [{"symbol": "AAAUSDT", "side": 1}]}, fh)
         code, printed, alerts, ledger, record = h.run(61)
-        s.check("a look of TZ-80's record (v 1) is counted by no close", ab_field(printed, "look") == "-"
+        s.check("a look of TZ-81's record (v 2) is counted by no close", ab_field(printed, "look") == "-"
                 and record["look"] is None and ab_field(printed, "opened") == "1")
-        # The book held under the owner's ceilings (TZ-81): one a side and two in all.
+        # The book held under the ceilings (TZ-81), one a side and two in all, is the exam's control: no message knows it.
         dd = short_world + [(k * book.DAY_MS, 103.0, 104.0, 102.0, 103.0) for k in range(65, 105)]
         h = AbHost(os.path.join(tmp, "q"), {"AAAUSDT": long_world, "BTCUSDT": long_world, "CCCUSDT": long_world,
                                             "DDDUSDT": dd, "EEEUSDT": ab_later(long_world, 10),
                                             "FFFUSDT": ab_later(long_world, 40)}, own=AB_TIGHT)
         code, printed, alerts, ledger, record = h.run(61)
         text = alerts[0][1] if alerts else ""
-        s.check("one a side and two in all: the baseline tells the major's long and the short in full, and names the "
-                "two longs left out on one line under them",
-                len(alerts) == 1
-                and [x.split("**")[1] for x in text.split("\n") if x.startswith((score.DOT[1], score.DOT[-1]))]
-                == [score.SIDE_HEAD[1] + " BTC", score.SIDE_HEAD[-1] + " DDD"]
-                and text.split("\n")[5] == score.T_OUT.format(items=score.SIDE[1] + " AAA, CCC")
-                and score.T_OPEN_NOW.format(n=2, nl=1, ns=1, r="+0.00") in text.split("\n")
-                and text.split("\n")[-2] == score.T_LIMIT.format(side_n=1, book_n=2, risk="150"))
-        s.check("its line: open=2 outside=2 opened=2 skipped=2; its record: the ceilings 1 and 2, the two held, the two "
-                "left out with their side and day, the plan's four open",
-                [ab_field(printed, f) for f in ("open", "outside", "opened", "skipped")] == ["2", "2", "2", "2"]
+        s.check("one a side and two in all: the message tells all four entries whole, by their scores, and counts four",
+                len(alerts) == 1 and [x[1:3] for x in ab_heads(text)] == [(score.SIDE_HEAD[1] + " " + c, 71) for c in (
+                    "AAA", "BTC", "CCC")] + [(score.SIDE_HEAD[-1] + " DDD", 64)]
+                and text.count(score.T_SIZE.split("`")[0]) == 4
+                and score.T_OPEN_NOW.format(n=4, nl=3, ns=1, r="+0.00") in text.split("\n"))
+        s.check("its line: open=2 outside=2 opened=4; its record: the ceilings 1 and 2, the two held, the two left out with "
+                "their side and day, the plan's four open",
+                [ab_field(printed, f) for f in ("open", "outside", "opened")] == ["2", "2", "4"]
                 and record["ceilings"] == [1, 2] and [o["symbol"] for o in record["open"]] == ["BTCUSDT", "DDDUSDT"]
                 and record["outside"] == [{"symbol": "AAAUSDT", "state": "long", "entry_date": "1970-03-03"},
                                           {"symbol": "CCCUSDT", "state": "long", "entry_date": "1970-03-03"}]
@@ -3923,33 +3944,32 @@ def section_ab(s):
         code, printed, alerts, ledger, record = h.run(63)
         text = alerts[0][1] if alerts else ""
         s.check("the short stopped inside its day is the book's trade, in its ledger as in the plan's; the long its stop "
-                "day opened finds the long side full: named left out with the ceilings, and no entry told",
+                "day opened, which the book has no room for, is told whole",
                 h.ledger(score.HELD) == h.ledger(score.PLAN) is not None
                 and [x[0] for x in h.stamps(score.HELD)] == ["DDDUSDT-%d.json" % (61 * book.DAY_MS)]
-                and len(alerts) == 1 and text.split("\n")[1] == score.T_OUT.format(items=score.SIDE[1] + " DDD")
-                and text.split("\n")[-1] == score.T_LIMIT.format(side_n=1, book_n=2, risk="150")
-                and score.T_WHEN not in text and score.T_HOW not in text
-                and [ab_field(printed, f) for f in ("open", "outside", "opened", "skipped", "closed")]
-                == ["1", "3", "0", "1", "1"])
+                and len(alerts) == 1 and [x[1] for x in ab_heads(text)] == [score.SIDE_HEAD[1] + " DDD"]
+                and text.split("\n")[2] == score.T_LEVELS.format(entry="103", stop="97.9", dist="\u22125.0")
+                + score.T_TARGET.format(target="113.2", tdist="+9.9") and "DDD " + score.SIDE[-1] in text.split("\n")[4]
+                and [ab_field(printed, f) for f in ("open", "outside", "opened", "closed")] == ["1", "3", "1", "1"])
         code, printed, alerts, ledger, record = h.run(69)
         text = alerts[0][1] if alerts else ""
-        s.check("a target reached is told of the position held alone, not of the plan's two left out",
-                len(alerts) == 1
-                and text.split("\n")[1] == score.T_SCALED.format(sym="BTC", side=score.SIDE[1], px="113.8", stop="105")
-                and text.count(score.T_SCALED.split("{sym}")[0]) == 1 and ab_field(printed, "scaled") == "1")
+        s.check("a target reached is told of every position, the book's and the others'",
+                len(alerts) == 1 and text.split("\n")[1:4] == [
+                    score.T_SCALED.format(sym=c, side=score.SIDE[1], px="113.8", stop="105") for c in ("AAA", "BTC", "CCC")]
+                and ab_field(printed, "scaled") == "3")
         code, printed, alerts, ledger, record = h.run(71)
         text = alerts[0][1] if alerts else ""
-        s.check("a position past its target keeps its slot: the next long is left out",
-                ab_field(printed, "skipped") == "1" and len(alerts) == 1
-                and text.split("\n")[1] == score.T_OUT.format(items=score.SIDE[1] + " EEE")
+        s.check("a position past its target keeps its slot in the control: the next long is told, and not held",
+                len(alerts) == 1 and [x[1] for x in ab_heads(text)] == [score.SIDE_HEAD[1] + " EEE"]
                 and [o["symbol"] for o in record["open"]] == ["BTCUSDT"])
         code, printed, alerts, ledger, record = h.run(101)
         text = alerts[0][1] if alerts else ""
-        s.check("an exit at an open frees its slot for that open's entry: the long due is told beside the exit due",
-                (ab_field(printed, "opened"), ab_field(printed, "closing"), ab_field(printed, "skipped")) == ("1", "1", "0")
-                and score.T_ENTRY.format(dot=score.DOT[1], side=score.SIDE_HEAD[1], sym="FFF", entry="105", stop="100.6",
-                                         dist="\u22124.2") in text.split("\n")
-                and score.T_CLOSING.format(sym="BTC", side=score.SIDE[1]) in text.split("\n"))
+        s.check("an exit at an open frees its slot for that open's entry: the long due is held, and every exit due told",
+                (ab_field(printed, "opened"), ab_field(printed, "closing")) == ("1", "3")
+                and [x[1] for x in ab_heads(text)] == [score.SIDE_HEAD[1] + " FFF"]
+                and "FFFUSDT" in [o["symbol"] for o in record["open"]]
+                and [x for x in text.split("\n") if x.startswith(score.T_CLOSING.split("{sym}")[0])]
+                == [score.T_CLOSING.format(sym=c, side=score.SIDE[1]) for c in ("AAA", "BTC", "CCC")])
         code, printed, alerts, ledger, record = h.run(102)
         text = alerts[0][1] if alerts else ""
         s.check("the book held's ledger takes the trades it held, the plan's every entry: two files against four",
@@ -3958,11 +3978,12 @@ def section_ab(s):
                 and [x[0] for x in h.stamps(score.PLAN)] == ["%sUSDT-%d.json" % (c, 61 * book.DAY_MS)
                                                              for c in ("AAA", "BTC", "CCC", "DDD")]
                 and record["closed"]["all"]["n"] == 2 and record["plan"]["closed"]["all"]["n"] == 4
-                and (ab_field(printed, "ledger"), ab_field(printed, "plan"), ab_field(printed, "closed")) == ("2", "4", "1"))
-        s.check("the close is told of the position held and of none left out, and the score is the book held's",
-                len(alerts) == 1 and text.count(score.T_CLOSED.split("{sym}")[0]) == 1 and text.split("\n")[1].startswith(
-                    score.T_CLOSED.split("{sym}")[0] + "BTC ")
-                and score.T_SCORE.split("{total}")[0].format(since="01.01.1970", n=2) in text)
+                and (ab_field(printed, "ledger"), ab_field(printed, "plan"), ab_field(printed, "closed")) == ("2", "4", "3"))
+        gone = [x for x in text.split("\n") if x.startswith(score.T_CLOSED.split("{sym}")[0])]
+        s.check("every close is told, and the count is every signal's",
+                len(alerts) == 1 and [x.split("** ")[1].split(" ")[0] for x in gone] == ["AAA", "BTC", "CCC"]
+                and score.T_SCORE.format(since="01.01.1970", n=4, wins=3, total=score.signed(
+                    record["plan"]["closed"]["all"]["total"], 2)) in text)
         h.own = AB_OWN
         code, printed, alerts, ledger, record = h.run(103)
         text = alerts[0][1] if alerts else ""
@@ -3993,32 +4014,37 @@ def section_ab(s):
         s.check("a position held on a symbol unread today keeps its slot as recorded: the next long is left out, and "
                 "the record keeps the span",
                 record["unread"] == ["BTCUSDT"] and len(alerts) == 1
-                and text.split("\n")[1] == score.T_OUT.format(items=score.SIDE[1] + " EEE")
+                and [x[1] for x in ab_heads(text)] == [score.SIDE_HEAD[1] + " EEE"]
                 and ["BTCUSDT", 1, 61 * book.DAY_MS, None] in record["held"]
                 and [o["symbol"] for o in record["outside"]] == ["AAAUSDT", "EEEUSDT"])
-        s.check("the alert's count leaves it out and names it, on the line under the count",
-                score.T_OPEN_NOW.format(n=0, nl=0, ns=0, r="+0.00") + "\n" + score.T_MISSED.format(items="BTC") in text)
+        s.check("the count leaves it out and names it, on the line under the count",
+                [x.startswith(score.T_OPEN_NOW.split(":")[0].format(n=2)) and y == score.T_MISSED.format(items="BTC")
+                 for x, y in zip(text.split("\n"), text.split("\n")[1:]) if y.startswith(score.T_MISSED.split("{")[0])] == [True])
         h.worlds["BTCUSDT"] = [(k * book.DAY_MS, 100.0, 101.0, 99.0, 100.0) for k in range(105)]
         code, printed, alerts, ledger, record = h.run(72)
         s.check("an entry once left out is never taken: the long that held the slot gone from the replay, the two "
                 "left out stay out and nothing is told",
                 alerts == [] and record["open"] == [] and [o["symbol"] for o in record["outside"]] == ["AAAUSDT", "EEEUSDT"]
-                and record["held"] == [] and (ab_field(printed, "opened"), ab_field(printed, "skipped")) == ("0", "0"))
-        # The look tells the book held alone.
+                and record["held"] == [] and ab_field(printed, "opened") == "0")
+        # The look tells every position and every candidate of the list (TZ-112).
         h = AbHost(os.path.join(tmp, "u"), {"AAAUSDT": long_world, "BTCUSDT": long_world}, own=AB_TIGHT)
         h.run(60)
         code, printed, alerts, looked = h.look(60, {"AAAUSDT": rising, "BTCUSDT": rising})
         text = alerts[0][1] if alerts else ""
-        s.check("the look names the candidate the book would take, the major's long, and not the long it would leave out",
-                looked["entries"] == [{"symbol": "BTCUSDT", "side": 1}] and ab_field(printed, "entries") == "1"
-                and len(alerts) == 1
-                and text.split("\n")[1].startswith(score.F_ENTRY.format(side=score.SIDE[1], sym="BTC", last="103.5"))
-                and "AAA" not in text)
-        h.run(61)
+        s.check("the look names both candidates whatever the control has room for, the major first, each with its stop and target",
+                looked["entries"] == [{"symbol": "BTCUSDT", "side": 1}, {"symbol": "AAAUSDT", "side": 1}]
+                and ab_field(printed, "entries") == "2" and len(alerts) == 1
+                and [text.split("\n")[k].startswith(score.F_ENTRY.format(side=score.SIDE[1], sym=c, last="103.5"))
+                     for k, c in ((1, "BTC"), (3, "AAA"))] == [True, True] and text.split("\n")[2] == text.split("\n")[4])
+        code, printed, alerts, ledger, record = h.run(61)
+        s.check("the close after it counts both: two named, two made",
+                record["look"] == {"named": 2, "hit": 2, "entries": 2})
         code, printed, alerts, looked = h.look(61, {"AAAUSDT": (105.0, 107.0, 100.0, 101.0),
                                                     "BTCUSDT": (105.0, 107.0, 104.0, 106.0)})
-        s.check("a stop the day has reached on a position the book left out is not the look's to tell",
-                code == 0 and alerts == [] and looked["stopped"] == [] and ab_field(printed, "stopped") == "0")
+        s.check("a stop the day has reached is told of a position the control left out",
+                code == 0 and [t.split("\n")[1:] for _, t in alerts]
+                == [[score.F_STOP.format(sym="AAA", side=score.SIDE[1], px="100.6")]]
+                and looked["stopped"] == ["AAAUSDT"] and ab_field(printed, "stopped") == "1")
         # GO_LIVE cuts the ledger by the entry's day.
         score.GO_LIVE = "1970-03-04"
         h = AbHost(os.path.join(tmp, "g"), {"AAAUSDT": long_world})
@@ -4141,14 +4167,10 @@ def section_ab(s):
             abs(size[0] - 150 * 105.0 / 4.4) < 1e-6 and abs(size[1] - 50 * 105.0 / 4.4) < 1e-6 and size[2:] == (3, 150.0))
     s.check("the leverage is COPY_LEV while the stop stands within a quarter of the entry, 2x to a third, 1x beyond",
             paper.COPY_LEV == 3 and [paper.copy_lev(d) for d in (0.022, 0.25, 0.2501, 1 / 3.0, 0.34, 0.6)] == [3, 3, 2, 2, 1, 1])
-    wide = score.entry_lines({"symbol": "WIDEUSDT", "state": "short", "entry": 100.0, "stop": 130.0, "target": 40.0,
-                              "entry_due": True}, AB_OWN)
-    s.check("an entry whose stop stands 30 % away: 500 USDT, its margin 250 at 2x, since 3x would liquidate first",
-            wide[1] == score.T_PLAN.format(target="40", tdist="\u221260.0")
-            + score.T_PLAN_SIZE.format(notional="500", margin="250", lev=2))
     s.check("the default state is /var/lib/crypto-auto, the ledger score-ledger/ and the record score.json",
             common.STATE_DIR == "/var/lib/crypto-auto" and (score.LEDGER, score.RECORD) == ("score-ledger", "score.json")
-            and (score.PLAN, score.FORMING, score.HELD) == ("score-plan", "score-forming", "score-held"))
+            and (score.PLAN, score.FORMING, score.HELD, score.PLACED, score.WIDE)
+            == ("score-plan", "score-forming", "score-held", "score-placed", "score-wide"))
     # The units and the manifest.
     service, timer = unit_lines("crypto-score.service"), unit_lines("crypto-score.timer")
     s.check("service runs as User=cryptoauto, Group=cryptoauto",
@@ -4176,11 +4198,12 @@ def section_ab(s):
     s.check("the look's service runs /usr/bin/python3 /srv/crypto-auto/vps/score.py --forming",
             [x for x in look_service if x.startswith("ExecStart")]
             == ["ExecStart=/usr/bin/python3 /srv/crypto-auto/vps/score.py --forming"])
-    s.check("the look's service is the close's but for its description and its command: the same user, the same "
-            "confinement, no credential",
-            [x for x in look_service if not x.startswith(("Description=", "ExecStart="))]
-            == [x for x in service if not x.startswith(("Description=", "ExecStart="))]
-            and len([x for x in look_service if x.startswith(("Description=", "ExecStart="))]) == 2)
+    own_lines = ("Description=", "ExecStart=", "MemoryMax=")
+    s.check("the look's service is the close's but for its description, its command and its memory, the close's holding the "
+            "press's node too: the same user, the same confinement, no credential",
+            [x for x in look_service if not x.startswith(own_lines)] == [x for x in service if not x.startswith(own_lines)]
+            and len([x for x in look_service if x.startswith(own_lines)]) == 3
+            and "MemoryMax=64M" in look_service and "MemoryMax=256M" in service)
     s.check("the look's timer fires at OnCalendar=*-*-* 15:10:00 UTC and is not Persistent: a look not made at its "
             "hour is not made at another",
             [x for x in look_timer if x.startswith("OnCalendar")] == ["OnCalendar=*-*-* 15:10:00 UTC"]
@@ -4622,51 +4645,8 @@ def section_ad(s):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-# --- AE: TZ-86's radar -------------------------------------------------------------------------------------------
-AE_KINDS = ["partnership", "integration", "listing", "mainnet", "upgrade"]
-AE_PATHS = ["blog", "news", "post", "press", "announce", "update", "insight"]
+# --- AE: what the radar left to the press and the incident watch (TZ-86, TZ-112) -----------------------------------
 AE_NOW = 1795665600000                                 # 2026-11-26T04:00:00Z, 08:00 in Tbilisi
-
-
-def ae_forum(topics):
-    return json.dumps({"topic_list": {"topics": topics}}).encode()
-
-
-def ae_topic(tid, title, created, bumped=None, pinned=False):
-    return {"id": tid, "slug": "t-%d" % tid, "title": title, "created_at": created, "bumped_at": bumped or created,
-            "pinned": pinned, "pinned_globally": False}
-
-
-def ae_index(rows):
-    return json.dumps({"data": rows}).encode()
-
-
-def ae_row(gid, circ, events):
-    return {"gecko_id": gid, "circSupply": circ, "unlockEvents": events, "name": gid}
-
-
-def ae_event(t_s, tokens, recipients):
-    return {"timestamp": t_s, "cliffAllocations": [{"recipient": r, "amount": tokens} for r in recipients],
-            "summary": {"totalTokensCliff": tokens}}
-
-
-class AeWeb:
-    """What curl would have written for each URL: (status, landed URL, body); an unknown URL answers 404."""
-
-    def __init__(self, pages):
-        self.pages, self.calls = dict(pages), []
-
-    def __call__(self, url, timeout, path):
-        self.calls.append((url, timeout))
-        status, landed, body = self.pages.get(url, (404, url, b""))
-        with open(path, "wb") as fh:
-            fh.write(body)
-        return status, landed, len(body)
-
-
-def ae_rules(channels, ids=None, symbols=None):
-    return dict(channels=channels, window=7, material=1.0, kinds=list(AE_KINDS), paths=list(AE_PATHS),
-                ids=ids or {"AAA": "aaa-id"}, symbols=symbols or {"AAA": "AAAUSDT"})
 
 
 def ae_klines(closes):
@@ -4680,40 +4660,15 @@ def ae_klines(closes):
 
 
 def section_ae(s):
-    eps = 1e-9
     # The rules, cut from the checkout's own files.
-    with open(os.path.join(REPO, radar.METHODOLOGY), encoding="utf-8") as fh:
+    with open(os.path.join(REPO, "ANALYST-INSTRUCTIONS.md"), encoding="utf-8") as fh:
         methodology = fh.read()
-    rules = radar.read_rules(REPO)
-    lanes = [row["lane"] for row in rules["channels"]]
-    s.check("the checkout's channel table cuts to rows, every lane once, every class 1-3, every host named",
-            lanes and len(set(lanes)) == len(lanes) and all(r["cls"] in (1, 2, 3) and r["host"] for r in rules["channels"]))
-    per = {}
-    for r in rules["channels"]:
-        per.setdefault(r["coin"], []).append(int(r["lane"].rsplit("|", 1)[1]))
-    s.check("a coin's rows are its lanes 1, 2, 3 in the table's order",
-            all(v == list(range(1, len(v) + 1)) for v in per.values()))
-    s.check("the checkout's holding window, UNLOCK_MATERIAL, kinds and sitemap words cut",
-            1 <= rules["window"] <= 14 and rules["material"] > 0 and rules["kinds"] and rules["paths"]
-            and all(re.fullmatch(r"[a-z]+", w) for w in rules["kinds"] + rules["paths"]))
-    s.check("main.py's TOKENS and index.html's tokens[] cut", rules["ids"] and rules["symbols"]
-            and all(v for v in rules["ids"].values()))
-    head = "| Coin | Class | Request | Answers from |\n|---|---|---|---|\n"
-    row = "| AAA | 1 \u00b7 forum | `https://f.example/latest.json` | **`g.example`** \u2014 redirect |\n"
-    got = radar.cut_channels(head + row + "| AAA | 3 \u00b7 site | `https://s.example/rss.xml` | `s.example` |\n\nafter")
-    s.check("a redirect row answers from its bold host; a coin's rows are lanes 1 and 2",
-            [(r["lane"], r["host"], r["cls"]) for r in got] == [("AAA|1", "g.example", 1), ("AAA|2", "s.example", 3)])
-    for label, text in (("two tables", head + row + "\n" + head + row), ("a row the pattern does not read",
-                        head + "| AAA | forum | f | g |\n"), ("no table", "nothing")):
-        try:
-            radar.cut_channels(text)
-            raised = False
-        except radar.TreeUnreadable:
-            raised = True
-        s.check("cut_channels fails on %s" % label, raised)
+    with open(os.path.join(REPO, "main.py"), encoding="utf-8") as fh:
+        ids = radar.cut_ids(fh.read())
+    s.check("the checkout's holding window, UNLOCK_MATERIAL and main.py's TOKENS cut",
+            1 <= radar.cut_window(methodology) <= 14 and radar.cut_material(methodology) > 0 and ids and all(ids.values()))
     for label, fn, text in (("UNLOCK_MATERIAL twice", radar.cut_material, "**`UNLOCK_MATERIAL` = 1.0 %\n**`UNLOCK_MATERIAL` = 2 %"),
                             ("a window that is no number", radar.cut_window, "the holding window, many days from the freeze"),
-                            ("no sweep query", radar.cut_kinds, methodology.replace("\u00ab<project> partnership", "\u00ab<x>")),
                             ("no TOKENS", radar.cut_ids, "OTHER = {'A': 'a'}")):
         try:
             fn(text)
@@ -4721,147 +4676,9 @@ def section_ae(s):
         except radar.TreeUnreadable:
             raised = True
         s.check("%s fails" % label, raised)
-    s.check("the sweep's words, in its order", radar.cut_kinds("\u00ab<project> partnership OR\n  integration OR listing\u00bb")
-            == ["partnership", "integration", "listing"])
-    # Kinds.
-    cases = (("Hashi Mainnet is Live: 20+ Partners Bring Bitcoin Finance to Sui at Scale", ["partnership", "mainnet"]),
-             ("Upgrading the bridge", ["upgrade"]), ("Now listed on Coinbase", ["listing"]),
-             ("AAA integrates with Chainlink", ["integration"]), ("Devcon 8 India Recap", []))
-    s.check("a title names the kinds a word of it begins with the stem of",
-            [radar.kinds_of(t, AE_KINDS) for t, _ in cases] == [k for _, k in cases])
-    # Pages, by class.
-    forum = {"cls": 1, "request": "https://f.example/latest.json", "host": "f.example"}
-    recs, frm = radar.parse_page(forum, "f.example", ae_forum([
-        ae_topic(1, "pinned rules", "2026-01-01T00:00:00Z", pinned=True),
-        ae_topic(2, "AAA partnership", "2026-11-26T03:00:00.500Z", "2026-11-26T03:30:00Z"),
-        {"id": 3, "slug": "x", "title": "no date"}]), AE_PATHS)
-    s.check("a forum page: the pinned topic and the undated one are no records; the url is the topic's",
-            [(r["key"], r["title"], r["url"]) for r in recs] == [("2", "AAA partnership", "https://f.example/t/t-2/2")]
-            and recs[0]["ms"] == radar.when("2026-11-26T03:00:00.500Z") and frm == radar.when("2026-11-26T03:30:00Z"))
-    gh = {"cls": 2, "request": "https://api.github.com/repos/a/b/releases?per_page=5", "host": "api.github.com"}
-    recs, _ = radar.parse_page(gh, "api.github.com", json.dumps([
-        {"draft": True, "published_at": "2026-11-25T00:00:00Z", "name": "draft", "tag_name": "v0", "html_url": "u0"},
-        {"draft": False, "published_at": "2026-11-25T12:00:00Z", "name": "", "tag_name": "v1.2", "html_url": "u1"}]).encode(),
-        AE_PATHS)
-    s.check("GitHub releases: a draft is no record; a release without a name is titled by its tag",
-            [(r["key"], r["title"], r["url"]) for r in recs] == [("v1.2", "v1.2", "u1")])
-    gl = {"cls": 2, "request": "https://gitlab.com/api/v4/projects/x/releases", "host": "gitlab.com"}
-    recs, _ = radar.parse_page(gl, "gitlab.com", json.dumps([{"name": "Node v2", "tag_name": "v2",
-                               "released_at": "2026-11-20T00:00:00Z", "_links": {"self": "https://gitlab.com/r/v2"}}]).encode(), AE_PATHS)
-    s.check("GitLab releases: released_at and _links.self", [(r["title"], r["url"], r["ms"]) for r in recs]
-            == [("Node v2", "https://gitlab.com/r/v2", radar.when("2026-11-20T00:00:00Z"))])
-    site = {"cls": 3, "request": "https://s.example/feed", "host": "s.example"}
-    rss = (b"<rss><channel><item><title>AAA mainnet</title><link>https://s.example/a</link><guid>g1</guid>"
-           b"<pubDate>Wed, 25 Nov 2026 10:00:00 GMT</pubDate></item><item><title>undated</title>"
-           b"<link>https://s.example/b</link></item></channel></rss>")
-    recs, _ = radar.parse_page(site, "s.example", rss, AE_PATHS)
-    s.check("an RSS feed: an item without pubDate is no record; the key is its guid",
-            [(r["key"], r["title"], r["ms"]) for r in recs] == [("g1", "AAA mainnet", radar.when("2026-11-25T10:00:00Z"))])
-    ns = b'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
-    picked, _ = radar.parse_page(site, "s.example", ns + b"<url><loc>https://s.example/blog/aaa-upgrade-live</loc>"
-                                 b"<lastmod>2026-11-26</lastmod></url><url><loc>https://s.example/about</loc>"
-                                 b"<lastmod>2026-11-26</lastmod></url><url><loc>https://s.example/blog/x</loc></url></urlset>",
-                                 AE_PATHS)
-    every, _ = radar.parse_page(site, "s.example", ns + b"<url><loc>https://s.example/about</loc><lastmod>2026-11-01"
-                                b"</lastmod></url></urlset>", AE_PATHS)
-    s.check("a sitemap: its urls with a word in their path, titled by their slug; every url where none has one",
-            [(r["url"], r["title"]) for r in picked] == [("https://s.example/blog/aaa-upgrade-live", "aaa upgrade live")]
-            and [r["url"] for r in every] == ["https://s.example/about"])
-    for label, page, blob, want in (("a sitemap index", site, b'<sitemapindex xmlns="x"></sitemapindex>', "sitemap index"),
-                                    ("an unknown root", site, b"<html></html>", "shape"),
-                                    ("broken XML", site, b"<rss><channel>", "unparseable"),
-                                    ("a forum without topic_list", forum, b'{"x": 1}', "shape"),
-                                    ("a forum page that is no JSON", forum, b"<html>", "unparseable"),
-                                    ("releases that are no list", gh, b'{"message": "x"}', "shape")):
-        try:
-            radar.parse_page(page, page["host"], blob, AE_PATHS)
-            got = None
-        except radar.Refused as exc:
-            got = str(exc)
-        s.check("%s is refused as %s" % (label, want), got == want)
-    # One read: robots, landing, status.
-    tmp = tempfile.mkdtemp(prefix="selftest-ae-")
-    saved_fetch, saved_get = radar.fetch, book._get
+    saved_get = book._get
     try:
-        row = {"coin": "AAA", "cls": 1, "kind": "forum", "request": "https://f.example/latest.json", "host": "f.example",
-               "lane": "AAA|1"}
-        page = ae_forum([ae_topic(5, "x", "2026-11-26T01:00:00Z")])
-        outcomes = []
-        for robots, answer in (((200, "https://f.example/robots.txt", b"User-agent: *\nDisallow: /latest.json\n"), None),
-                               ((503, "https://f.example/robots.txt", b""), None),
-                               ((404, "https://f.example/robots.txt", b""), (200, "https://g.example/latest.json", page)),
-                               ((404, "https://f.example/robots.txt", b""), (403, "https://f.example/latest.json", b"")),
-                               ((404, "https://f.example/robots.txt", b""), (0, "https://f.example/latest.json", b"")),
-                               ((200, "https://f.example/robots.txt", b"User-agent: *\nDisallow: /admin\n"),
-                                (200, "https://f.example/en/latest.json", page))):
-            pages = {"https://f.example/robots.txt": robots}
-            if answer:
-                pages[row["request"]] = answer
-            radar.fetch = AeWeb(pages)
-            try:
-                got = radar.read_channel(row, tmp, {}, AE_PATHS)
-                outcomes.append(("read", len(got[0]), got[2]))
-            except radar.Refused as exc:
-                outcomes.append((str(exc), exc.host))
-        s.check("robots disallowing the path, robots unreachable, a landing off the row's host, a 403 and no answer "
-                "are refused; a redirect on the row's own host is read",
-                outcomes == [("robots", None), ("robots unreachable", None), ("landed g.example", "g.example"),
-                             ("HTTP 403", "f.example"), ("transport", "f.example"), ("read", 1, "f.example")])
-        web = AeWeb({"https://f.example/robots.txt": (404, "https://f.example/robots.txt", b""),
-                     row["request"]: (200, row["request"], page)})
-        radar.fetch, cache = web, {}
-        radar.read_channel(row, tmp, cache, AE_PATHS)
-        radar.read_channel(dict(row, lane="AAA|2"), tmp, cache, AE_PATHS)
-        s.check("one robots.txt read a host a pass, every read at -m 20",
-                [u for u, _ in web.calls].count("https://f.example/robots.txt") == 1 and {t for _, t in web.calls} == {20})
-        gh_rows = [{"coin": c, "cls": 2, "kind": "releases", "request": "https://api.github.com/repos/%s/r/releases" % c,
-                    "host": "api.github.com", "lane": c + "|1"} for c in ("AAA", "BBB")]
-        web = AeWeb({"https://api.github.com/robots.txt": (404, "https://api.github.com/robots.txt", b""),
-                     gh_rows[0]["request"]: (403, gh_rows[0]["request"], b"")})
-        radar.fetch, held, got = web, {}, []
-        for r in gh_rows:
-            try:
-                radar.read_channel(r, tmp, {}, AE_PATHS, held)
-            except radar.Refused as exc:
-                got.append(str(exc))
-        s.check("a host's 403 holds its next rows for the pass, asked nothing",
-                got == ["HTTP 403", "held HTTP 403"] and gh_rows[1]["request"] not in [u for u, _ in web.calls])
-        # New records.
-        old = dict(key="1", ms=AE_NOW - 3 * book.DAY_MS, title="old", url="u")
-        seen = dict(key="2", ms=AE_NOW - 3600_000, title="seen", url="u")
-        prev = {"d": AE_NOW - 12 * 3600_000, "seen": [radar.digest("2")]}
-        new = dict(key="3", ms=AE_NOW - 13 * 3600_000, title="new", url="u")
-        s.check("a first read is a baseline; a record unseen and dated after a day before the last read is new, "
-                "an unseen record older than that is not", radar.fresh([old, seen, new], None) == []
-                and radar.fresh([old, seen, new], prev) == [new])
-        # The unlock lane.
-        now_s = AE_NOW // 1000
-        doc = ae_index([ae_row("aaa-id", 1000.0, [ae_event(now_s - 86400, 500, ["Past"]),
-                                                    ae_event(now_s + 6 * 86400, 30, ["Team", "Investors", "Team"]),
-                                                    ae_event(now_s + 3 * 86400, 20, ["Team"]),
-                                                    {"timestamp": now_s + 86400, "cliffAllocations": []}]),
-                        ae_row("bbb-id", 10.0, [ae_event(now_s - 10, 5, ["x"])]),
-                        ae_row("aaa-id", 1000.0, [ae_event(now_s + 5 * 86400, 1, ["later"])])])
-        rows = list(radar.index_rows(doc.decode()))
-        s.check("the index read row by row equals the document read whole", rows == json.loads(doc)["data"])
-        u = radar.unlocks(rows, {"AAA": "aaa-id", "BBB": "bbb-id", "CCC": "ccc-id"}, now_s)
-        s.check("the earliest cliff after now with allocations, over every row of the id; its share of circSupply",
-                u["AAA"]["status"] == "next" and u["AAA"]["t"] == now_s + 3 * 86400 and u["AAA"]["to"] == "Team"
-                and abs(u["AAA"]["pct"] - 2.0) < eps and u["BBB"] == {"status": "no cliff"}
-                and u["CCC"] == {"status": "not covered"})
-        u2 = radar.unlocks(radar.index_rows(ae_index([ae_row("aaa-id", 1000.0, [ae_event(now_s + 9, 30, ["T", "I", "T"])])]).decode()),
-                           {"AAA": "aaa-id"}, now_s)
-        s.check("recipients joined once each, in their order", u2["AAA"]["to"] == "T, I")
-        for label, text, want in (("rows carrying no gecko_id", '{"data":[{"name":"x"}]}', "shape"),
-                                  ("a document without data first", '{"x":1,"data":[]}', "shape"),
-                                  ("a truncated document", '{"data":[{"gecko_id":"a","unlockEvents":[]},', "unparseable")):
-            try:
-                radar.unlocks(radar.index_rows(text), {"AAA": "aaa-id"}, now_s)
-                got = None
-            except radar.Refused as exc:
-                got = str(exc)
-            s.check("%s is refused as %s" % (label, want), got == want)
-        # The book's view.
+        # The book's view of a coin.
         long_entry = {"state": "long", "entry_due": True, "exit_due": False, "stop": 90.0, "exit_level": 80.0, "atr20": 5.0}
         hold = dict(long_entry, entry_due=False, entry_date="2026-11-20", exit_level=92.0)
         flat = {"state": "flat", "long_trigger": 110.0, "short_trigger": 80.0, "long_stop": 100.0, "short_stop": 90.0,
@@ -4892,116 +4709,11 @@ def section_ae(s):
             raise urllib.error.HTTPError(url, 451, "x", None, None)
         book._get = refuse
         s.check("a refused price is unread", radar.heat("AAAUSDT", AE_NOW) == {"state": "unread", "error": "HTTPError"})
-        book._get = lambda url: ae_klines([100.0] * 70 + [100.0 + k for k in range(1, 11)])
-        # The pass, twice.
-        ch = [{"coin": "AAA", "cls": 1, "kind": "forum", "request": "https://f.example/latest.json", "host": "f.example",
-               "lane": "AAA|1"},
-              {"coin": "AAA", "cls": 3, "kind": "site", "request": "https://s.example/feed", "host": "s.example",
-               "lane": "AAA|2"}]
-        cliff = [ae_row("aaa-id", 1000.0, [ae_event(now_s + 3 * 86400, 20, ["Team"])]),
-                 ae_row("bbb-id", 1000.0, [ae_event(now_s + 3 * 86400, 5, ["Team"])]),
-                 ae_row("ccc-id", 1000.0, [ae_event(now_s + 9 * 86400, 50, ["Team"])])]
-        ids = {"AAA": "aaa-id", "BBB": "bbb-id", "CCC": "ccc-id"}
-        base = {"https://f.example/robots.txt": (404, "https://f.example/robots.txt", b""),
-                "https://s.example/robots.txt": (404, "https://s.example/robots.txt", b""),
-                radar.INDEX_URL: (200, radar.INDEX_URL, ae_index(cliff))}
-
-        def feed(items):
-            return ("<rss><channel>" + "".join("<item><title>%s</title><link>https://s.example/%s</link><guid>%s</guid>"
-                                               "<pubDate>%s</pubDate></item>" % (t, g, g, d) for t, g, d in items)
-                    + "</channel></rss>").encode()
-        old_item = ("AAA partnership", "p1", "Wed, 25 Nov 2026 00:00:00 GMT")
-        radar.fetch = AeWeb(dict(base, **{ch[0]["request"]: (200, ch[0]["request"], ae_forum([ae_topic(
-            1, "AAA partnership", "2026-11-25T00:00:00Z")])), ch[1]["request"]: (200, ch[1]["request"], feed([old_item]))}))
-        state = {}
-        rec1, read1 = radar.run_pass(ae_rules(ch, ids), state, AE_NOW, tmp)
-        s.check("a first pass: both channels a baseline, the material cliff inside the window alone is found",
-                read1 == 3 and all(rec1["channels"][k]["baseline"] is True and rec1["channels"][k]["new"] == 0
-                                   for k in ("AAA|1", "AAA|2"))
-                and [(f["lane"], f["sym"], f["alert"]) for f in rec1["found"]] == [("unlock", "AAA", True)])
-        radar.fetch = AeWeb(dict(base, **{
-            ch[0]["request"]: (200, ch[0]["request"], ae_forum([ae_topic(3, "AAA mainnet partnership with BBB",
-                                                                         "2026-11-26T10:00:00Z")])),
-            ch[1]["request"]: (200, ch[1]["request"], feed([("AAA integrates with CCC", "p3", "Thu, 26 Nov 2026 11:00:00 GMT"),
-                                                            ("Weekly recap", "p2", "Thu, 26 Nov 2026 09:00:00 GMT"),
-                                                            old_item]))}))
-        later = AE_NOW + 12 * 3600_000
-        rec2, _ = radar.run_pass(ae_rules(ch, ids), state, later, tmp)
-        posts = [f for f in rec2["found"] if f["lane"] != "unlock"]
-        s.check("a second pass: the new records in channel order, then time; a forum topic naming kinds is recorded "
-                "and not alerted; the site's post naming one is alerted with the book's view",
-                [(f["lane"], f["title"], f["kinds"], f["alert"]) for f in posts]
-                == [("AAA|1", "AAA mainnet partnership with BBB", ["partnership", "mainnet"], False),
-                    ("AAA|2", "Weekly recap", [], False), ("AAA|2", "AAA integrates with CCC", ["integration"], True)]
-                and "heat" in posts[2] and "heat" not in posts[0] and "heat" not in posts[1]
-                and posts[2]["heat"]["p"] == 110.0)
-        s.check("a cliff alerted once is found again and not alerted", [(f["sym"], f["alert"]) for f in rec2["found"]
-                                                                       if f["lane"] == "unlock"] == [("AAA", False)])
-        text = radar.alert_text(rec2, AE_NOW)
-        s.check("the alert: its head at 08:00 Tbilisi, the post with its title, link and the book's view, the foot",
-                text.split("\n")[0] == "\U0001f4e1 **\u0420\u0410\u0414\u0410\u0420** \u00b7 26.11 08:00 \u0422\u0431\u0438\u043b\u0438\u0441\u0438"
-                and text.split("\n")[1] == radar.R_POST.format(sym="AAA", kinds="\u0438\u043d\u0442\u0435\u0433\u0440\u0430\u0446\u0438\u044f",
-                                                               host="s.example", when="26.11 11:00")
-                and text.split("\n")[2:4] == ["AAA integrates with CCC", "https://s.example/p3"]
-                and text.split("\n")[4] == radar.heat_text(posts[2]["heat"]) and text.split("\n")[-1] == radar.R_FOOT
-                and len(text.split("\n")) == 6)
-        s.check("the cliff's line", radar.alert_text(rec1, AE_NOW).split("\n")[1] == radar.R_CLIFF.format(
-            sym="AAA", pct="2.0", when="29.11 04:00", to="Team"))
-        s.check("a pass that alerts nothing has no alert", radar.alert_text({"found": posts[:2]}, AE_NOW) is None)
-        # main(): the record, the state, the outbox; the probe writes nothing.
-        state_dir, outbox = os.path.join(tmp, "state"), os.path.join(tmp, "outbox")
-        os.makedirs(state_dir)
-        os.makedirs(outbox)
-        now_s = int(time.time())
-        live = {radar.INDEX_URL: (200, radar.INDEX_URL, ae_index([ae_row(rules["ids"][sorted(rules["ids"])[0]], 100.0,
-                                                                         [ae_event(now_s + 86400, 5, ["Team"])])]))}
-        radar.fetch = AeWeb(live)
-        with contextlib.redirect_stdout(io.StringIO()):
-            code = radar.main(["--probe", "--tree", REPO, "--state-dir", state_dir, "--outbox", outbox])
-        s.check("the probe reads the index, writes no record, no state and no alert",
-                code == 0 and os.listdir(state_dir) == [] and os.listdir(outbox) == [])
-        radar.fetch = AeWeb(live)
-        with contextlib.redirect_stdout(io.StringIO()):
-            code = radar.main(["--tree", REPO, "--state-dir", state_dir, "--outbox", outbox])
-        with open(os.path.join(state_dir, radar.RECORD), encoding="utf-8") as fh:
-            record = json.load(fh)
-        s.check("a pass: exit 0, the record and the state written, the cliff's one alert in the outbox",
-                code == 0 and record["k"] == "radar" and len(record["channels"]) == len(rules["channels"])
-                and sorted(os.listdir(state_dir)) == sorted([radar.RECORD, radar.STATE]) and len(os.listdir(outbox)) == 1)
-        radar.fetch = AeWeb({})
-        with contextlib.redirect_stdout(io.StringIO()):
-            code = radar.main(["--tree", REPO, "--state-dir", state_dir, "--outbox", outbox])
-        with open(os.path.join(state_dir, radar.RECORD), encoding="utf-8") as fh:
-            record = json.load(fh)
-        s.check("no lane read: exit 4, the record written with every refusal, no second alert",
-                code == 4 and record["unlock"]["refused"] == "HTTP 404" and len(os.listdir(outbox)) == 1
-                and all("refused" in c for c in record["channels"].values()))
-        with contextlib.redirect_stdout(io.StringIO()):
-            code = radar.main(["--tree", tmp, "--state-dir", state_dir])
-        s.check("a tree without the methodology: exit 2", code == 2)
     finally:
-        radar.fetch, book._get = saved_fetch, saved_get
-        shutil.rmtree(tmp, ignore_errors=True)
-    # The program, the units and the manifest.
+        book._get = saved_get
     with open(os.path.join(HERE, "radar.py"), "rb") as fh:
         s.check("radar.py is ASCII: every Russian string an escape", all(b < 128 for b in fh.read()))
-    service, timer = unit_lines("crypto-radar.service"), unit_lines("crypto-radar.timer")
-    s.check("service: oneshot, cryptoauto, no credential, no [Install], its program",
-            [x for x in service if x.startswith(("Type=", "User=", "Group=", "ExecStart"))]
-            == ["Type=oneshot", "User=cryptoauto", "Group=cryptoauto",
-                "ExecStart=/usr/bin/python3 /srv/crypto-auto/vps/radar.py"]
-            and not [x for x in service if x.startswith("LoadCredential")] and "[Install]" not in service)
-    s.check("service: its sandbox, writing the state directory and the spool alone, MemoryMax=128M",
-            all(x in service for x in ("NoNewPrivileges=yes", "ProtectSystem=strict", "ProtectHome=yes", "PrivateTmp=yes",
-                                       "ReadWritePaths=/var/spool/crypto-auto /var/lib/crypto-auto", "MemoryMax=128M")))
-    s.check("timer: 04:00 and 16:00 UTC -- 08:00 and 20:00 in Tbilisi --, persistent, its service, timers.target",
-            [x for x in timer if x.startswith(("OnCalendar", "Unit="))]
-            == ["OnCalendar=*-*-* 04,16:00:00 UTC", "Unit=crypto-radar.service"]
-            and "Persistent=true" in timer and "WantedBy=timers.target" in timer)
-    with open(os.path.join(HERE, "manifest"), encoding="utf-8") as fh:
-        listed = [line.strip() for line in fh if line.strip() and not line.startswith("#")]
-    s.check("the manifest lists crypto-radar.timer once and not its service",
-            listed.count("crypto-radar.timer") == 1 and "crypto-radar.service" not in listed)
+    s.check("no unit of the radar is left", not [u for u in os.listdir(os.path.join(HERE, "units")) if "radar" in u])
 
 
 # --- AF: the press -- the run's numbers in code before the model starts, its sizes and its checks (TZ-87) --------
@@ -5903,8 +5615,10 @@ def section_ag(s):
         with open(stub, "w") as fh:
             fh.write(STUB_PRESS_AG)
         state = os.path.join(tmp, "state")
-        for name in ("score-cards", "score-held"):
+        for name in ("score-cards", "score-held", "score-placed", "score-plan", "score-wide", "score-cards-done"):
             os.makedirs(os.path.join(state, name))
+            with open(os.path.join(state, name, "CCCUSDT-3.json"), "w") as fh:
+                fh.write('{"symbol": "CCCUSDT"}')
         with open(os.path.join(state, "score-cards", "AAAUSDT-long-1.json"), "w") as fh:
             fh.write('{"symbol": "AAAUSDT", "r": 1.0}')
         with open(os.path.join(state, "score-held", "BBBUSDT-2.json"), "w") as fh:
@@ -5936,15 +5650,16 @@ def section_ag(s):
                 and not any(planted in v for v in press_env.values()))
         s.check("the press's line reaches the journal", "crypto-run: press: stem=2099-01-01 gate=0 cards=1" in summary)
         s.check("the summary names the press, its push before the session and the record after it",
-                "crypto-run: press_exit=0 press_pushed=yes record=3" in summary)
+                "crypto-run: press_exit=0 press_pushed=yes record=8" in summary)
         clone = os.path.join(tmp, "clone")
         _git(tmp, "clone", "-q", os.path.join(tmp, "origin.git"), clone)
         names = sorted(os.path.relpath(os.path.join(d, f), clone) for d, _, fs in os.walk(clone) if ".git" not in d
                        for f in fs)
-        s.check("main carries the press record, its brief, the usage and the two ledgers' trades",
+        s.check("main carries the press record, its brief, the usage, the ledgers' trades and the entries told, and no other file",
                 names == ["README", "analyst/press/2099-01-01-usage.json", "analyst/press/2099-01-01.json",
                           "analyst/press/2099-01-01.md", "analyst/score/cards/AAAUSDT-long-1.json",
-                          "analyst/score/held/BBBUSDT-2.json"])
+                          "analyst/score/cards/CCCUSDT-3.json", "analyst/score/held/BBBUSDT-2.json"]
+                + ["analyst/score/%s/CCCUSDT-3.json" % x for x in ("held", "placed", "plan", "wide")])
         with open(os.path.join(clone, "analyst", "press", "2099-01-01-usage.json")) as fh:
             usage = json.load(fh)
         s.check("the usage names the session's turns, tokens and cost and never the answer",
@@ -7196,6 +6911,7 @@ def section_al(s):
                                              {"address": AL_P2, "rank": 2, "join_ms": t0 - 46 * paper.DAY_MS, "booked": 7, "open": []}]}
         common.atomic_write(common.COPY_VIEW, view)
         common.atomic_write(whales.PERPETUALS_PATH, [{"base": c, "symbol": c + "USDT"} for c in ("BTC", "SUI", "LIT", "WLFI")])
+        common.atomic_write(whales.OWNER_FILE, {"capital": {}})
         api, box = AlApi(), {"now": t0}
         infos = []
 
@@ -7218,14 +6934,22 @@ def section_al(s):
         feed.reload_symbols()
         s.check("the whales are the view's picks, the symbols the exchange's perpetuals",
                 sorted(feed.whales) == [AL_P1, AL_P2] and feed.symbols == {"BTCUSDT", "SUIUSDT", "LITUSDT", "WLFIUSDT"})
-        s.check("the keyboard: a button per whale, then the test's",
-                feed.keyboard()["keyboard"] == [[{"text": "\U0001f40b1\ufe0f\u20e3"}, {"text": "\U0001f40b2\ufe0f\u20e3"}],
-                                                [{"text": "\U0001f9ea \u0422\u0415\u0421\u0422"}]]
+        under = [{"text": "\U0001f3c6 \u041c\u0415\u0421\u0422\u0410"}, {"text": "\U0001f9ea \u0422\u0415\u0421\u0422"}]
+        s.check("the keyboard: a button per whale, then the places' and the test's",
+                feed.keyboard()["keyboard"] == [[{"text": "\U0001f40b1\ufe0f\u20e3"}, {"text": "\U0001f40b2\ufe0f\u20e3"}], under]
                 and feed.keyboard()["is_persistent"] is True)
-        feed.tick()
-        feed.tick()
-        hello = [p for m, p in api.calls if m == "sendMessage" and p["text"] == whales.T_HELLO]
-        s.check("the first tick sends the welcome with the keyboard once", len(hello) == 1 and "reply_markup" in hello[0])
+
+        def ticks(n):
+            """n turns of the service's loop; what an unread account logs is not the test's."""
+            with contextlib.redirect_stdout(io.StringIO()):
+                for _ in range(n):
+                    feed.tick()
+        ticks(6)
+        hello = [p for m, p in api.calls if m == "sendMessage"]
+        s.check("the first start: every account asked for, one a turn, then the welcome with the table of places and the "
+                "keyboard, once; an account that does not answer stands in it without figures", len(hello) == 1
+                and hello[0]["text"] == whales.hello() + "\n\n" + feed.places() and "reply_markup" in hello[0]
+                and hello[0]["text"].count(whales.T_NA) == 6 and infos.count("portfolio") == 2)
         feed.handle(("up", None, None))
         s.check("the first connection reads no history: the cursor starts now",
                 feed.mine(AL_P1)["cursor"] == t0 and "userFillsByTime" not in infos)
@@ -7350,15 +7074,15 @@ def section_al(s):
                 "\u0414\u0435\u043d\u044c 47 \u0438\u0437 92" in test and "<b>\u0412 \u0437\u0430\u0447\u0451\u0442\u0435: 12 \u0438\u0437 30 \u0441\u0434\u0435\u043b\u043e\u043a</b>" in test
                 and "\U0001f40b1\ufe0f\u20e3 5 \u00b7 \U0001f40b2\ufe0f\u20e3 7" in test and al_html_ok(test))
         press("hello")
-        s.check("any other text: the welcome", api.texts()[-1] == whales.T_HELLO)
-        # a whale a rescan adds: the keyboard sent again with its button
+        s.check("any other text: the welcome", api.texts()[-1] == whales.hello() and al_html_ok(whales.hello()))
+        # a whale a rescan adds: the table of places with him in it, and his button
         view["picks"].append({"address": AL_P3, "rank": 3, "join_ms": t0 - paper.DAY_MS, "booked": 0, "open": []})
         common.atomic_write(common.COPY_VIEW, view)
         box["now"] += whales.VIEW_EVERY_S * 1000 + 1
-        feed.tick()
-        s.check("a third whale: the welcome again, its keyboard holding three whales",
+        ticks(3)
+        s.check("a third whale: the table of places names him new, its keyboard holds three",
                 api.calls[-1][1].get("reply_markup", {}).get("keyboard", [[]])[0][-1] == {"text": "\U0001f40b3\ufe0f\u20e3"}
-                and feed.wanted() == {AL_P1, AL_P2, AL_P3})
+                and api.texts()[-1] == feed.places([(AL_P3, None, 3)]) and feed.wanted() == {AL_P1, AL_P2, AL_P3})
         # after an outage: the fills since the cursor, each told late
         box["history"] = {AL_P3: [al_fill(box["now"] - 600000, 0, "B", 2, coin="BTC", px="60000", tid=300)]}
         feed.mine(AL_P3)["cursor"] = box["now"] - 900000
@@ -7376,8 +7100,8 @@ def section_al(s):
         feed.save()
         with open(os.path.join(tmp, "whales.json"), encoding="utf-8") as fh:
             kept = json.load(fh)
-        s.check("the state kept: cursors, the last 24 hours, the keyboard sent",
-                kept["keyboard"] == [1, 2, 3] and kept["whales"][AL_P1]["cursor"] >= t0 + 111000
+        s.check("the state kept: cursors, the last 24 hours, the places told",
+                kept["places"] == {AL_P1: 1, AL_P2: 2, AL_P3: 3} and kept["whales"][AL_P1]["cursor"] >= t0 + 111000
                 and len(kept["whales"][AL_P1]["log"]) >= 2)
         # a restart: the state's cursor and its trade ids, so the last fills are not told again
         box["history"] = {AL_P1: [al_fill(t0 + 111000, -600, "B", 600, coin="SUI", px="0.60", tid=15, pnl="60.0")]}
@@ -7522,49 +7246,73 @@ def section_al(s):
                     ["perpAllTime", {"accountValueHistory": part, "pnlHistory": pn, "vlm": "1"}],
                     ["perpMonth", {"accountValueHistory": [[t0w - 30 * paper.DAY_MS, "0"], [t0w, "9000"]], "pnlHistory": [], "vlm": "1"}]]
         good, bad = [0.02, 0.0] * 26, [0.02, 0.0] * 24 + [-0.15, -0.15, -0.15, 0.01]
-        box["pf"] = {AL_P1: pf_of(bad), AL_P2: pf_of(good)}
+
+        def read(**pf):
+            """Every whale's account read again, one a turn."""
+            box["pf"] = {{"p1": AL_P1, "p2": AL_P2, "own": "0x" + "4" * 40}[k]: v for k, v in pf.items()}
+            feed.read_at.clear()
+            ticks(len(feed.whales))
         for x in view["picks"][:2]:
             x["join_ms"] = grid[48] + 5
         common.atomic_write(common.COPY_VIEW, view)
+        feed.due["view"] = 0
         was = len(api.texts())
-        feed.due.update(view=0, stand=0)
-        feed.tick()
-        fell = api.texts()[was:]
-        st1, st2 = feed.mine(AL_P1)["stand"], feed.mine(AL_P2)["stand"]
-        s.check("the whale's standing: the one whose year fell 39 % told once, as out of the rule that chose him, its two "
-                "figures beside what the rule allows; the other not", len(fell) == 1 and al_html_ok(fell[0])
-                and fell[0].startswith("<b>\u26a0\ufe0f \u0411\u041e\u041b\u042c\u0428\u0415 \u041d\u0415 \u041f\u0420\u041e\u0425\u041e\u0414\u0418\u0422")
-                and "\U0001f40b1\ufe0f\u20e3" in fell[0] and nb + "38.6" + nb + "%" in fell[0] and "\u043c\u043e\u0436\u043d\u043e" + nb + "25" + nb + "%" in fell[0]
-                and "12" + nb + "\u0438\u0437" + nb + "13" in fell[0] and st1["fit"] is False and st2["fit"] is True
-                and abs(st1["ret"] - ((100 / 115) ** 3 * 1.01 - 1)) < 1e-9 and abs(st2["ret"] - (1.02 ** 2 - 1)) < 1e-9)
-        read = infos.count("portfolio")
-        box["now"] += whales.STAND_EVERY_S * 1000 - 1000
-        feed.tick()
-        s.check("the whales' accounts are asked for once an hour, not with every tick", infos.count("portfolio") == read)
-        box["now"] += 1001
-        box["pf"][AL_P1] = pf_of(bad, (box["now"] - 5000, -20000.0))
-        feed.tick()
-        mid = feed.mine(AL_P1)["stand"]["fall"]
-        box["now"] += whales.STAND_EVERY_S * 1000 + 1
-        box["pf"][AL_P1] = pf_of(bad, (box["now"] - 5000, 0.0))
-        feed.tick()
-        s.check("read again: nothing told twice, and a fall between the API's own points stays seen after they moved on",
-                len(api.texts()) == was + 1 and abs(mid - (1 - (100 / 115) ** 3 * 1.01 * 100 / 120)) < 1e-9
-                and feed.mine(AL_P1)["stand"]["fall"] == mid)
-        box["pf"][AL_P1] = pf_of(good)
-        box["now"] += whales.STAND_EVERY_S * 1000 + 1
-        feed.tick()
-        s.check("the rule passed again: told once, without the warning", len(api.texts()) == was + 2
-                and api.texts()[-1].startswith("<b>\u2705 \u0421\u041d\u041e\u0412\u0410") and whales.T_UNFIT_FOOT not in api.texts()[-1])
+        read(p1=pf_of(bad), p2=pf_of(good))
+        st1, st2 = feed.stand(AL_P1), feed.stand(AL_P2)
+        s.check("a whale's standing: his result and fall since he is followed, his year, his last four weeks, and how far under "
+                "his peak he stands -- 33.6 % under it since the third loss is a downturn, a whale at his peak is in none",
+                abs(st1["ret"] - ((100 / 115) ** 3 * 1.01 - 1)) < 1e-9 and abs(st2["ret"] - (1.02 ** 2 - 1)) < 1e-9
+                and abs(st1["peak"] - (1 - (100 / 115) ** 3 * 1.01)) < 1e-9 and st1["down"] == grid[51] and abs(st1["month"] - st1["ret"]) < 1e-9
+                and abs(st1["year"] - (1.02 ** 24 * (100 / 115) ** 3 * 1.01 - 1)) < 1e-9 and (st2["peak"], st2["down"]) == (0.0, None)
+                and abs(st2["year"] - (1.02 ** 26 - 1)) < 1e-9)
+        keys = feed.keyboard()["keyboard"][0]
+        s.check("the first reading of an account tells nothing, and the button of the whale in a downturn is red and marked",
+                len(api.texts()) == was and keys[0] == {"text": "\U0001f40b1\ufe0f\u20e3\U0001f53b", "style": "danger"}
+                and keys[1] == {"text": "\U0001f40b2\ufe0f\u20e3"})
+        asked = [infos.count("portfolio")]
+        for ms in (whales.STAND_EVERY_S * 1000 - 1000, 1001, 0, 0, 0):
+            box["now"] += ms
+            ticks(1)
+            asked.append(infos.count("portfolio"))
+        s.check("the whales' accounts are asked for once an hour, one a turn", [x - asked[0] for x in asked[1:]] == [0, 1, 2, 3, 3])
+        read(p1=pf_of(bad), p2=pf_of(good, (box["now"] - 5000, 20000.0)))
+        top = feed.stand(AL_P2)["peak"]
+        box["now"] += paper.DAY_MS
+        read(p1=pf_of(bad), p2=pf_of(good, (box["now"] - 5000, 0.0)))
+        s.check("read again: nothing told, and a peak between the API's own points stays seen after they moved on, a point a day "
+                "kept", len(api.texts()) == was and top == 0.0 and abs(feed.stand(AL_P2)["peak"] - 20 / 120) < 1e-9
+                and len(feed.mine(AL_P2)["track"]) == 54)
+        feed.mine(AL_P2)["track"] = []
+        read(p1=pf_of(good), p2=pf_of(bad))
+        told_down = api.texts()[was:]
+        keys = api.calls[-1][1]["reply_markup"]["keyboard"][0]
+        s.check("a downturn is told as it ends and as it begins, each with the keyboard that shows it: since when, how far under "
+                "his peak, the last four weeks", len(told_down) == 2 and all(al_html_ok(t) for t in told_down)
+                and told_down[0] == "<b>\u2705 \u041a\u0418\u0422 \u0412\u042b\u0428\u0415\u041b \u0418\u0417 \u0421\u041f\u0410\u0414\u0410" + nb + "\u00b7 \U0001f40b1\ufe0f\u20e3</b>\n\u041e\u0442 \u043f\u0438\u043a\u0430:" + nb
+                + "0.0" + nb + "%\n\u0417\u0430" + nb + "4" + nb + "\u043d\u0435\u0434\u0435\u043b\u0438:" + nb + "\U0001f7e9" + nb + "+4.0" + nb + "%"
+                and told_down[1].startswith("<b>\U0001f53b \u041a\u0418\u0422 \u0412 \u0421\u041f\u0410\u0414\u0415" + nb + "\u00b7 \U0001f40b2\ufe0f\u20e3</b>\n\u0412 \u0441\u043f\u0430\u0434\u0435 \u0441" + nb
+                                            + whales.ddmm(grid[51]) + ":" + nb + "\u221233.6" + nb + "%" + nb)
+                and told_down[1].endswith(whales.T_DOWN_BUTTON)
+                and [("style" in k, k["text"].endswith("\U0001f53b")) for k in keys] == [(False, False), (True, True), (False, False)])
+        s.check("two lines hold the mark: a fall of 25.9 % begins it, back at 20.7 % it stands, at 18.5 % it ends; 20.6 % is none",
+                [whales.under_peak([[g, 100000.0, x] for g, x in zip(grid, line)])[1] for line in (
+                    (0.0, -35000.0), (0.0, -35000.0, -28000.0), (0.0, -35000.0, -25000.0), (0.0, 10000.0, -16000.0))]
+                == [grid[1], grid[1], None, None])
+        s.check("a whale's result since he is followed begins at the point nearest to that day, not at the API's one before it",
+                [whales.since([[g, 1.0, 0.0] for g in grid[:3]], grid[1] + d * paper.DAY_MS)[0][0] for d in (-3, 0, 3, 4, 9)]
+                == [grid[1], grid[1], grid[1], grid[2], grid[2]])
+        read(p1=pf_of(good), p2=pf_of(good))
+        st2 = feed.stand(AL_P2)
+        was = len(api.texts())
         for a in (AL_P1, AL_P2):
             feed.handle(("state", a, {"dex": "", "clearinghouseState": al_state(box["now"], [
                 ("BTC", "20", "500", "10000.0", "cross", 5, None, "2000", None, "0")], value="9000.0", ntl="50000.0")}))
         press("\U0001f40b1\ufe0f\u20e3")
         press("\U0001f40b2\ufe0f\u20e3")
         island1, quote2 = [x for x in api.texts() if x.startswith("<b>\U0001f40b1")][-1], [x for x in api.texts() if x.startswith("<b>\U0001f40b2")][-1]
-        s.check("the panels carry it: the result since he is followed and the deepest fall, in both styles",
-                "\n\u0421 " in island1 and "\n\u041f\u0440\u043e\u0441\u0430\u0434\u043a\u0430   " in island1 and "\n\u0421" + nb in quote2
-                and "\u043f\u0440\u043e\u0441\u0430\u0434\u043a\u0430" + nb + "0.0" + nb + "%" in quote2)
+        s.check("the panels carry it: the result since he is followed and the distance from his peak, in both styles",
+                "\n\u0421 " in island1 and "\n\u041e\u0442 \u043f\u0438\u043a\u0430    " in island1 and "\n\u0421" + nb in quote2
+                and "\n\u041e\u0442 \u043f\u0438\u043a\u0430:" + nb + "0.0" + nb + "%" in quote2)
         s.check("a unified account's futures part is its margin alone: both panels show the whole account, the leverage and the "
                 "position's share on it", "100" + nb + "000" + nb + "USDT" in quote2 and "100" in island1 and "9" + nb + "000" not in quote2
                 and "0.50" in quote2 and "0.50" in island1 and "10.0" + nb + "%" in quote2)
@@ -7573,46 +7321,35 @@ def section_al(s):
         feed.take_ledger(AL_P2, [{"time": box["now"], "delta": {"type": "deposit", "usdc": "5000.0"}}])
         s.check("so do the messages: a position of 15 000 is 15 % of his 100 000, not more than all he has; money paid in",
                 "\u224815.0" + nb + "%" in api.texts()[-2] and "100" + nb + "000" + nb + "USDT" in api.texts()[-1])
-        box["pf"] = {}
-        feed.due["stand"] = 0
-        with contextlib.redirect_stdout(io.StringIO()):
-            feed.tick()
-        s.check("an answer refused leaves the last standing as it was", feed.mine(AL_P2)["stand"] == st2 and len(api.texts()) >= was + 2)
-        young = [[k, dict(w, accountValueHistory=w["accountValueHistory"][-5:], pnlHistory=w["pnlHistory"][-5:])] for k, w in pf_of(good)]
-        box["pf"] = {AL_P2: young}
-        feed.due["stand"] = 0
-        with contextlib.redirect_stdout(io.StringIO()):
-            feed.tick()
-        s.check("an account too young for the rule breaks nothing and is told nothing", feed.mine(AL_P2)["stand"] == st2
-                and len(api.texts()) >= was + 2)
-        twap_texts += [fell[0], api.texts()[was + 1]]
-        # TZ-110: the whales the owner follows beside the test's, from his own file on main
-        own = "0x" + "4" * 40
-        common.atomic_write(whales.OWNER_FILE, {"capital": {}, "whales": [
-            {"address": own.upper().replace("0X", "0x"), "rank": 4, "since": "2026-12-01"}, {"address": AL_P1, "rank": 9, "since": "2026-12-01"}]})
-        box["now"] += whales.VIEW_EVERY_S * 1000 + 1
-        with contextlib.redirect_stdout(io.StringIO()):
-            feed.tick()
-        s.check("a whale the owner's file names joins with its number and its button; one the test follows keeps its own",
-                feed.wanted() == {AL_P1, AL_P2, AL_P3, own} and feed.whales[own]["rank"] == 4 and feed.whales[AL_P1]["rank"] == 1
-                and feed.whales[own]["join_ms"] == paper.day_start("2026-12-01")
-                and api.calls[-1][1].get("reply_markup", {}).get("keyboard", [[]])[0][-1] == {"text": "\U0001f40b4\ufe0f\u20e3"})
-        lost = [[k, dict(w, accountValueHistory=w["accountValueHistory"][-5:], pnlHistory=w["pnlHistory"][-5:])] for k, w in pf_of(bad)]
-        box["pf"], was = {own: lost}, len(api.texts())
-        feed.due["stand"] = 0
-        with contextlib.redirect_stdout(io.StringIO()):
-            feed.tick()
-        told_own = len(api.texts()) - was
-        feed.handle(("fills", own, {"fills": [al_fill(box["now"], 0, "A", 10, coin="BTC", px="500", tid=801)]}))
-        press("\U0001f40b4\ufe0f\u20e3")
-        quote4 = [x for x in api.texts() if x.startswith("<b>\U0001f40b4")][-1]
-        s.check("the owner's whale: his result since he is followed stands in his panel, and the rule of the test, which did not "
-                "choose him and which he may be too young for, is neither told nor shown", told_own == 0
-                and abs(feed.mine(own)["stand"]["ret"] - 0.01) < 1e-9 and api.texts()[was].startswith("<b>\U0001f195")
-                and whales.T_UNFIT not in quote4 and "\n\u0421" + nb + "01.12:" + nb + "\U0001f7e9" + nb + "+1.0" + nb + "%" in quote4)
+        was = len(api.texts())
+        read()
+        s.check("an answer refused leaves the last standing as it was", feed.stand(AL_P2) == st2 and len(api.texts()) == was)
+        # TZ-112: the whales the owner follows, from his own file on main, each in the place its order gives him
+        own, far = "0x" + "4" * 40, ["0x%040x" % i for i in range(20, 40)]
+
+        def place(*addrs, **doc):
+            """The owner's file with these places, read at the next turn; every new account read, and what was told."""
+            common.atomic_write(whales.OWNER_FILE, dict({"capital": {}, "places": [
+                {"address": x, "since": "2026-12-01"} for x in addrs]}, **doc))
+            n_, feed.due["view"] = len(api.texts()), 0
+            ticks(len(feed.whales) + 14)
+            return api.texts()[n_:]
+        box["pf"] = {own: pf_of(good)}
+        moved = place(own.upper().replace("0X", "0x"), AL_P2, AL_P1)
+        s.check("the order of the owner's file is the order of the places, a pick of the test named in it keeps the test's own "
+                "beginning, one it does not name stands after them; what moved is told once, with the new keyboard",
+                [feed.whales[x]["rank"] for x in (own, AL_P2, AL_P1, AL_P3)] == [1, 2, 3, 4] and len(moved) == 1
+                and feed.whales[own]["join_ms"] == paper.day_start("2026-12-01") and feed.whales[AL_P1]["join_ms"] == grid[48] + 5
+                and moved[0].endswith("\n0x4444\u20264444"[:1] + "4444\u20264444:" + nb + "\u043d\u043e\u0432\u044b\u0439" + nb + "\u2192 1\ufe0f\u20e3\n"
+                                      "1111\u20261111:" + nb + "1\ufe0f\u20e3" + nb + "\u2192 3\ufe0f\u20e3\n"
+                                      "3333\u20263333:" + nb + "3\ufe0f\u20e3" + nb + "\u2192 4\ufe0f\u20e3")
+                and feed.keyboard()["keyboard"][0][-1] == {"text": "\U0001f40b4\ufe0f\u20e3"} and "reply_markup" in api.calls[-1][1])
+        press("\U0001f9ea \u0422\u0415\u0421\u0422")
+        s.check("the test's panel names its whales by the same places", "\U0001f40b2\ufe0f\u20e3 7 \u00b7 \U0001f40b3\ufe0f\u20e3 5 \u00b7 \U0001f40b4\ufe0f\u20e3 0"
+                in api.texts()[-1])
         # TZ-111, the owner's word of 02.01.2027: every whale is shown as the first two are, by his number alone
         alike = []
-        for a in (own, AL_P2):
+        for a in (AL_P2, AL_P3):
             feed.whales[a].update(snaps=[], bursts={}, seen={})
             feed.mine(a).update(log=[], realized={}, stand=None, whole=None, in_test={})
             n_ = len(api.texts())
@@ -7622,38 +7359,76 @@ def section_al(s):
             num = paper.number(feed.whales[a]["rank"])
             alike.append([x.replace(num, "N").replace("\u2116%d" % feed.whales[a]["rank"], "\u2116N").replace(paper.addr_short(a), "0x")
                           for x in api.texts()[n_:]])
-        s.check("the owner's whale is told and shown as a pick of the test is, line for line, by his own number",
+        s.check("one whale is told and shown as another is, line for line, by his own number",
                 len(alike[0]) >= 4 and alike[0] == alike[1])
-        twap_texts.append(api.texts()[was])
-        for broken in ("{", json.dumps({"whales": [{"address": own}]})):
+        # the reserve: a button and a panel, nothing told of what he does; ten at most
+        feed.handle(("fills", AL_P3, {"fills": [al_fill(box["now"] + 3, 0, "B", 2, coin="BTC", px="500", tid=8803)]}))
+        growing, cursor1 = api.calls[-1][1], feed.mine(AL_P1)["cursor"]
+        box["pf"] = {own: pf_of(good), far[0]: pf_of(bad)}
+        place(own, AL_P2, AL_P1, far[0], AL_P3, *far[1:])
+        keys = feed.keyboard()["keyboard"]
+        s.check("the first four places are told live, the fifth to the tenth are the reserve: a row of their own, no whale on "
+                "the button; more than ten are not followed", feed.wanted() == {own, AL_P2, AL_P1, far[0]} and len(feed.whales) == 10
+                and [k["text"] for k in keys[1]] == ["%d\ufe0f\u20e3" % k for k in range(5, 10)] + ["\U0001f51f"] and len(keys[0]) == 4
+                and keys[0][3] == {"text": "\U0001f40b4\ufe0f\u20e3\U0001f53b", "style": "danger"} and keys[2] == under)
+        n_ = len(api.texts())
+        feed.handle(("fills", AL_P3, {"fills": [al_fill(box["now"] + 4, 2, "B", 2, coin="BTC", px="500", tid=8804)]}))
+        press("5\ufe0f\u20e3")
+        reserve = api.texts()[n_:]
+        s.check("what a whale of the reserve does is no message, the one still growing when he left the places has ended; his button "
+                "answers with his positions and says so, without his last actions",
+                len(reserve) == 1 and reserve[0].startswith("<b>5\ufe0f\u20e3" + nb + "\u041a\u0418\u0422" + nb + "\u21165")
+                and whales.T_RESERVE in reserve[0] and "SUI" in reserve[0] and growing["text"].startswith("<b>\U0001f195")
+                and feed.whales[AL_P3]["bursts"] == {} and [e["line"] for e in feed.mine(AL_P3)["log"]][-1].startswith("\U0001f195"))
+        press("\U0001f40b4\ufe0f\u20e3")
+        s.check("a button of an older keyboard opens the whale of that place now", api.texts()[-2].startswith("<b>\U0001f40b4")
+                and paper.addr_short(far[0]) in api.texts()[-2] and whales.DOWN + nb in api.texts()[-2])
+        press(whales.PLACES_BUTTON)
+        table = api.texts()[-1]
+        s.check("the table of places: ten rows, the best first, each his year, four weeks and distance from his peak, the mark of "
+                "a downturn at his number", table == feed.places() and table.count("\n", table.index("<pre>"), table.index("</pre>")) == 10
+                and "\n1   4444\u20264444  +67%   +4%    0%\n" in table and "\n4 \U0001f53b0000\u20260014   +7%  \u221234%  \u221234%\n" in table
+                and "\n10  " in table)
+        # back among the four he is told from then on; a place kept across a restart keeps its cursor
+        feed.handle(("up", None, None))
+        box["now"] += 3600000
+        place(own, AL_P2, AL_P3, AL_P1, *far[:6])
+        s.check("a whale of the reserve that takes a place is told from then on: the days before are no news; the others' "
+                "cursors stand", feed.mine(AL_P3)["cursor"] is None and feed.mine(AL_P1)["cursor"] == cursor1 is not None)
+        feed.handle(("up", None, None))
+        feed.save()
+        again = whales.Feed(api, 4242, info=info, clock=lambda: box["now"], sleep=lambda x: None,
+                            state_path=os.path.join(tmp, "whales.json"))
+        again.load()
+        again.reload_view()
+        s.check("a restart keeps the places and the cursors", again.wanted() == feed.wanted()
+                and again.mine(AL_P3)["cursor"] == box["now"] and again.mine(AL_P1)["cursor"] == feed.mine(AL_P1)["cursor"])
+        now_placed = feed.placed()
+        for broken in ("{", json.dumps({"places": [{"address": own}]}), json.dumps({"places": [{"address": x, "since": "2026-12-01"}
+                                                                                                for x in (own, AL_P1, own)]})):
             with open(whales.OWNER_FILE, "w") as fh:
                 fh.write(broken)
-            feed.reload_owner()
-        kept = own in feed.wanted()
-        common.atomic_write(whales.OWNER_FILE, {"whales": [{"address": "0x%040x" % i, "rank": i, "since": "2026-12-01"} for i in range(20, 40)]})
-        feed.reload_owner()
-        full = len(feed.wanted())
-        common.atomic_write(whales.OWNER_FILE, {"capital": {}})
-        feed.reload_owner()
-        s.check("a file that cannot be read changes nothing; no more are followed than the stream serves; one the file no "
-                "longer names leaves, the test's stay", kept and full == whales.USERS_MAX and feed.wanted() == {AL_P1, AL_P2, AL_P3})
-        common.atomic_write(whales.OWNER_FILE, {"whales": [{"address": own, "rank": 4, "since": "2026-12-01"}]})
-        feed.reload_owner()
-        mine_ = feed.whales[own]["owner"]
-        common.atomic_write(common.COPY_VIEW, dict(view, picks=view["picks"] + [{"address": own, "rank": 4, "join_ms": t0, "booked": 0,
-                                                                                 "open": []}]))
-        feed.reload_view()
-        common.atomic_write(whales.OWNER_FILE, {"whales": []})
-        feed.reload_owner()
-        s.check("a candidate the test takes up is the test's from then on", mine_ is True and feed.whales[own]["owner"] is False
-                and feed.whales[own]["join_ms"] == t0)
+            feed.reload_places()
+        s.check("a file that cannot be read, or names an account twice, changes nothing", feed.placed() == now_placed)
+        place(own)
+        left = feed.placed()
+        common.atomic_write(common.COPY_VIEW, dict(view, verdict={"readable": True, "passed": False, "cells": {}}))
+        gone = place(own, AL_P2)
+        s.check("one the file no longer names leaves; a pick of the test stays until the test has its verdict",
+                left == [(1, own), (2, AL_P1), (3, AL_P2), (4, AL_P3)] and feed.placed() == [(1, own), (2, AL_P2)]
+                and gone[-1].endswith("1111\u20261111:" + nb + "2\ufe0f\u20e3" + nb + "\u2192 \u0441\u043d\u044f\u0442\n3333\u20263333:" + nb + "4\ufe0f\u20e3"
+                                      + nb + "\u2192 \u0441\u043d\u044f\u0442"))
         common.atomic_write(common.COPY_VIEW, view)
         api.refuse_html = True
-        feed.send("<b>x</b> &amp; y")
-        s.check("markup refused: the same text once more as plain text", api.calls[-1][1]["text"] == "x & y"
-                and "parse_mode" not in api.calls[-1][1])
+        feed.mine(AL_P2)["stand"] = dict(st2, down=grid[51])
+        feed.send("<b>x</b> &amp; y", keyboard=True)
+        plain_keys = [p["reply_markup"]["keyboard"][0][1] for m, p in api.calls[-2:]]
+        s.check("markup refused: the same text once more as plain text, its buttons without a colour", api.calls[-1][1]["text"] == "x & y"
+                and "parse_mode" not in api.calls[-1][1] and plain_keys == [
+                    {"text": "\U0001f40b2\ufe0f\u20e3\U0001f53b", "style": "danger"}, {"text": "\U0001f40b2\ufe0f\u20e3\U0001f53b"}])
         api.refuse_html = False
-        feed_texts = [last, sends[1], sends[2], flips[0], margin[0], money[0], late[0]] + told + twap_texts
+        feed_texts = [last, sends[1], sends[2], flips[0], margin[0], money[0], late[0]] + told + twap_texts + told_down
+        panels += reserve + [table, moved[0], gone[-1]]
     finally:
         (common.COPY_VIEW, common.COPY_OUTBOX, whales.SELECTION_PATH, whales.PERPETUALS_PATH, whales.EDIT_EVERY_S,
          whales.OWNER_FILE) = saved
@@ -7692,6 +7467,33 @@ def section_al(s):
                 ("userFills", "userTwapSliceFills", "userTwapHistory", "clearinghouseState", "userNonFundingLedgerUpdates"))
             and all(x["method"] == "subscribe" and x["subscription"]["user"] == AL_P1 for x in sent)
             and [(k, a) for k, a, _ in got] == [("up", None)] + [(k, AL_P1) for k in ("fills", "state", "ledger", "slices", "twaps")])
+    for what, before, after in (("another", {AL_P1}, {AL_P2}), ("nobody", {AL_P1, AL_P2}, {AL_P1})):
+        turns, closed, said, halt2 = [before] * 3 + [after] * 3, [], [], threading.Event()
+
+        class Moved(Wire):
+            def send(self, text):
+                said.append((len(closed), json.loads(text)["subscription"]["user"]))
+
+            def close(self):
+                closed.append(1)
+
+            def recv(self):
+                if len(turns) == 1:
+                    halt2.set()
+                raise fake.WebSocketTimeoutException()
+        fake.create_connection, queued = lambda url, timeout=None: Moved(), queue.Queue()
+        saved_ws, sys.modules["websocket"] = sys.modules.get("websocket"), fake
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                whales.stream(types.SimpleNamespace(q=queued, wanted=lambda: turns.pop(0) if len(turns) > 1 else turns[0]), halt2)
+        finally:
+            if saved_ws is None:
+                sys.modules.pop("websocket", None)
+            else:
+                sys.modules["websocket"] = saved_ws
+        s.check("a place goes to %s: a new connection that asks for those told live alone, and the fills missed read first" % what,
+                said == [(k, x) for k, them in enumerate((before, after)) for x in sorted(them) for _ in range(5)]
+                and [queued.get_nowait()[0] for _ in range(queued.qsize())] == ["up", "up"])
     # TZ-92 and TZ-93: the layout -- the owner's figures of 03.12.2026, a coin under a cent among them
     nb_, sq = " ", ("\U0001f7e9", "\U0001f7e5")
     ids92 = {"up-gain": "5000000000000000001", "up-loss": "5000000000000000002", "down-gain": "5000000000000000003",
@@ -7726,10 +7528,15 @@ def section_al(s):
     syms92 = {c + "USDT" for c in pos92}
     opened92 = {"ETH": t92 - (3 * 60 + 12) * 60000}
     guard92 = whales.panel(1, AL_P1, pos92, acct92, orders92, syms92, {"ETH": -1, "SOL": 1}, log92, t92, t92, opened=opened92)
-    out_, in_ = ([whales.panel(r, AL_P1, {}, acct92, None, syms92, {}, [], t92, t92, stand={
-        "since_ms": t92, "ret": -0.4, "fall": 0.5, "fit": fit})[0] for r in (1, 2)] for fit in (False, True))
-    s.check("a pick that no longer passes the rule says so in both styles of the panel, and only then",
-            whales.I_UNFIT in out_[0] and whales.T_UNFIT in out_[1] and whales.I_UNFIT not in in_[0] and whales.T_UNFIT not in in_[1])
+    down_, up_ = ([whales.panel(r, AL_P1, {}, acct92, None, syms92, {}, [], t92, t92, stand={
+        "since_ms": t92, "ret": -0.4, "peak": 0.434, "month": 0.051, "down": down})[0] for r in (1, 2)]
+        for down in (t92 - 20 * paper.DAY_MS, None))
+    s.check("a downturn in both styles of the panel: since when, how far under his peak, the last four weeks; the distance alone "
+            "where there is none",
+            "\u041e\u0442 \u043f\u0438\u043a\u0430    \u221243.4 %\n\u0412 \u0441\u043f\u0430\u0434\u0435 \u0441  13.11 \U0001f53b\n\u0417\u0430 4 \u043d\u0435\u0434.  +5.1 %" in down_[0]
+            and "\U0001f53b" + nb_ + "\u0412 \u0441\u043f\u0430\u0434\u0435 \u0441" + nb_ + "13.11:" + nb_ + "\u221243.4" + nb_ + "%" + nb_ + "\u043e\u0442 \u043f\u0438\u043a\u0430\n" in down_[1]
+            and "\U0001f7e9" + nb_ + "+5.1" + nb_ + "%" in down_[1]
+            and all("\U0001f53b" not in t for t in up_) and "\u041e\u0442 \u043f\u0438\u043a\u0430:" + nb_ + "\u221243.4" + nb_ + "%\n" in up_[1])
     quote92 = whales.panel(2, AL_P1, pos92, acct92, orders92, syms92, {"ETH": -1, "SOL": 1}, log92, t92, t92, opened=opened92)
     third92 = whales.panel(3, AL_P1, pos92, acct92, orders92, syms92, {}, [], t92, t92)
     trim92 = whales.render(b92("trim", "0G", "-48295", "-47958", "337", 0.097543, 142.0, entry_before=0.52023), 1,
@@ -7743,7 +7550,7 @@ def section_al(s):
                           dict(pos92["NEAR"], liq=0.41), acct92, t92)
     whales.MARKS = saved_marks
     alerts = [x for x in feed_texts if x not in panels] + [trim92, open92, close92, free92, far92]
-    every = [(v, k) for t in alerts + panels + guard92 + quote92 + third92 for v, k in al_lines(t)]
+    every = [(v, k) for t in alerts + panels + guard92 + quote92 + third92 + down_ + up_ for v, k in al_lines(t)]
     s.check("TZ-92: every line of every message within the owner's screen -- 36, in a quote 40, in a table 32, an emoji "
             "two", all(al_width(v) <= {"main": 36, "quote": 40, "pre": 32}[k] for v, k in every))
     s.check("TZ-92: a number never parts from its label or its unit -- outside a table a line breaks only after a dot, "
@@ -8546,9 +8353,9 @@ def section_an(s):
     moves = sorted(abs(b / a - 1) * 100 for a, b in zip(oi, oi[6:]))
     s.check("an ordinary day is the median 24-hour change of the coin's own month",
             len(moves) == 174 and abs(pos["oi_day"] - (moves[86] + moves[87]) / 2) < 1e-9)
-    text = score.compose("2026-12-23", False, [], [], [], [], [], [], [], {}, ["FETUSDT"])
+    text = score.compose("2026-12-23", False, [], [], [], [], [], [], ["FETUSDT"])
     s.check("the alert names a held coin the day's read missed, and says nothing where none was", text.endswith(
-            score.T_MISSED.format(items="FET")) and "\u041d\u0435 \u043f\u0440\u043e\u0447\u0438\u0442\u0430\u043d\u043e" not in score.compose("2026-12-23", False, [], [], [], [], [], [], [], {}))
+            score.T_MISSED.format(items="FET")) and "\u041d\u0435 \u043f\u0440\u043e\u0447\u0438\u0442\u0430\u043d\u043e" not in score.compose("2026-12-23", False, [], [], [], [], [], []))
     with open(os.path.join(REPO, "ANALYST-INSTRUCTIONS.md"), encoding="utf-8") as fh:
         meth = fh.read()
     for want in ("sumOpenInterest (coins)", "counted in coins between two rows of that perpetual's own series", "`\u0431\u0435\u0437 \u0438\u0437\u043c\u0435\u043d\u0435\u043d\u0438\u0439`"):
@@ -9943,11 +9750,10 @@ def at_push(s, tmp):
             open(old, "w").close()
             os.utime(old, (1, 1))
             code = push.main()
-            s.check("a request that is a link is not followed, an answer nobody took is removed", code == 1
-                    and sorted(os.listdir(spool)) == ["1-run-1.done"] and os.path.exists(secret)
-                    and common.read_json(os.path.join(spool, "1-run-1.done")).get("files") == 0
+            s.check("a request that is a link is not followed but set aside, an answer nobody took is removed", code == 0
+                    and [n.startswith(common.REFUSED) for n in os.listdir(spool)] == [True] and os.path.exists(secret)
                     and main_has("analyst/log/2099-01-09.md") is None)
-            os.unlink(os.path.join(spool, "1-run-1.done"))
+            os.unlink(os.path.join(spool, os.listdir(spool)[0]))
             s.check("an empty spool is no work", push.main() == 0)
         waits = common.PUSH_TAKEN_S
         common.PUSH_TAKEN_S = 0.2
@@ -10059,6 +9865,9 @@ def at_units(s):
     unit_lines = lambda name: [x.rstrip("\n") for x in open(os.path.join(folder, name), encoding="utf-8")]
     runs, carries, path = unit_lines("crypto-run.service"), unit_lines("crypto-push.service"), unit_lines("crypto-push.path")
     s.check("the run's unit names no key and no way to push", not [x for x in runs if "deploy-key" in x or "GIT_SSH" in x])
+    s.check("the run writes its home and the four spools it leaves something in, not the owner's stop nor the copy bot's",
+            [x for x in runs if x.startswith("ReadWritePaths=")] == ["ReadWritePaths=" + " ".join(
+                [common.RUN_HOME, common.OUTBOX_DIR, common.REQUESTS_DIR, common.LOGIN_DIR, PUSH_SPOOL])])
     s.check("twenty presses a minute do not stop the button, a program that cannot start does",
             "StartLimitIntervalSec=60" in runs and "StartLimitBurst=20" in runs)
     s.check("crypto-push.service is the paper test's user, with the key alone and no model",
@@ -10112,6 +9921,11 @@ def at_health(s, tmp):
             ("a program whose last run failed", "crypto-score.service", one("failed", 0), None, "failed")):
         s.check("health: %s: %s" % (label, want), health.why_still(unit, got, enabled, before) == want)
     fine = {u: one("active" if u in enabled else "inactive", 0) for u in units}
+    lost = dict(fine, **{"crypto-push.service": one("failed", 0)})
+    q1, _ = health.read(lost, enabled, {}, "2099-01-01", "T1")
+    q2, tell = health.read(lost, enabled, q1, "2099-01-01", "T2")
+    s.check("health: a lost push stands in the record and is told to nobody here: S16 tells it", tell == []
+            and set(q2["still"]) == {"crypto-push.service"} and q2["told"] == {})
     down = dict(fine, **{"crypto-etf.service": one("failed", 0), "crypto-run.path": one("failed"), "crypto-run.service": one("failed", 0)})
     r0, t0 = health.read(fine, enabled, {}, "2099-01-01", "T0")
     r1, t1 = health.read(down, enabled, r0, "2099-01-01", "T1")
@@ -10297,6 +10111,478 @@ def section_au(s):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+# --- AV: what a spool holds under a request's name and is no request (TZ-112) ------------------------------------------
+def av_hostile(directory, suffix, link):
+    """What a shell that web pages moved can leave under a request's name: a directory with something in it, a pipe, a link
+    to another file, a file larger than any request."""
+    names = ["%d-x-1%s" % (n, suffix) for n in range(1, 5)]
+    at = [os.path.join(directory, n) for n in names]
+    os.makedirs(os.path.join(at[0], "in"))
+    os.mkfifo(at[1])
+    os.symlink(link, at[2])
+    with open(at[3], "wb") as fh:
+        fh.truncate(common.PLAIN_MAX + 1)
+    return names
+
+
+def section_av(s):
+    def late(*_):
+        raise TimeoutError("a program waits on a pipe")
+    tmp = tempfile.mkdtemp(prefix="vps-selftest-av.")
+    spools = ("OUTBOX_DIR", "REQUESTS_DIR", "STOP_DIR", "LOGIN_DIR", "COPY_OUTBOX", "PUSH_DIR")
+    saved = {k: getattr(common, k) for k in spools}
+    saved_bot, saved_clean = bot.CHUNK_SPACING_S, (cleanup.RUN_RECORDS, cleanup.ANNOUNCEMENTS, cleanup.finished_sessions)
+    handler = signal.signal(signal.SIGALRM, late)
+    signal.setitimer(signal.ITIMER_REAL, 60)
+    try:
+        for k in spools:
+            setattr(common, k, os.path.join(tmp, k))
+            os.makedirs(getattr(common, k))
+        real = os.path.join(tmp, "real.json")
+        common.atomic_write(real, {"why": "link", "text": "link", "source": "x"})
+        refused = lambda k: sorted(n for n in os.listdir(getattr(common, k)) if n.startswith(common.REFUSED))
+        rest = lambda k: sorted(n for n in os.listdir(getattr(common, k)) if not n.startswith(common.REFUSED))
+        # the one reader and the one parser
+        names = av_hostile(common.REQUESTS_DIR, ".req", real)
+        for label, name in zip(("a directory", "a pipe", "a link", "a file past the limit"), names):
+            path = os.path.join(common.REQUESTS_DIR, name)
+            try:
+                common.read_plain(path)
+                got = "read"
+            except OSError:
+                got = "refused"
+            s.check("%s is never read as a request" % label, got == "refused" and common.read_json(path) == {})
+        s.check("a text that is no object, or is nested past the parser's depth, reads as nothing", [common.parsed(x) for x in (
+            b"", b"[1]", b"\xff", b"[" * 200000, b'{"a":' * 200000, b'{"a": 1}')] == [{}] * 5 + [{"a": 1}])
+        # the button
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            waiting = common.pending_requests()
+            common.atomic_write(os.path.join(common.REQUESTS_DIR, "9-bot-1.req"), {})
+            asked = common.pending_requests(), common.consume(common.REQUESTS_DIR, ".req"), common.pending_requests()
+        s.check("the button: none of them is a request, each is renamed out of the name its path unit waits for and named "
+                "once in the journal; a request beside them is one", waiting is False and asked == (True, 1, False)
+                and len(refused("REQUESTS_DIR")) == 4 and rest("REQUESTS_DIR") == [] and out.getvalue().count("is no plain file") == 4)
+        # a new login
+        av_hostile(common.LOGIN_DIR, ".start", real)
+        common.request_login("run", "dead")
+        with contextlib.redirect_stdout(io.StringIO()):
+            got = login.requests()
+        s.check("a new login: the request beside them is taken, and nothing of its name stays", got == (1, "dead")
+                and len(refused("LOGIN_DIR")) == 4 and rest("LOGIN_DIR") == [] and os.path.exists(real))
+        # the carrier
+        av_hostile(common.PUSH_DIR, ".push", real)
+        av_hostile(common.PUSH_DIR, ".done", real)
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = push.main()
+        s.check("the carrier: no request, no answer, nothing left that starts it again", code == 0
+                and len(refused("PUSH_DIR")) == 8 and rest("PUSH_DIR") == [])
+        # both bots: what bears a message's name, what holds none, and the message behind them
+        bot.CHUNK_SPACING_S = 0
+        feed = whales.Feed(AlApi(), 4242, info=None, clock=lambda: 0, sleep=lambda x: None, state_path=os.path.join(tmp, "w.json"))
+        for box, deliver, told in (("OUTBOX_DIR", lambda api: bot.deliver_outbox(api, 4242), lambda api: [t for _, t in api.sent]),
+                                   ("COPY_OUTBOX", lambda api: feed.notices(), lambda api: feed.api.texts())):
+            directory = getattr(common, box)
+            av_hostile(directory, ".json", real)
+            for n, blob in enumerate((b"[" * 200000, b'{"text": 5}', b"{", b'["text"]'), 5):
+                with open(os.path.join(directory, "%d-x-1.json" % n), "wb") as fh:
+                    fh.write(blob)
+            outbox_doc(directory, "9-notice-1.json", "notice", "the message")
+            api = MockApi()
+            with contextlib.redirect_stdout(io.StringIO()):
+                deliver(api)
+            s.check("%s: the message behind them all is delivered; what holds none is set aside as .dead" % box,
+                    told(api) == ["the message"] and len(refused(box)) == 4
+                    and rest(box) == ["%d-x-1.json%s" % (n, bot.DEAD_SUFFIX) for n in (5, 6, 7, 8)])
+        # the daily clean-up
+        cleanup.RUN_RECORDS, cleanup.ANNOUNCEMENTS = os.path.join(tmp, "no"), os.path.join(tmp, "no")
+        cleanup.finished_sessions = lambda now: ([], [])
+        av_hostile(common.STOP_DIR, ".stop", real)
+        with contextlib.redirect_stdout(io.StringIO()):
+            common.consume(common.STOP_DIR, ".stop")
+            cleanup.main([])
+            fresh = [len(os.listdir(getattr(common, k))) for k in spools]
+            for k in spools:
+                for n in os.listdir(getattr(common, k)):
+                    os.utime(os.path.join(getattr(common, k), n), (time.time() - cleanup.OUTBOX_MAX_AGE_S - 60,) * 2, follow_symlinks=False)
+            cleanup.main([])
+        s.check("the clean-up removes whatever a spool has held past its days, directories and pipes too, and nothing before; a "
+                "link's own file stays", fresh == [8, 4, 4, 4, 8, 8] and not any(os.listdir(getattr(common, k)) for k in spools)
+                and os.path.exists(real))
+        def nested(path):
+            raise RecursionError(path)
+        rmtree, shutil.rmtree = shutil.rmtree, nested
+        os.makedirs(os.path.join(tmp, "deep"))
+        try:
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                cleanup.remove(os.path.join(tmp, "deep"), False)
+        finally:
+            shutil.rmtree = rmtree
+        s.check("one that cannot go is named and keeps nothing else", "deep stays (RecursionError)" in out.getvalue())
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, handler)
+        for k, v in saved.items():
+            setattr(common, k, v)
+        bot.CHUNK_SPACING_S = saved_bot
+        cleanup.RUN_RECORDS, cleanup.ANNOUNCEMENTS, cleanup.finished_sessions = saved_clean
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+# ---------------------------------------------------------------- section AW: one order for every coin (TZ-112)
+
+AW_DAY = book.DAY_MS
+
+
+def aw_rows(shares, first=0, turnover=1000.0):
+    """fapi's daily klines whose market buys are these shares of the day's turnover, the first at day `first`."""
+    return [[(first + k) * AW_DAY, "1", "1", "1", "1", "0", (first + k + 1) * AW_DAY - 1, repr(turnover), 1, "0",
+             repr(turnover * x), "0"] for k, x in enumerate(shares)]
+
+
+class AwNet:
+    """The exchange as vps/order.py asks it: `closed` maps a coin to its closed days' turnovers, oldest first, `fails` to how
+    many times its read fails first; kind is a symbol's (status, contractType, underlyingType, quoteAsset)."""
+    def __init__(self, closed, fails=None, kind=None, day=None):
+        self.closed, self.fails, self.kind, self.day, self.urls = closed, dict(fails or {}), kind or {}, day or {}, []
+
+    def __call__(self, url):
+        self.urls.append(url)
+        if url == order.INFO:
+            return {"symbols": [dict(zip(("symbol", "status", "contractType", "underlyingType", "quoteAsset"), (sym,) + self.kind.get(
+                sym, ("TRADING", "PERPETUAL", "COIN", "USDT")))) for sym in self.closed]}
+        if url == order.DAY_TICKER:
+            return [{"symbol": sym, "quoteVolume": repr(self.day.get(sym, v[-1]))} for sym, v in self.closed.items()]
+        sym = re.search("symbol=([^&]+)", url)[1]
+        if self.fails.get(sym, 0) > 0:
+            self.fails[sym] -= 1
+            raise OSError("refused")
+        v = self.closed[sym]
+        rows = [[k * AW_DAY, "1", "1", "1", "1", "0", (k + 1) * AW_DAY - 1, repr(x), 1, "0", "0", "0"] for k, x in enumerate(v)]
+        return rows[-int(re.search(r"limit=(\d+)", url)[1]) + 1:] + [[len(v) * AW_DAY, "1", "1", "1", "1", "0", 10 ** 15, "9e9", 1, "0", "0", "0"]]
+
+
+def section_aw(s):
+    eps = 1e-9
+    # The places, the score and its grades.
+    s.check("the reference: 41 cuts a part, never falling, for the three parts of both sides",
+            sorted(order.PLACES) == [-1, 1] and all(sorted(p) == ["calm", "crowd", "money"] and all(
+                len(c) == 41 and list(c) == sorted(c) for c in p.values()) for p in order.PLACES.values()))
+    calm = order.PLACES[1]["calm"]
+    s.check("a place is the cut's own fortieth, and runs in a line between two", all(
+        abs(order.place(1, "calm", calm[k]) - k / 40) < eps for k in range(41))
+        and abs(order.place(1, "calm", (calm[7] + calm[8]) / 2) - 7.5 / 40) < eps)
+    s.check("beyond the reference a place is nought or one; None and nan are the middle",
+            [order.place(-1, "money", v) for v in (-99.0, 99.0, None, float("nan"))] == [0.0, 1.0, 0.5, 0.5])
+    s.check("funding of the usual 0.01 % three times a day stands past every long that paid it, and the short that is paid it "
+            "past every short that was", (order.place(1, "crowd", 0.0003), order.place(-1, "crowd", -0.0003)) == (18 / 40, 5 / 40))
+    p = order.PLACES[-1]
+    s.check("the score is the mean of three places: a near stop, buys on the side, little funding",
+            abs(order.score(-1, p["calm"][10], p["money"][30], p["crowd"][4] - 1e-6) - (
+                30 / 40 + 30 / 40 + 1 - order.place(-1, "crowd", p["crowd"][4] - 1e-6)) / 3) < eps
+            and order.score(1, None, None, None) == 0.5)
+    s.check("the grades: high from 0.5934, low to 0.42, middle between", [order.grade(v) for v in (
+        0.5934, 0.59339, 0.42001, 0.42, 1.0, 0.0)] == ["high", "middle", "middle", "low", "high", "low"])
+    s.check("a long outside the list is low at any score; a long on it and a short anywhere stand as they score",
+            [order.grade(0.9, side, listed) for side in (1, -1) for listed in (True, False)] == ["high", "low", "high", "high"])
+    s.check("the score prints as the nearest whole number of its own grade",
+            [score.points(v) for v in (0.5933, 0.5934, 0.42, 0.4201, 0.707, 0.0, 1.0)] == [59, 60, 42, 43, 71, 0, 100]
+            and all(order.grade(score.points(k / 1000) / 100) == order.grade(k / 1000) for k in range(1001)))
+    # The day's market buys and the week's funding.
+    shares = [0.50, 0.52] * 15 + [0.53]
+    dev = math.sqrt(30 * 0.01 ** 2 / 29)
+    s.check("the day's buys are held against the thirty days before it, in their deviation, on the side",
+            abs(order.money_of(aw_rows(shares), 1) - 0.02 / dev) < 1e-6
+            and abs(order.money_of(aw_rows([9.0] + shares), -1) + 0.02 / dev) < 1e-6)
+    still = aw_rows(shares)
+    still[4][7] = "0"
+    s.check("thirty days of them are short, or a day without a trade, or days all alike: no reading",
+            [order.money_of(r, 1) for r in (aw_rows(shares[1:]), still, aw_rows([0.5] * 31))] == [None] * 3)
+    close = 100 * AW_DAY
+    prints = [(close - 7 * AW_DAY + 60_000, 1.0), (close - 7 * AW_DAY + 60_001, 0.0007), (close + 60_000, 0.0014), (close + 60_001, 1.0)]
+    s.check("the week's funding is of the seven days to the close, a print of a day's first minute the day before it's; a short "
+            "is paid what a long pays; no print, no reading", (order.crowd_of(prints, 1, close), order.crowd_of(prints, -1, close),
+                                                           order.crowd_of(prints[:1], 1, close)) == (0.0003, -0.0003, None))
+    asked = []
+
+    def get(url):
+        asked.append(url)
+        if "klines" in url and "NOK" in url or "fundingRate" in url and "NOF" in url:
+            raise OSError("refused")
+        return [{"fundingTime": 9 * AW_DAY, "fundingRate": "0.0021"}] if "fundingRate" in url else aw_rows(shares + [0.99], 10 - 31)
+    value, parts = order.of_entry(get, "AUSDT", 1, 100.0, 90.0, 10 * AW_DAY)
+    s.check("an entry is scored on the closed days before it, asked of the exchange twice: its days and its week's funding",
+            parts == dict(calm=0.1, money=order.money_of(aw_rows(shares), 1), crowd=0.0003) and value == order.score(1, *(
+                parts[k] for k in ("calm", "money", "crowd"))) and asked == [
+                order.KLINES % ("AUSDT", 35), order.FUNDING % ("AUSDT", 3 * AW_DAY, 10 * AW_DAY + 59_999)])
+    s.check("what does not answer is none and counts as the middle; the entry is scored all the same",
+            [order.of_entry(get, sym, 1, 100.0, 90.0, 10 * AW_DAY) for sym in ("NOKUSDT", "NOFUSDT")] == [
+                (order.score(1, 0.1, *v), dict(calm=0.1, money=v[0], crowd=v[1])) for v in ((None, 0.0003), (parts["money"], None))])
+    # The hundred.
+    names = ["C%03dUSDT" % k for k in range(120)]
+    world = {n: [1000.0 * (200 - k)] * 70 for k, n in enumerate(names)}
+    world["C110USDT"] = [1000.0] * 40 + [5e6] * 30                        # the largest of them by its month
+    world["C000USDT"] = [1000.0 * 200] * 53 + [1.0] * 16 + [9e9]          # a month over half of it dead, one day of glory
+    world["C001USDT"] = [1e9] * 59                                        # too young
+    kind = {"GOLDUSDT": ("TRADING", "PERPETUAL", "COMMODITY", "USDT"), "OLDUSDT": ("SETTLING", "PERPETUAL", "COIN", "USDT"),
+            "DATEDUSDT": ("TRADING", "CURRENT_QUARTER", "COIN", "USDT"), "AUSDC": ("TRADING", "PERPETUAL", "COIN", "USDC")}
+    world.update({n: [1e10] * 70 for n in kind})
+    net = AwNet(world, {"C005USDT": 1, "C006USDT": 2}, kind)
+    largest, missed, trading = order.hundred(net, 70 * AW_DAY + 1)
+    s.check("the hundred largest by the median of their thirty closed days, the largest first: not by a day, nor by the day still "
+            "forming; a coin under sixty days is not of them", largest[0] == "C110USDT" and len(largest) == 100
+            and not {"C000USDT", "C001USDT"} & set(largest) and largest[1:] == [n for n in names if n not in (
+                "C000USDT", "C001USDT", "C006USDT", "C110USDT")][:99])
+    s.check("a coin that answers the second time is of them, one that does not is named", "C005USDT" in largest
+            and missed == ["C006USDT"] and sum("C006USDT" in x for x in net.urls) == 2 == sum("C005USDT" in x for x in net.urls))
+    s.check("only a USDT perpetual on a crypto coin that trades", trading == set(names) and not set(kind) & set(largest))
+    many = {"D%03dUSDT" % k: [1000.0 * (400 - k)] * 70 for k in range(310)}
+    net = AwNet(many, day={"D305USDT": 9e9})
+    largest, _, _ = order.hundred(net, 70 * AW_DAY + 1)
+    s.check("the first 300 by the day's own turnover are read, no more", len(net.urls) == 302
+            and not any("D304USDT" in x for x in net.urls) and any("D305USDT" in x for x in net.urls))
+    try:
+        order.hundred(AwNet(dict(list(many.items())[:99])), 70 * AW_DAY + 1)
+        s.check("a day's turnover of fewer than a hundred coins is refused", False)
+    except ValueError:
+        s.check("a day's turnover of fewer than a hundred coins is refused", True)
+    saved_get = book._get
+    try:
+        now = int(time.time() * 1000) // AW_DAY
+        for off in (0, 1):                # the exchange whole, then the largest coin's funding refused
+            net = AwNet({n: [1000.0 * (200 - k)] * 70 for k, n in enumerate(names)})
+            book._get = lambda url: b"[]" if off and "fundingRate" in url else json.dumps(
+                [{"fundingTime": now * AW_DAY, "fundingRate": "0.0021"}] if "fundingRate" in url else
+                aw_rows([0.5, 0.52] * 17 + [0.9], now - 34) if "limit=35" in url else net(url)).encode()
+            with contextlib.redirect_stdout(io.StringIO()) as said:
+                code = order.main()
+            s.check("order.py by itself names the hundred and scores one entry; exit %d where %s" % (
+                off, "a part did not answer" if off else "all answered"), code == off and said.getvalue() == (
+                    "order: 100 coins of 120 trading, 0 unread, 0 s: C000USDT C001USDT C002USDT C003USDT C004USDT .. C099USDT\n"
+                    "order: C000USDT long at today's open, its stop a tenth away: %.4f %s\n" % order.of_entry(
+                        lambda url: json.loads(book._get(url)), "C000USDT", 1, 100.0, 90.0, now * AW_DAY)))
+    finally:
+        book._get = saved_get
+    # The size by the grade.
+    consts = {"FEE_TAKER": 0.0005}
+    of = lambda grade, dist, lmax: (lambda z: z and (round(z["margin"]), z["lev"], round(z["loss"])))(press.size_by_grade(dict(
+        anchor=100.0, stop=100 * (1 - dist), target=100 * (1 + 2 * dist), dist=dist, lmax=lmax), grade, AB_CARD, consts))
+    s.check("a high grade loses 450 at its stop and a middle one 300, whatever the distance; the leverage may stand under 3",
+            [of("high", d, 15) for d in (0.02, 0.06, 0.15, 0.24)] == [(2381, 9, 449), (2459, 3, 450), (1490, 2, 450), (1867, 1, 448)]
+            and [of("middle", d, 15) for d in (0.06, 0.1, 0.2)] == [(1230, 4, 300), (1485, 2, 300), (1493, 1, 299)])
+    s.check("the margin never stands under his floor nor above the step's own, nor the leverage above production's",
+            (of("middle", 0.5, 2), of("high", 0.02, 3), of("middle", 0.02, 3)) == ((1000, 1, 501), (2500, 3, 158), (1500, 3, 94)))
+    s.check("a low grade has no size, nor an entry production gives no leverage at all",
+            [of("low", 0.1, 15), of("high", 0.1, 0)] == [None, None])
+    # The order, the wild ones, and a page that does not read.
+    entry = lambda sym, **kw: dict(dict(symbol=sym, state="long", entry=100.0, stop=90.0, target=120.0, atr20=5.0, t_entry=40 * AW_DAY,
+                                        listed=True, entry_due=True, entry_date="2027-01-02"), **kw)
+    short = dict(state="short", stop=110.0, target=80.0)
+    saved, got = (order.of_entry, press.read_owner), {"AUSDT": 0.5, "BUSDT": 0.7, "CUSDT": 0.9, "DUSDT": 0.3, "EUSDT": 0.7,
+                                                      "FUSDT": 0.95, "GUSDT": 0.8}
+    try:
+        order.of_entry = lambda get, sym, *a: (got[sym], dict(calm=1, money=None if sym == "A" + "USDT" else 1, crowd=1))
+        press.read_owner = lambda tree: AB_CARD
+        rows = [entry("AUSDT", listed=False, **short), entry("DUSDT"), entry("EUSDT"), entry("BUSDT", listed=False, **short),
+                entry("CUSDT", state="short", stop=110.0, target=-5.0), entry("FUSDT", atr20=60.0), entry("GUSDT", listed=False)]
+        out = score.ranked([dict(o) for o in rows], None)
+        s.check("the best first, on the list or off it, one score by the name; what has no target or no leverage at all, and a "
+                "long outside the list, stand among the low ones, which stand last", [(o["symbol"], o["grade"], o["wild"])
+                                                                                     for o in out] == [
+                    ("BUSDT", "high", False), ("EUSDT", "high", False), ("AUSDT", "middle", False), ("FUSDT", "low", True),
+                    ("CUSDT", "low", True), ("GUSDT", "low", False), ("DUSDT", "low", False)])
+        s.check("each has its grade's size, the low ones none", [o["size"] and round(o["size"]["loss"]) for o in out]
+                == [449, 449, 300, None, None, None, None])
+        press.read_owner = lambda tree: None
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            bare = score.ranked([dict(o) for o in rows], None)
+        s.check("his file unread: the same entries in the order of their scores, no size, one line in the log",
+                [o["symbol"] for o in bare] == ["FUSDT", "BUSDT", "EUSDT", "AUSDT", "CUSDT", "GUSDT", "DUSDT"]
+                and not any(o["size"] for o in bare) and said.getvalue() == "score: sizes unread TypeError\n")
+    finally:
+        order.of_entry, press.read_owner = saved
+    # The message in its blocks.
+    closed = lambda sym, r, side=1: dict(symbol=sym, side=side, t_entry=40 * AW_DAY, entry=100.0, stop=90.0, t_exit=50 * AW_DAY, exit=95.0,
+                                         why="stop", r=r, seen="2027-01-02T00:10:00Z")
+    at = dict(stop_now=100.0, scale_px=120.0)
+    wide = dict(scaled=[entry("GUSDT", **at)], closing=[entry("HUSDT", state="short")], closed=[closed("IUSDT", 1.5), closed("JUSDT", -1.0, -1)],
+                gone=[closed("KUSDT", 0.0)], unread=["LUSDT", "MUSDT"])
+    graded = score.by_grade([dict(closed(x, 0), grade=g) for x, g in (("IUSDT", "high"), ("JUSDT", "low"), ("NUSDT", "high"))],
+                            [closed("IUSDT", 1.5), closed("JUSDT", -1.0, -1), closed("OLDUSDT", 9.0)])
+    text = score.compose("2027-01-01", False, out[:3] + out[6:], [entry("PUSDT", **at)], [], [], [], [], (), wide, graded)
+    blocks = [b.split("\n") for b in text.split("\n\n")]
+    s.check("the message: its head, a block an entry, the low ones together, the events, the count, the foot",
+            [len(b) for b in blocks] == [1, 3, 3, 3, 1, 5, 4, 4])
+    close = score.compose("2027-01-01", False, [dict(out[0], score=v, grade=g) for v, g in (
+        (0.7049, "high"), (0.6951, "high"), (0.7, "low"), (0.6949, "low"))], [], [], [], [], [])
+    s.check("entries that print one score share one place, his rule; a low one never with another", [x[0] for x in ab_heads(
+        text)] == [1, 1, 2, 3] and [(x[0], x[2]) for x in ab_heads(close)] == [(1, 70), (1, 70), (2, 70), (3, 69)])
+    s.check("a coin outside the list is marked and nothing else of it differs; a part unread is said",
+            [(x[1], x[4]) for x in ab_heads(text)] == [(score.SIDE_HEAD[-1 if c in "AB" else 1] + " " + c, c in "AB") for c in "BEAD"]
+            and blocks[1][2:] == blocks[2][2:] and [score.T_PART in b[0] for b in blocks[1:5]] == [False, False, True, False])
+    why = [score.compose("2027-01-01", False, [o], [], [], [], [], []).split("\n\n")[1] for o in (
+        out[3], out[5], out[6], dict(out[6], listed=False, **short))]
+    s.check("what production gives no leverage, and a long outside the list, say why they have no size; a low short does not", [
+        (score.T_WILD in x, score.T_LONG in x) for x in why] == [(True, False), (False, True), (False, False), (False, False)])
+    both = [score.compose("2027-01-01", base, out[1:2], [], [], [], [], [dict(entry(c, r_open=None), entry_due=False) for c in (
+        "EUSDT", "ZUSDT")]).split("\n\n") for base in (False, True)]
+    s.check("the positions stand in the baseline's message alone, and one told as an entry not twice",
+            [[x.split("** ")[0] for x in b if x.startswith(score.DOT[1])] for b in both]
+            == [[], ["%s **%s Z" % (score.DOT[1], score.SIDE_HEAD[1])]])
+    s.check("a day of low entries alone says what the stars are and nothing of targets, hours or order; a baseline's "
+            "positions say what their targets mean", score.compose("2027-01-01", False, [dict(out[6])], [], [], [], [], []).split(
+                "\n\n")[-1] == score.T_STARS and score.compose("2027-01-01", True, [], [], [], [], [], [dict(
+                    entry("ZUSDT", r_open=None), entry_due=False)]).split("\n\n")[-1] == score.T_HOW + "\n" + score.T_LEGEND)
+    s.check("a low one stands on one line with its entry and its stop, without a target and without a size",
+            blocks[4][0].endswith(" \u00b7 " + score.T_LEVELS.format(entry="100", stop="90", dist="\u221210.0")) and "`120`" not in blocks[4][0])
+    s.check("the events of the list a line each, those outside it a line a kind", blocks[5] == [
+        score.T_SCALED.format(sym="P", side=score.SIDE[1], px="120", stop="100"), score.W_SCALED.format(items="G " + score.SIDE[1] + " `100`"),
+        score.W_CLOSING.format(items="H " + score.SIDE[-1]), score.W_CLOSED.format(items="I %s **+1.50 R** \u00b7 J %s **\u22121.00 R**" % (
+            score.SIDE[1], score.SIDE[-1])), score.W_GONE.format(items="K " + score.SIDE[1])])
+    s.check("the count by the stars is of the entries told, the list's and the others' together, from the first of them",
+            blocks[6][1] == "\U0001f4ca \u041f\u043e \u043e\u0446\u0435\u043d\u043a\u0435 \u0441 10.02.1970: \u2605\u2605\u2605 1 \u00b7 +1.50 R | \u2605\u2605 0 \u00b7 "
+            "+0.00 R | \u2605 1 \u00b7 \u22121.00 R" and blocks[6][3] == score.W_UNREAD.format(items="L, M"))
+    only = lambda unread: score.compose("2027-01-01", False, [], [], [], [], [], [], (), dict(wide, unread=unread), graded).split("\n")[-1]
+    s.check("more than eight unread coins are a number, the hundred unread all of them",
+            (only(["%dUSDT" % k for k in range(8)]), only(["%dUSDT" % k for k in range(9)]), only(True)) == tuple(
+                score.W_UNREAD.format(items=x) for x in (", ".join("01234567"), "9 \u043c\u043e\u043d\u0435\u0442", score.W_ALL)))
+    # The coins outside the list, from the entry to the close.
+    saved_live, score.GO_LIVE = score.GO_LIVE, "1970-01-01"
+    tmp = tempfile.mkdtemp(prefix="vps-selftest-aw.")
+    try:
+        long_world, short_world = x_world_long(), x_world_short()
+        h = AbHost(os.path.join(tmp, "a"), {"AAAUSDT": ab_later(long_world, 40), "OUTUSDT": long_world, "DOWNUSDT": short_world})
+        h.off, h.wide = ("OUTUSDT", "DOWNUSDT"), ("DOWNUSDT", "OUTUSDT", "AAAUSDT")
+        h.run(60)
+        code, printed, alerts, ledger, record = h.run(61)
+        text = alerts[0][1] if alerts else ""
+        s.check("an entry outside the list is told like any other, in the one order, and marked; its long last, with its reason",
+                code == 0 and [x[1:] for x in ab_heads(text)] == [
+                    (score.SIDE_HEAD[-1] + " DOWN", 64, score.STARS["high"], True), (score.SIDE_HEAD[1] + " OUT", 71, score.STARS["low"], True)]
+                and text.count(score.T_LONG) == 1 and text.count(score.T_SIZE.split("`")[0]) == 1
+                and ab_field(printed, "opened") == "0" and ab_field(printed, "wide") == "2" and record["wide_unread"] == [])
+        folder = os.path.join(h.state, score.PLACED)
+        told = score.read_placed(h.state)
+        s.check("every entry told is a file: its levels, its score, its parts, its grade, whether the list held it",
+                sorted(os.listdir(folder)) == ["DOWNUSDT-%d.json" % (61 * AW_DAY), "OUTUSDT-%d.json" % (61 * AW_DAY)]
+                and sorted(told[1]) == sorted(("v", "symbol", "side", "t_entry", "entry", "stop", "target", "listed", "score", "grade", "wild",
+                                               "seen", "calm", "money", "crowd"))
+                and [(p["side"], p["entry"], p["listed"], p["grade"]) for p in told] == [(-1, 95.0, False, "high"), (1, 105.0, False, "low")]
+                and os.stat(os.path.join(folder, "OUTUSDT-%d.json" % (61 * AW_DAY))).st_mode & 0o7777 == 0o640)
+        code, printed, alerts, ledger, record = h.run(61)
+        s.check("the same day read twice tells nothing again", alerts == [])
+        code, printed, alerts, ledger, record = h.run(63)
+        text = alerts[0][1] if alerts else ""
+        s.check("its stop reached: the close is told with its result, on a line of the others', and written once to their ledger; "
+                "the long its stop day opened is an entry of its own", len(alerts) == 1
+                and [x[1] for x in ab_heads(text)] == [score.SIDE_HEAD[1] + " DOWN"]
+                and text.split("\n")[2].startswith(score.W_CLOSED.split("{")[0] + "DOWN " + score.SIDE[-1])
+                and [x[0] for x in h.stamps(score.WIDE)] == ["DOWNUSDT-%d.json" % (61 * AW_DAY)] and h.ledger(score.PLAN) is None
+                and "\u2605\u2605\u2605 1 \u00b7" in text)
+        h.wide = ("AAAUSDT",)                                             # the coin has left the hundred
+        code, printed, alerts, ledger, record = h.run(69)
+        text = alerts[0][1] if alerts else ""
+        s.check("its target reached is told though its coin is no longer of the hundred", len(alerts) == 1
+                and text.split("\n")[1] == score.W_SCALED.format(items="OUT " + score.SIDE[1] + " `105`"))
+        s.check("and told once", h.run(70)[2] == [])
+        h.off = ("DOWNUSDT",)                                             # the owner has taken it into the list
+        h.worlds["OUTUSDT"] = long_world
+        code, printed, alerts, ledger, record = h.run(101)
+        text = alerts[0][1] if alerts else ""
+        s.check("its exit is told though the list holds it now, once; a coin of the list among the hundred is told once",
+                score.W_CLOSING.format(items="OUT " + score.SIDE[1]) in text.split("\n") and h.run(101)[2] == []
+                and [x[1:] for x in ab_heads(text)] == [(score.SIDE_HEAD[1] + " AAA", 71, score.STARS["high"], False)])
+        code, printed, alerts, ledger, record = h.run(102)
+        s.check("its close is written beside the others'", [x[0] for x in h.stamps(score.WIDE)] == [
+            "DOWNUSDT-%d.json" % (61 * AW_DAY), "OUTUSDT-%d.json" % (61 * AW_DAY)])
+        h.worlds["DOWNUSDT"], h.gone = OSError("refused"), ("DOWNUSDT",)
+        code, printed, alerts, ledger, record = h.run(103)
+        text = alerts[0][1] if alerts else ""
+        s.check("a coin that leaves the exchange takes the entry still open there with it, never one that has closed",
+                score.W_GONE.format(items="DOWN " + score.SIDE[1]) in text.split("\n")
+                and [(p["side"], p.get("gone")) for p in score.read_placed(h.state) if p["symbol"] == "DOWNUSDT"]
+                == [(-1, None), (1, "1970-04-13")])
+        h = AbHost(os.path.join(tmp, "d"), {"AAAUSDT": long_world, "OUTUSDT": long_world})
+        h.off = h.wide = ("OUTUSDT",)
+        h.run(60)
+        h.run(61)
+        shutil.rmtree(os.path.join(h.state, score.PLACED))
+        s.check("the entry of a day whose close was read is not new the next day though no file says it was told", h.run(62)[2] == [])
+        # A position the hundred did not hold at its entry is none of theirs; a reversal off the hundred is not told.
+        h = AbHost(os.path.join(tmp, "c"), {"QUIETUSDT": [(k * AW_DAY, 100.0, 101.0, 99.0, 100.0) for k in range(105)],
+                                            "PASTUSDT": short_world, "TURNUSDT": short_world})
+        h.off, h.wide = ("PASTUSDT", "TURNUSDT"), ("TURNUSDT",)
+        h.run(60)
+        h.run(61)
+        h.wide = ("PASTUSDT",)
+        code, printed, alerts, ledger, record = h.run(63)
+        text = alerts[0][1] if alerts else ""
+        s.check("a coin come into the hundred brings the entry of this open alone, no trade it closed before; one gone out of "
+                "it is followed to its close, and its next entry is not told", [x[1] for x in ab_heads(text)] == [
+                    score.SIDE_HEAD[1] + " PAST"] and text.split("\n")[2].startswith(score.W_CLOSED.split("{")[0] + "TURN ")
+                and [x[0] for x in h.stamps(score.WIDE)] == ["TURNUSDT-%d.json" % (61 * AW_DAY)])
+        # What does not answer, on the list and off it.
+        h = AbHost(os.path.join(tmp, "b"), {"AAAUSDT": long_world, "QUIETUSDT": [(k * AW_DAY, 100.0, 101.0, 99.0, 100.0) for k in range(105)],
+                                            "OUTUSDT": long_world, "LATEUSDT": long_world, "NEWUSDT": ab_later(long_world, 5)})
+        h.off, h.wide = ("OUTUSDT", "LATEUSDT", "NEWUSDT"), ("OUTUSDT", "LATEUSDT")
+        h.run(60)
+        whole = dict(h.worlds)
+        h.worlds.update(AAAUSDT=OSError("refused"), LATEUSDT=OSError("refused"))
+        code, printed, alerts, ledger, record = h.run(61)
+        text = alerts[0][1] if alerts else ""
+        s.check("a coin that does not answer is asked twice and named, and hides no other", code == 0
+                and sum("AAAUSDT" in x and "klines" in x for x in h.urls) == 3 and [x[1] for x in ab_heads(text)] == [score.SIDE_HEAD[1] + " OUT"]
+                and (record["unread"], record["wide_unread"]) == (["AAAUSDT"], ["LATEUSDT"])
+                and score.W_UNREAD.format(items="LATE") in text.split("\n"))
+        h.worlds.update(whole)
+        code, printed, alerts, ledger, record = h.run(62)
+        text = alerts[0][1] if alerts else ""
+        s.check("the entry the last close could not read is told the next day with its day, on the list and off it, once",
+                [x[1] for x in ab_heads(text)] == [score.SIDE_HEAD[1] + " AAA", score.SIDE_HEAD[1] + " LATE"]
+                and text.count(score.T_LATE.format(date="03.03")) == 2 and h.run(62)[2] == [])
+        h.worlds.update(AAAUSDT=OSError("refused"), LATEUSDT=OSError("refused"))
+        h.run(63)
+        h.worlds.update(whole)
+        s.check("one told before it went unread is not told again", h.run(64)[2] == [])
+        shutil.rmtree(os.path.join(h.state, score.PLACED))
+        s.check("a coin whose last closed day is not the others' is unread today",
+                h.run(65, shift={"LATEUSDT": -1})[2] == [] and h.record()["wide_unread"] == ["LATEUSDT"])
+        os.makedirs(os.path.join(h.state, score.PLACED))
+        for c in ("AAA", "LATE", "OUT"):
+            common.atomic_write(os.path.join(h.state, score.PLACED, "%sUSDT-%d.json" % (c, 61 * AW_DAY)), dict(
+                symbol=c + "USDT", side=1, t_entry=61 * AW_DAY, entry=105.0, stop=100.6, listed=c == "AAA", grade="high"))
+        h.wide, asked = OSError("refused"), len(h.urls)
+        h.worlds["LATEUSDT"] = OSError("refused")
+        code, printed, alerts, ledger, record = h.run(66)
+        text = alerts[0][1] if alerts else ""
+        s.check("the hundred unread: the message goes and says so, those told are followed, the record holds it", code == 0
+                and len(alerts) == 1 and score.W_UNREAD.format(items=score.W_ALL) in text.split("\n") and record["wide_unread"] is True
+                and sum("OUTUSDT" in x for x in h.urls[asked:]) == 1)
+        s.check("and no coin is said to be gone from the exchange while the exchange was not read", score.W_GONE.split("{")[0] not in text
+                and not any("gone" in p for p in score.read_placed(h.state)))
+        h.worlds.update(whole)
+        h.wide, h.gone = ("LATEUSDT", "NEWUSDT"), ("OUTUSDT",)
+        h.worlds["OUTUSDT"] = OSError("refused")
+        code, printed, alerts, ledger, record = h.run(67)
+        asked = len(h.urls)
+        text = alerts[0][1] if alerts else ""
+        s.check("the entry the hundred's unread day hid is told the day after it", [x[1] for x in ab_heads(text)] == [
+            score.SIDE_HEAD[1] + " NEW"] and score.T_LATE.format(date="08.03") in text)
+        s.check("a coin the exchange trades no more is told once and followed no further",
+                len(alerts) == 1 and text.split("\n")[2] == score.W_GONE.format(items="OUT " + score.SIDE[1]) and record["wide_unread"] == []
+                and [p.get("gone") for p in score.read_placed(h.state)] == [None, None, None, "1970-03-08"]
+                and h.run(68)[2] == [] and "OUTUSDT" not in "".join(h.urls[asked:]))
+        with open(os.path.join(h.state, score.PLACED, "XUSDT-1.json"), "w", encoding="utf-8") as fh:
+            fh.write("{}")
+        code, printed, alerts, ledger, record = h.run(69)
+        text = alerts[0][1] if alerts else ""
+        s.check("a file of the entries told that is none: the list's message goes, the others are unread, nothing is rewritten",
+                code == 0 and score.T_SCALED.format(sym="AAA", side=score.SIDE[1], px="113.8", stop="105") in text.split("\n")
+                and score.W_UNREAD.format(items=score.W_ALL) in text.split("\n") and record["wide_unread"] is True)
+    finally:
+        score.GO_LIVE = saved_live
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 SECTIONS = (("A", section_a), ("B", section_b), ("C", section_c), ("D", section_d), ("E", section_e),
             ("F", section_f), ("G", section_g), ("H", section_h), ("I", section_i), ("J", section_j),
             ("K", section_k), ("L", section_l), ("M", section_m), ("N", section_n), ("O", section_o),
@@ -10307,7 +10593,7 @@ SECTIONS = (("A", section_a), ("B", section_b), ("C", section_c), ("D", section_
             ("AI", section_ai), ("AJ", section_aj), ("AK", section_ak), ("AL", section_al),
             ("AM", section_am), ("AN", section_an), ("AO", section_ao),
             ("AP", section_ap), ("AQ", section_aq), ("AR", section_ar), ("AS", section_as), ("AT", section_at),
-            ("AU", section_au))
+            ("AU", section_au), ("AV", section_av), ("AW", section_aw))
 
 
 def main():

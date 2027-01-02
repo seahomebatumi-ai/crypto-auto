@@ -27,6 +27,9 @@ LOOP = 6                                   # restarts between two hourly reads: 
 SHOW_S = 60
 # The three whose failure their own programs tell him by its cause.
 TOLD = ("crypto-run.service", "crypto-login.service", "crypto-stop.service")
+# TZ-112: recorded and never told here: the next start mends a lost push, and a day log that never reached main is told
+# once, by S16.
+QUIET = ("crypto-push.service",)
 # What he loses with each, by the unit's name without its kind. The selftest asks a word for every unit.
 LOSS = {
     "crypto-alarm": "\u0434\u043e\u0437\u043e\u0440 \u0437\u0430 \u0432\u0437\u043b\u043e\u043c\u0430\u043c\u0438 \u0438 \u043e\u0441\u0442\u0430\u043d\u043e\u0432\u043a\u0430\u043c\u0438",
@@ -42,7 +45,6 @@ LOSS = {
     "crypto-login-check": "\u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0430 \u0432\u0445\u043e\u0434\u0430 Claude",
     "crypto-paper": "\u0442\u0435\u0441\u0442 \u043a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u044f",
     "crypto-push": "\u0437\u0430\u043f\u0438\u0441\u044c \u0430\u043d\u0430\u043b\u0438\u0437\u0430 \u0432 \u0440\u0435\u043f\u043e\u0437\u0438\u0442\u043e\u0440\u0438\u0439",
-    "crypto-radar": "\u0440\u0430\u0434\u0430\u0440 \u043a\u0430\u043d\u0430\u043b\u043e\u0432 \u043c\u043e\u043d\u0435\u0442",
     "crypto-run": "\u043a\u043d\u043e\u043f\u043a\u0430 \u0430\u043d\u0430\u043b\u0438\u0437\u0430",
     "crypto-score": "\u0441\u0447\u0451\u0442 \u0441\u0434\u0435\u043b\u043e\u043a \u0438 \u0443\u0442\u0440\u0435\u043d\u043d\u0438\u0439 \u0441\u0438\u0433\u043d\u0430\u043b",
     "crypto-score-forming": "\u0432\u0435\u0447\u0435\u0440\u043d\u0438\u0439 \u0432\u0437\u0433\u043b\u044f\u0434 \u043d\u0430 \u0441\u0438\u0433\u043d\u0430\u043b\u044b",
@@ -87,7 +89,7 @@ def read(seen, enabled, was, today, now):
         why = None if unit in TOLD else why_still(unit, seen[unit], enabled, before.get(unit))
         if why:
             still[unit] = {"why": why, "since": (held.get(unit) or {}).get("since", now)}
-    tell = [unit for unit in still if unit in held and unit not in told]
+    tell = [unit for unit in still if unit in held and unit not in told and unit not in QUIET]
     told.update((unit, today) for unit in tell)
     return {"v": 1, "k": "health", "ts": now, "units": len(seen), "still": still, "told": told,
             "restarts": {u: restarts(seen[u]) for u in seen if u in enabled and u.endswith(".service")}}, tell

@@ -304,27 +304,34 @@ def send_chunk(api, chat_id, html_text, plain):
         return False, plain_used, None, status
 
 
+def set_dead(path, stats, why):
+    """A file no pass can deliver renamed <name>.dead beside itself, so that it never holds the files behind it."""
+    os.replace(path, path + DEAD_SUFFIX)
+    name = os.path.basename(path)
+    common.log("bot: outbox file %s %s, renamed %s%s" % (name, why, name, DEAD_SUFFIX))
+    return dict(stats, dead=True)
+
+
 def send_file(api, chat_id, path):
     """Every chunk of one outbox file. The file is deleted only once every chunk
     was accepted, and rewritten atomically with the unsent chunks after a
     partial send. A chunk refused in both forms — HTML, then plain text, both
     HTTP 400 — renames the file <name>.dead beside itself, logged once by name
-    (TZ-55 B3). Returns a stats dict."""
-    with open(path, encoding="utf-8") as fh:
-        doc = json.load(fh)
-    chunks = chunk(doc.get("text", ""))
-    stats = {"kind": doc.get("kind", "-"), "chunks": len(chunks), "accepted": 0, "plain": 0,
-             "ids": [], "complete": False, "dead": False, "status": 200}
+    (TZ-55 B3), and so does a file that holds no message (TZ-112). Returns a
+    stats dict."""
+    doc = common.parsed(common.read_plain(path))
+    stats = {"kind": doc.get("kind", "-"), "chunks": 0, "accepted": 0, "plain": 0, "ids": [], "complete": False,
+             "dead": False, "status": 200}
+    if not isinstance(doc.get("text"), str):
+        return set_dead(path, stats, "holds no message")
+    chunks = chunk(doc["text"])
+    stats["chunks"] = len(chunks)
     for index, (html_text, plain) in enumerate(chunks):
         accepted, plain_used, message_id, status = send_chunk(api, chat_id, html_text, plain)
         if not accepted:
             stats["status"] = status
             if status == 400 and plain_used:
-                os.replace(path, path + DEAD_SUFFIX)
-                stats["dead"] = True
-                name = os.path.basename(path)
-                common.log("bot: outbox file %s refused in both forms, renamed %s%s" % (name, name, DEAD_SUFFIX))
-                return stats
+                return set_dead(path, stats, "refused in both forms")
             if index > 0:
                 rest = ("\n" + BREAK + "\n").join(p for _, p in chunks[index:])
                 common.atomic_write(path, {"kind": doc.get("kind"), "text": rest,
@@ -346,7 +353,7 @@ def deliver_outbox(api, owner):
     for path in outbox_files():
         try:
             stats = send_file(api, owner, path)
-        except (OSError, ValueError) as exc:
+        except OSError as exc:
             common.log("bot: outbox file %s unreadable (%s)" % (os.path.basename(path), exc.__class__.__name__))
             continue
         common.log("bot: sent %s kind=%s chunks=%d accepted=%d plain_fallbacks=%d"
@@ -358,12 +365,10 @@ def deliver_outbox(api, owner):
     return True
 
 
-def outbox_files():
-    try:
-        names = sorted(n for n in os.listdir(common.OUTBOX_DIR) if n.endswith(".json") and not n.startswith("."))
-    except FileNotFoundError:
-        return []
-    return [os.path.join(common.OUTBOX_DIR, n) for n in names]
+def outbox_files(outbox_dir=None):
+    """The files of an outbox, oldest first."""
+    outbox_dir = outbox_dir or common.OUTBOX_DIR
+    return [os.path.join(outbox_dir, n) for n in sorted(common.spooled(outbox_dir, ".json"))]
 
 
 def owner_id_from_credentials():

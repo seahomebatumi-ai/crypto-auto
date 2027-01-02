@@ -1,17 +1,7 @@
 # .github/workflows/bench.yml
-# Ворота стендов. Гоняет ТОЛЬКО те стенды, которым не нужен внешний архив
-# data.binance.vision и прогретый кэш. Бота не запускает, Gist не пишет,
-# ключ CoinGecko не нужен.
-#
-# Вне этих ворот намеренно оставлены:
-#   backtest_bench.py  — сам стенд нужен архив/кэш и обслуживается
-#                        backtest_bench.yml; но сборка связок, перепись
-#                        покрытия, правило склейки и гейт рукавов --target
-#                        держатся backtest_guard_bench.py — последним шагом
-#                        ЭТИХ ворот
-#   badge_bench.js     — читает index.html.prev, которого в репозитории нет
-#   clean_bench.py     — требует два позиционных HTML (before/after), их нет
-#   direction_bench.py --identity  — читает orig.html, которого нет
+# Ворота стендов. Бота не запускает, Gist не пишет, сети не просит, ключ
+# CoinGecko не нужен. Вне ворот намеренно оставлен один режим:
+#   direction_bench.py --identity  — читает orig.html, которого в репозитории нет
 name: Bench gate
 
 on:
@@ -19,19 +9,14 @@ on:
     # ТЗ-07 §6. Ветка без pull request исполняла ворота НИ РАЗУ: триггеры были
     # `push` в main и `pull_request`, и 1 199 724 проверки ТЗ-06 не прошли ни
     # на одном раннере до слияния. `claude/**` закрывает ровно эту дыру.
-    # Шире (`'**'`) не берём сознательно: суточные коммиты журнала уже
-    # отсечены paths-ignore, а лишние ветки — это минуты раннера без покрытия.
+    # Шире (`'**'`) не берём сознательно: лишние ветки — это минуты раннера
+    # без покрытия.
     branches: [ main, 'claude/**' ]
-    # Журнал коммитит СВОИ данные в main раз в сутки (journal.yml). Гонять по
-    # ним весь набор стендов не за чем: ни одна строка кода при этом не
-    # меняется. Стенд самого журнала при правке journal/write.js всё равно
-    # запустится — путь bench/journal_bench.js под этот игнор не попадает.
+    # Данные, которые юниты кладут в main каждый день, ни одной строки кода не
+    # меняют: гонять по ним стенды незачем.
     paths-ignore:
-      - 'journal/data/**'
-      - 'journal/out/**'
-      - 'journal/runs.jsonl'
       # Данные аналитика: состояние, журнал и payload от шортката.
-      # Скрипт шлюза сюда не входит намеренно — его контроль это шаг 13.
+      # Скрипт шлюза сюда не входит намеренно — его контроль это последний шаг.
       - 'analyst/state.json'
       - 'analyst/live.json'
       - 'analyst/log/**'
@@ -77,11 +62,9 @@ jobs:
         with:
           node-version: "26"
 
-      # verify_bench.py импортирует backtest_bench.py, а тот тянет numpy и
-      # requests на уровне модуля. Сеть при этом не используется: requests
-      # подменяется заглушкой внутри стенда.
+      # direction_bench.py исполняет функции main.py, а они считают на numpy.
       - name: Зависимости
-        run: pip install numpy requests
+        run: pip install numpy
 
       - name: Доска 19.08 против продакшн-математики (verify_board.js)
         run: node bench/verify_board.js
@@ -92,25 +75,18 @@ jobs:
       - name: Блок «ЗАЩИТА ПОЗИЦИИ» + фаззинг доски (prot_bench.js)
         run: node bench/prot_bench.js index.html
 
-      - name: Офлайн-набор для --verify (verify_bench.py)
-        run: python3 bench/verify_bench.py
-
       # --identity исключён намеренно, причина в шапке файла. --display с ТЗ-07
       # стоит в воротах отдельным шагом ниже.
       - name: Движок направления (direction_bench.py)
         run: python3 bench/direction_bench.py --props --fixtures --control --sim
 
-      # ТЗ-05 §7. Оба стенда были вне ворот и потому контролем не являлись:
-      # fresh_bench.js простоял неподключённым с ТЗ-04 (инв. 37). Строка
-      # shell здесь дублирует defaults.run.shell выше СОЗНАТЕЛЬНО — ТЗ-05
-      # требует pipefail на каждом из этих двух шагов поимённо (инв. 25).
+      # ТЗ-05 §7. Стенд вне ворот контролем не является: этот простоял
+      # неподключённым с ТЗ-04 (инв. 37). Строка shell здесь дублирует
+      # defaults.run.shell выше СОЗНАТЕЛЬНО — ТЗ-05 требует pipefail поимённо
+      # (инв. 25).
       - name: Свежесть данных — пауза расписания против сбоя (fresh_bench.js)
         shell: bash -euo pipefail {0}
         run: node bench/fresh_bench.js
-
-      - name: Журнал вердиктов, офлайн (journal_bench.js)
-        shell: bash -euo pipefail {0}
-        run: node bench/journal_bench.js
 
       # ТЗ-06 §2.6. Слой катализаторов — единственный, умеющий ЗАКРЫТЬ сторону,
       # и правка кворума ломается молча: неподтверждённая запись, снова
@@ -140,9 +116,7 @@ jobs:
       # ТЗ-10 §5. Новый измеритель списка и баннер режима. Стенд держит
       # три вещи: тождество dayRangeRatio замкнутой форме, кворум
       # listExhaustion и то, что измеритель НИКУДА не доходит: доска
-      # при abnormal === false байт в байт та же. exhaustion_calib.py в ворота
-      # НЕ ставится сознательно (ТЗ-10 §4): это разовая калибровка,
-      # ей нужен внешний архив и прогретый кэш, а не контроль.
+      # при abnormal === false байт в байт та же.
       - name: Истощение списка и баннер режима (exhaustion_bench.js)
         shell: bash -euo pipefail {0}
         run: node bench/exhaustion_bench.js
@@ -155,12 +129,3 @@ jobs:
       - name: Ворота живых данных аналитика (live-gate.sh --selftest)
         shell: bash -euo pipefail {0}
         run: bash analyst/live-gate.sh --selftest
-
-      # ТЗ-30. Гарнизон backtest_bench.py: замкнутость всех четырёх связок,
-      # перепись покрытия, арифметика склейки и гейт рукавов --target. Сети шагу
-      # не нужно — requests подменяется, архив синтетический, index.html берётся
-      # из чекаута. Именно этот шаг закрывает остаток инв. 62: ворота впервые
-      # СОБИРАЮТ связку, а не только импортируют модуль.
-      - name: Гарнизон бэктеста (backtest_guard_bench.py)
-        shell: bash -euo pipefail {0}
-        run: python3 bench/backtest_guard_bench.py
