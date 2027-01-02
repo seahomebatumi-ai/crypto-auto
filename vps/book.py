@@ -47,9 +47,11 @@ import json
 import math
 import os
 import re
+import string
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from datetime import date, datetime, timedelta, timezone
@@ -188,9 +190,10 @@ def card_of(state, p, today=None):
     exit_level where nearer p -- d atr20 away: under STOP_ATR / 2 none (`near`), up to STOP_ATR one at p (`now`,
     void STOP_ATR / 2 atr20 inside that level), beyond it a limit STOP_ATR atr20 inside that level, `limit`
     within the week's reach of p and `out` beyond it; a price at or beyond that level has closed it (`closed`).
-    An entry stands on its stop at p, `near` under the half-way test. A flat symbol gives its two triggers, each
-    with its estimated stop and its distance. The target is SCALE_R times the distance from the anchor; touched
-    says whether today, the bar still forming, reached the card's stop."""
+    An entry stands on its stop at p, `near` past half its way to it; touched and taken say whether today, the bar still
+    forming, or p itself reached its stop and its target. A flat symbol gives its two triggers, each with its level, its
+    distance on its side -- below nought where p stands past the level already (TZ-113) --, the entry its close would
+    make, the level or the price past it, and that entry's stop. The target is SCALE_R times the distance from the anchor."""
     a = state.get("atr20")
     if not a or a <= 0 or state.get("state") not in ("long", "short", "flat") or state.get("exit_due"):
         return None
@@ -198,9 +201,11 @@ def card_of(state, p, today=None):
     if state["state"] == "flat":
         out = dict(kind="trigger")
         for name, side in (("long", 1), ("short", -1)):
-            trig, stop = state[name + "_trigger"], state[name + "_stop"]
-            d = abs(trig - p) / a
-            out[name] = dict(anchor=trig, stop=stop, target=trig + side * SCALE_R * abs(trig - stop), d=d,
+            level, stop = state[name + "_trigger"], state[name + "_stop"]
+            d, at = side * (level - p) / a, level
+            if d < 0:
+                at, stop = p, p - side * STOP_ATR * a
+            out[name] = dict(level=level, anchor=at, stop=stop, target=at + side * SCALE_R * abs(at - stop), d=d,
                              reach=d <= REACH)
         return out
     side = 1 if state["state"] == "long" else -1
@@ -225,6 +230,8 @@ def card_of(state, p, today=None):
         out["target"] = out["anchor"] + side * SCALE_R * abs(out["anchor"] - level)
     if today is not None:
         out["touched"] = bool((side > 0 and today[3] <= level) or (side < 0 and today[2] >= level))
+        if kind == "entry" and "target" in state:
+            out["taken"] = side * ((max(today[2], p) if side > 0 else min(today[3], p)) - state["target"]) >= 0
     return out
 
 
@@ -324,8 +331,14 @@ def hold(books, ranks, side_max, book_max, fixed=None):
     return taken
 
 
+def ascii_url(url):
+    """The address as a client may send it, every character outside ASCII percent-encoded: the exchange lists coins named in
+    Chinese, and the library refuses their names as they stand -- two of them went unread on 02.01.2027 (TZ-113)."""
+    return urllib.parse.quote(url, safe=string.punctuation)
+
+
 def _get(url):
-    with urllib.request.urlopen(url, timeout=HTTP_TIMEOUT_S) as r:
+    with urllib.request.urlopen(ascii_url(url), timeout=HTTP_TIMEOUT_S) as r:
         return r.read()
 
 
